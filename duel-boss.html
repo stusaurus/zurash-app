@@ -74,6 +74,7 @@ footer a{color:#155f98;font-weight:800}
 <section class="duel-commands" aria-label="対戦操作">
 <p id="boss-message" class="prompt" role="status" aria-live="polite">最初はトリケンの番！</p>
 <div class="controls">
+ <button type="button" id="boss-cancel" class="primary" hidden>↶ 壁を戻す</button>
  <button id="boss-skip" class="primary" type="button">そのまま滑る</button>
  <div id="boss-directions" class="pad" role="group" aria-label="滑走方向">
   <button type="button" data-boss-dir="0" aria-label="上へ">▲</button>
@@ -107,5 +108,6 @@ footer a{color:#155f98;font-weight:800}
 <a href="./item-lab.html">道具が必須のパズルを試す</a> ／ <a href="./long-lab.html">長編パズルへ戻る</a></footer>
 </main>
 <script type="module" src="./src/boss-duel.js"></script>
+<script type="module" src="./src/rival-view.js"></script>
 </body>
 </html>

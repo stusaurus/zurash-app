@@ -82,7 +82,7 @@ html.zurash-unified .zurash-route-nav {
 #boss-board .boss-cell:nth-child(even),html.art-review-approved .fun-card .fun-board .cell:nth-child(even) {
   background: linear-gradient(145deg,#dcfbff,#a7d6f7 85%,#9bc7ed);
 }
-.boss-cell.wall::before,html.art-review-approved .fun-card .fun-board .cell.wall:not(.board-cue-item)::before {
+.boss-cell:is(.wall,.preview-wall)::before,html.art-review-approved .fun-card .fun-board .cell.wall:not(.board-cue-item)::before {
   content: "";
   position: absolute;
   inset: 3%;
@@ -479,4 +479,64 @@ html.art-review-approved .fun-card .fun-controls .dpad button[data-legal="true"]
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+}
+
+/* Uncommitted wall and last move in the independent practice match. */
+#boss-cancel:not([hidden]) + #boss-skip { display: none; }
+html.zurash-unified .boss-ui #boss-cancel {
+  border-color: #9dc8f7;
+  border-bottom-color: #417ab0;
+  background: linear-gradient(150deg,#fff,#c5ecff);
+  color: #142752;
+}
+.boss-cell.preview-source::before { opacity: .22; }
+.boss-cell.preview-wall { outline: 3px solid #067e7c; outline-offset: -3px; }
+.duel-commands:has(#boss-result:not([hidden])) :is(.controls,#boss-wall-label) { display: none; }
+#boss-result::before {
+  content: "";
+  display: block;
+  height: 118px;
+  background: url("./assets/triken-win.svg") center/contain no-repeat;
+}
+#boss-result.rival-won::before { background-image: url("./assets/triken-miss.svg"); }
+@media (prefers-reduced-motion: no-preference) {
+  .rival-travel { z-index: 5; }
+  .rival-travel::before,.rival-travel img { animation: rival-shift .29s cubic-bezier(.39,.03,.18,1) both; }
+  .rival-travel img { animation-duration: .36s; }
+  .rival-point { animation: rival-score .48s ease-out .23s; }
+  @keyframes rival-shift {
+    from { translate: var(--from-x) var(--from-y); scale: 1; }
+    12% { translate: var(--from-x) var(--from-y); scale: .92; }
+    72% { translate: 0 0; scale: 1.08; }
+    to { translate: 0 0; scale: 1; }
+  }
+  @keyframes rival-score {
+    from { box-shadow: inset 0 0 12px 6px #fff19c,0 0 2px #ffd543; }
+    to { box-shadow: inset 0 0 0 #fff0,0 0 12px 14px #ffd54300; }
+  }
+}
+/* Tap-mode zoom remains an explicit choice. Surface it next to the grid. */
+html.fun-tap-first .fun-card .fun-action-guide:has(.fun-board-zoom:not([hidden])) {
+  order: 0;
+  margin: 1px 0;
+}
+html.fun-tap-first .fun-card .fun-action-guide #fun-board-zoom {
+  background: linear-gradient(155deg,#fff1a5,#ffbe39);
+  color: var(--rink-ink);
+  border: 1px solid #da873a;
+  border-bottom-width: 3px;
+  font-size: 12px;
+}
+html.fun-tap-first .fun-card .fun-action-guide #fun-board-zoom::before { content: "＋ "; }
+html.fun-tap-first .fun-card .fun-action-guide #fun-board-zoom[aria-pressed="true"] {
+  background: #183d6b;
+  border-color: #27669e;
+  color: white;
+}
+html.fun-tap-first .fun-card .fun-action-guide #fun-board-zoom[aria-pressed="true"]::before { content: "− "; }
+@media (max-width: 599px) {
+  html.fun-tap-first .fun-card:has(#fun-board-zoom:not([hidden])) .fun-tools {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 4px;
+  }
 }
