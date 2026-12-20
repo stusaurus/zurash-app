@@ -98,7 +98,9 @@
           <button id="resetLearning" type="button">学習データをリセット</button>
         </section>
         <p class="hint star-tip"><span class="star-tip-icon" aria-hidden="true">★</span><span>星は止まったらゲット！ 通りすぎても取れないよ。</span></p>
-        <div class="motion-control"><button id="motionToggle" type="button"
+        <div class="motion-control">
+          <button id="sound" type="button" class="quiet" aria-pressed="false" aria-label="効果音を切り替える">音：OFF</button>
+          <button id="motionToggle" type="button"
           class="quiet" aria-label="トリケンと壁の動きを切り替える"
           aria-pressed="false">動き：自動</button></div>
         <dialog id="result" class="result" aria-labelledby="resultTitle">
@@ -175,7 +177,10 @@
       </button>
       <p class="eyebrow">NEW MATCH</p>
       <h2>新しい対戦</h2>
-      <p id="guide-note" hidden>左の壁をずらして、最初の星を取ろう！</p>
+      <div id="guide-note" hidden>
+        <img src="assets/triken-rink.svg" alt="" width="100" height="100" />
+        <p>壁をずらして、最初の星を取ろう！<br>ふたつの谷 ・ 先攻 ・ CPU やさしい</p>
+      </div>
       <label
         >盤面<select id="layout">
           <option value="0">はじまりの氷原</option>

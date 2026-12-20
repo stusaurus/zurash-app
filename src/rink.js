@@ -1,3 +1,4 @@
+import "./rink-sound.js";
 // Presentation-only, delegated to the real setup dialog and legal cell buttons.
 const byId = id => document.getElementById(id);
 byId("quick-guide").onclick = () => {
@@ -33,12 +34,20 @@ document.addEventListener("click", event => {
 function mark(cell, text) {
   if (!cell) return;
   cell.classList.add("beacon");
+  const hand = document.createElement("span");
+  hand.className = "cue-hand";
+  hand.setAttribute("aria-hidden", "true");
+  cell.append(hand);
   if (text) byId("message").textContent = text;
 }
 function paintCues() {
   if (byId("turnCount").textContent !== "1手目") {
     guide = opening = false;
     return;
+  }
+  for (const last of board.querySelectorAll(".beacon")) {
+    last.classList.remove("beacon");
+    last.querySelector(".cue-hand")?.remove();
   }
   const available = selector => board.querySelector(selector + ":enabled");
   const selected = available(".selected");
