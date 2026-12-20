@@ -102,3 +102,27 @@ window.addEventListener("blur", endDrag);
 
 if (navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2 ||
     navigator.connection?.saveData) root.classList.add("lite");
+
+const download = byId("save-card");
+download.onclick = async () => {
+  const match = {
+    title: byId("resultTitle").textContent,
+    scores: Array.from(document.querySelectorAll("#scores .score-count"), el => el.textContent.split("/")[0].trim()),
+    turn: byId("turnCount").textContent,
+    defeat: result.classList.contains("defeat")
+  };
+  download.disabled = true;
+  try {
+    const {paintCard} = await import("./rink-card.js");
+    const canvas = await paintCard(match);
+    const link = document.createElement("a");
+    link.download = "zurash-result.png";
+    link.href = canvas.toDataURL();
+    link.click();
+    download.textContent = "結果画像を保存";
+  } catch {
+    download.textContent = "保存できませんでした。再試行";
+  } finally {
+    download.disabled = false;
+  }
+};

@@ -302,3 +302,10 @@ html.lite #rink .token[data-pose="idle"] .coin { animation:none }
   #rink .actions #skip { text-wrap:balance; line-height:1.2; font-size:13px }
   #rink .game .actions #undo { min-width:64px; padding:0 6px }
 }
+#rink #result button.quiet { font-size:13px; width:auto; min-width:40%; padding:0 9px }
+@media (max-height:700px) {
+  #rink #result { padding:14px 8px }
+  #rink #result h2 { margin:5px 0 10px }
+  #rink #result #reaction { height:16svh }
+  #rink #result .result-stars { font-size:17px; line-height:1.25 }
+}
