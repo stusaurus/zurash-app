@@ -72,7 +72,7 @@
 #rink #scores .score.p2 { --accent:#51edff; background:linear-gradient(120deg,#12577a,#15366a); border-color:#407fba }
 #rink #scores .score.current { border-color:var(--accent); box-shadow:inset 0 -3px #fff2,0 0 9px #78cdff26 }
 #rink #scores .score::before {
-  content:""; position:absolute; left:5px; top:50%; transform:translateY(-50%);
+  content:""; grid-area:auto; position:absolute; left:5px; top:50%; transform:translateY(-50%);
   width:44px; height:44px; border-radius:0; background:center / contain no-repeat url(assets/triken-orange-80.png);
   box-shadow:none; filter:drop-shadow(0 3px 2px #080d3988);
 }
@@ -128,7 +128,7 @@
 #rink .token b { width:32%; height:32%; min-width:15px; min-height:15px; font-size:12px; background:#9f390a; border:1px solid white; color:white; line-height:1.1 }
 #rink .token.p2 b { background:#184392 }
 #rink .game .control-deck { background:none; border:none; box-shadow:none; padding:0; margin:7px 0 3px; gap:6px; display:flex; align-items:center }
-#rink .game .actions, #rink #directions { display:flex; align-items:center; margin:0; padding:0; gap:6px; width:auto }
+#rink .game .actions, #rink #directions { display:flex; align-items:center; margin:0; padding:0; gap:4px; width:auto }
 #rink .game .actions { flex:1; justify-content:center }
 #rink #directions button, #rink .actions button, #rink dialog .quiet {
   font-weight:800; padding:0 10px; background:linear-gradient(#345ba5,#1e397a); color:white;
@@ -151,11 +151,11 @@
 
 @media (min-width:900px) {
   #rink main {
-    --arena:clamp(475px, calc(100svh - 265px), 620px);
+    --arena:clamp(425px, calc(100svh - 302px), 620px);
     width:min(96%,1020px); min-height:100svh;
     display:grid; grid-template-columns:minmax(0,360px) minmax(0,var(--arena));
     grid-template-rows:auto auto auto; align-content:center; justify-content:center;
-    column-gap:clamp(20px,4vw,66px); padding:16px 0;
+    column-gap:clamp(20px,4vw,66px); padding:6px 0 15px;
   }
   #rink header { align-self:end }
   #rink .mast { display:flex; flex-direction:column; justify-content:center; align-self:center; gap:2px }
@@ -164,7 +164,7 @@
   #rink .entries { width:100%; margin-bottom:0 }
   #rink main .zurash-route-nav { align-self:start; margin:0 }
   #rink .game { grid-column:2; grid-row:1/4; align-self:center; padding:10px 12px }
-  #rink .game .motion-control { position:absolute; bottom:0; left:-40px; transform:translateX(-100%); margin:0 }
+  #rink .game .motion-control { position:absolute; bottom:0; left:-48px; transform:translateX(-100%); margin:0 }
   #rink #scores .score { padding-left:50px }
   #rink .game .star-tip { line-height:1.4 }
   #rink #message { font-size:13px }
@@ -178,12 +178,13 @@
 @media (max-width:600px) {
   #rink main { width:min(calc(100% - 12px),458px); padding-top:0 }
   #rink .mast {
-    grid-template-columns:55% 45%; height:116px;
-    background:url(assets/zurash-approved-logo.webp) -3% center / 58% auto no-repeat;
-    border-radius:18px; margin:0 auto 10px; overflow:hidden;
+    grid-template-columns:56% 44%; height:108px; mask-image:none;
+    background:linear-gradient(90deg,#0b1a48c9,#19357088),url(assets/zurash-approved-logo.webp) left center / 800% auto no-repeat;
+    box-shadow:inset 0 0 0 1px #a4ebff63;
+    border-radius:18px; margin:0 auto 10px; overflow:visible;
   }
-  #rink h1 { position:absolute; clip-path:inset(50%); width:1px }
-  #rink #skater { display:none }
+  #rink h1 { align-self:end; width:104%; margin:0 -2px 1px; z-index:1 }
+  #rink #skater { position:absolute; left:11%; height:103%; bottom:18%; transform:rotate(-6deg) }
   #rink .entries { grid-column:2; flex-direction:column; margin:0; padding:0 3px 3px 6px; gap:9px }
   #rink .entries > * { min-height:44px; font-size:13px; padding:0 2px; border-radius:14px }
   html[data-zurash-match-view="play"] #rink .mast { display:none }
@@ -215,10 +216,89 @@
 }
 @media (max-width:600px) and (max-height:700px) {
   #rink header { height:44px }
+  html:not([data-zurash-match-view="play"]) #rink header { position:absolute; top:652px; width:inherit; max-width:346px }
+  html:not([data-zurash-match-view="play"]) #rink .mast { margin-top:5px }
+  #rink #skater { bottom:11%; height:95% }
   #rink .mast { height:102px; margin-bottom:4px }
   #rink #scores { padding-top:3px }
   #rink #scores .score { min-height:45px; padding-block:1px }
   #rink .game .instruction { min-height:42px; padding:1px 2px }
   #rink .game .control-deck { margin-top:1px; gap:1px }
   #rink main { max-width:346px }
+}
+#rink dialog {
+  box-sizing:border-box; max-height:94svh; width:min(94%,420px);
+  margin:auto; padding:22px; color:#183367; border-radius:26px;
+  background:linear-gradient(160deg,#fff,#d8f1ff 85%);
+  border:3px solid #fff; box-shadow:0 7px #4397da,0 18px 60px #071339ad;
+}
+#rink dialog::backdrop { background:#030d36b8; backdrop-filter:blur(4px) }
+#rink dialog .eyebrow { color:#265bb1; font-weight:900; letter-spacing:2px; margin:0; font-size:11px }
+#rink dialog h2 { margin:8px 0 16px; color:#132759; font-weight:900; font-size:23px }
+#rink dialog p:not(.eyebrow), #rink dialog li { font-size:13px; line-height:1.6; margin:9px 0 }
+#rink dialog label { font-size:13px; font-weight:800; margin:12px 0; color:#193669 }
+#rink dialog select { min-height:48px; padding:6px 10px; font-size:15px; font-weight:700; color:#172957; margin:4px 0 0; border:1px solid #5398cc }
+#rink dialog button { min-height:44px; font-size:15px; border-radius:14px }
+#rink dialog .close { width:44px; height:44px; background:#d4eeff; color:#142752; font-size:22px }
+#rink #guide-note { background:#ffdf73; border-radius:10px; font-weight:800; padding:8px }
+#rink #result { text-align:center; padding:19px }
+#rink #result #reaction { height:min(150px,19svh); display:block; margin:-8px auto 0 }
+#rink #result .result-characters { margin:0 auto; height:65px; align-items:end; max-width:210px; gap:8px }
+#rink #result .result-character { display:flex; flex-direction:column; align-items:center; min-height:0; padding:0; height:auto }
+#rink #result .result-character-art { width:52px; height:44px; margin:0 }
+#rink #result .result-character img { width:44px; height:44px }
+#rink #result .result-character span { font-size:10px; color:#153672; margin:0 }
+#rink #result .result-stars { margin:0; font-size:23px; color:#ffb122; text-shadow:0 2px #bc5513 }
+#rink #result button { margin:5px auto }
+#rink :is(button,a):enabled:active, #rink a:active { translate:0 2px }
+
+#rink #board .wall.available:enabled { touch-action:none }
+#rink #board .cell.beacon {
+  outline:3px solid #007663; outline-offset:-3px;
+  border-radius:10px; box-shadow:inset 0 0 0 6px #6affd0;
+}
+#rink #board .beacon::before { filter:drop-shadow(0 0 3px #fff) }
+#rink #board .target.drop-here { box-shadow:inset 0 0 0 5px #007663; color:#142752; background:#66ffb4 }
+#rink #board .cell:enabled:focus-visible { outline:3px dashed #142752; outline-offset:-3px }
+#rink #board .cell:enabled:active { scale:.94; translate:none }
+@keyframes breathe-in { 0%,100% { scale:1 } 46% { scale:.88 } 65% { scale:1.04 } }
+@keyframes ice-brace { 0% { scale:1 } 20% { scale:1.09 .84 } 67% { scale:.97 1.05 } 100% { scale:1 } }
+@keyframes medal { 0% { opacity:0; transform:translateY(12px) scale(.8) } 68% { transform:translateY(-3px) scale(1.04) } }
+html[data-zurash-motion="animate"]:not(.lite) #rink {
+  & #board .beacon::before, & #board .beacon.stop::after { animation:breathe-in 1.45s ease-in-out 3 }
+  & .board-wrap .wall-flight::before { animation:ice-brace .26s ease-out }
+  & #result[open] #reaction, & #skater { animation:medal .45s ease-out }
+  & dialog[open] { animation:medal .21s ease-out }
+}
+html.lite #rink dialog::backdrop { backdrop-filter:none }
+html.lite #rink #skater, html.lite #rink .token .pawn-image { filter:none }
+html.lite #rink .token[data-pose="idle"] .coin { animation:none }
+#rink .game-top #settings { border-radius:14px; width:auto; min-width:0; font-size:13px; flex:1; padding:0 2px }
+#rink #scores .score::before { grid-column:auto; grid-row:auto }
+#rink .game p.star-tip.hint:not(#boardScrollHint) { background:linear-gradient(90deg,transparent,#132657,transparent); margin:6px 0 0 }
+#rink .game .instruction #message { min-height:1.35em }
+#rink #board .cell.stop:has(.star)::after { inset:1%; border-radius:18% }
+#rink .game .motion-control { line-height:1 }
+@media (max-width:600px) {
+  #rink .mast { gap:0; margin-bottom:8px }
+  #rink .entries { min-width:0; width:100%; padding-right:5px }
+  #rink #skater { bottom:18%; height:92%; left:14% }
+  #rink h1 { width:100% }
+  #rink .game .instruction { align-items:center }
+  #rink .game-top #settings { font-size:12px }
+  #rink .game-top #settings::before { padding-right:2px }
+  #rink #scores .match-point .stars { font-size:11px }
+  #rink main { display:flex; flex-direction:column }
+}
+@media (max-width:600px) and (max-height:700px) {
+  html:not([data-zurash-match-view="play"]) #rink header { position:static; order:1; width:100%; margin-top:12px }
+  #rink #skater { bottom:14%; height:87% }
+  #rink main { max-width:342px }
+}
+@media (min-width:900px) {
+  #rink .game-top button { font-size:15px }
+  #rink .game .motion-control { bottom:12px; left:-65px }
+  #rink main .zurash-route-nav { margin-bottom:40px }
+  #rink .actions #skip { text-wrap:balance; line-height:1.2; font-size:13px }
+  #rink .game .actions #undo { min-width:64px; padding:0 6px }
 }
