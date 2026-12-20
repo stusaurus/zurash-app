@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#1360a5">
+<meta name="theme-color" content="#101b48">
 <title>ズラッシュ！｜第2章 氷の向こうへ</title>
 <link rel="stylesheet" href="./adventure.css">
 <link rel="stylesheet" href="./expedition.css">
@@ -155,12 +155,14 @@ body{margin:0}
 }
 </style>
 <link rel="stylesheet" href="./zurash-unified-ui.css">
+<link rel="stylesheet" href="./aurora.css">
+<link rel="stylesheet" href="./voyage.css">
 </head>
 <body>
 <main class="fun-shell">
-<div class="fun-banner"><strong>❄ 第2章 氷の向こうへ ❄</strong>道具と氷扉をつないで、新しい冒険へ。</div>
-<header class="fun-head">
-<img src="./assets/zurash-approved-logo.webp" alt="ズラッシュ！">
+<header class="voyage-title fun-head">
+<img src="./assets/rink-logo.svg" alt="ズラッシュ！">
+<strong>氷の向こうへ</strong>
 <a href="./adventure.html">トリケンの家へ</a>
 </header>
 <nav class="zurash-route-nav" aria-label="ズラッシュ！の章と対戦">
@@ -169,7 +171,6 @@ body{margin:0}
  <a href="./duel-boss.html">⚔ CPU対戦</a>
 </nav>
 <section class="game-panel fun-card" aria-label="実験パズル">
-<details class="chapter-map"><summary>ステージを選ぶ・冒険の記録</summary><nav class="fun-selector" id="stage-choices" aria-label="ステージ選択"></nav><a href="./chapter-two.html?trial=1&practice=1&stage=60">新しい60〜70面を自由試遊</a> <a href="./chapter-two-review.html">54・57・59・70面を比較試遊</a> <a href="./duel-boss.html?cpu=normal">⚔ CPUとの対戦を試す（独立練習）</a><div id="expedition-map"></div></details>
 <p id="save-status" role="status" class="fun-warning"></p>
 <div id="save-write-actions" hidden aria-label="第2章の未保存記録">
  <button type="button" id="retry-chapter-two-save" class="fun-again">保存をもう一度試す</button>
@@ -181,8 +182,8 @@ body{margin:0}
  <button type="button" id="download-invalid-save">元の記録をダウンロード</button>
  <button type="button" id="reset-invalid-save">第2章の記録を復旧する</button>
 </section>
-<p id="expedition-story" class="expedition-story">4つの道しるべに、灯りを戻そう。</p>
-<p id="fun-progress" class="fun-progress" role="status">この試遊中の記録：クリア 0/1面 ／ Sランク 0/1面</p>
+<div class="voyage-play">
+<div class="voyage-field">
 <div class="fun-meta"><h1 id="fun-title">読み込み中…</h1><span id="fun-count" class="counter">1 / 1</span></div>
 <p class="fun-focus" id="fun-focus"></p>
 <a id="chapter-two-try-now" class="chapter-two-try-now" href="./chapter-two.html?trial=1&practice=1&stage=51" hidden>❄ 第2章を今すぐおためし</a>
@@ -198,6 +199,8 @@ body{margin:0}
 <div id="fun-board-viewport" class="fun-board-viewport" aria-label="パズル盤面の表示領域">
  <div id="fun-board" class="board fun-board" aria-label="パズル盤面"></div>
 </div>
+</div>
+<div class="voyage-commands">
 <p id="fun-prompt" class="fun-prompt" role="status" aria-live="polite">長編パズルを準備しています…</p>
 <div class="fun-action-guide" id="fun-action-guide">
  <details class="fun-quick-help" id="fun-quick-help">
@@ -234,6 +237,8 @@ body{margin:0}
 <button type="button" id="fun-retry">最初から</button>
 <button type="button" id="fun-hint" data-hint-step="0">ヒント 1/4</button>
 </div>
+</div>
+</div>
 <div class="fun-result" id="fun-result" hidden>
  <div>✨ ⭐ ✨</div>
  <h2 id="fun-rank" tabindex="-1">ひらめき成功！</h2>
@@ -251,6 +256,9 @@ body{margin:0}
  </p>
 </div>
 <div id="fun-feedback" class="fun-feedback" role="status" aria-live="polite" hidden></div>
+<details class="chapter-map"><summary>ステージを選ぶ・冒険の記録</summary><nav class="fun-selector" id="stage-choices" aria-label="ステージ選択"></nav><a href="./chapter-two.html?trial=1&practice=1&stage=60">新しい60〜70面を自由試遊</a> <a href="./chapter-two-review.html">54・57・59・70面を比較試遊</a> <a href="./duel-boss.html?cpu=normal">⚔ CPUとの対戦を試す（独立練習）</a><div id="expedition-map"></div></details>
+<p id="expedition-story" class="expedition-story">4つの道しるべに、灯りを戻そう。</p>
+<p id="fun-progress" class="fun-progress" role="status">この試遊中の記録：クリア 0/1面 ／ Sランク 0/1面</p>
 <details class="playtest-review" id="playtest-review">
  <summary>📝 この面の感想を記録（任意）</summary>
  <p>正解・不正解とは別に、遊んだ感想を残せます。端末内にだけ保存し、自動送信はしません。クリアできなくても評価できます。</p>
