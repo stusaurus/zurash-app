@@ -199,6 +199,7 @@ body{margin:0}
 <div id="fun-board-viewport" class="fun-board-viewport" aria-label="パズル盤面の表示領域">
  <div id="fun-board" class="board fun-board" aria-label="パズル盤面"></div>
 </div>
+<button id="field-fit" type="button" aria-controls="fun-board-viewport" hidden>↔ 左右にスライド ・ 全体を見る</button>
 </div>
 <div class="voyage-commands">
 <p id="fun-prompt" class="fun-prompt" role="status" aria-live="polite">長編パズルを準備しています…</p>
@@ -292,5 +293,6 @@ body{margin:0}
 </section>
 </main>
 <script type="module" src="./src/chapter-fun-lab.js"></script>
+<script type="module" src="./src/voyage-view.js"></script>
 </body>
 </html>

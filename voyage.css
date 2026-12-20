@@ -540,3 +540,25 @@ html.fun-tap-first .fun-card .fun-action-guide #fun-board-zoom[aria-pressed="tru
     gap: 4px;
   }
 }
+
+/* Keep the main chapter's small boards comfortable. Let the trial handle zoom. */
+html:not(.fun-tap-first) .voyage-field #fun-board-viewport {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-bottom: 10px;
+  margin-bottom: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: #90dfff #132854;
+}
+#field-fit:not([hidden]) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 6px;
+  padding: 4px;
+  background: #163669;
+  color: #d8fbff;
+  border: 1px solid #619fde;
+  border-radius: 12px;
+  font-size: 13px;
+}
