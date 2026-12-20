@@ -61,3 +61,14 @@ function installApprovedMobileArt() {
 }
 installApprovedMobileArt();
 mobile.addEventListener?.("change", installApprovedMobileArt);
+
+/* Short phone screens (height < 840px): open directly in the existing compact
+ * play view, so the whole board and the main controls fit the first screen.
+ * The match is already live at load. Display only: no game state is read or
+ * changed. Taller screens keep the large logo on the opening view. */
+const shortScreen = window.matchMedia("(max-width: 600px) and (max-height: 839px)");
+function fitShortScreen() {
+  if (shortScreen.matches) document.documentElement.dataset.zurashMatchView = "play";
+}
+fitShortScreen();
+shortScreen.addEventListener?.("change", fitShortScreen);
