@@ -1,0 +1,224 @@
+/* The game owns the controls. Keep selectors scoped above the late mobile skin. */
+#rink {
+  --gold:linear-gradient(#ffec88,#ffba32 85%);
+  --navy:#122251;
+  color:#f0fbff;
+}
+#rink main {
+  width:min(98%, 548px);
+  padding:0 0 max(20px,env(safe-area-inset-bottom));
+  max-width:none;
+  margin:auto;
+}
+#rink header {
+  padding:0 6px; height:48px; margin:0;
+  display:flex; align-items:center; justify-content:space-between;
+}
+#rink header .brand { display:flex; gap:4px; align-items:center; min-height:44px }
+#rink #help, #rink #motionToggle {
+  min-height:44px; color:white; background:#122451ba; border:1px solid #9edaff70;
+  box-shadow:none; border-radius:24px; padding:4px 15px; font-size:12px;
+}
+#rink .mast {
+  display:grid; grid-template-columns:1fr auto; align-items:center; min-height:0;
+  height:auto; background:none; border:none; border-radius:0; overflow:visible;
+  padding:0; margin:0; box-shadow:none;
+}
+#rink .mast::before, #rink .game::before, #rink .game::after,
+#rink footer { display:none }
+#rink h1 { transform:none; margin:0; line-height:0; filter:drop-shadow(0 6px 4px #14164c66) }
+#rink h1 img { display:block; width:100% }
+#skater { height:140px; filter:drop-shadow(0 7px 4px #10153855); pointer-events:none }
+#rink .entries { grid-column:1/-1; display:flex; gap:10px; margin:8px 0 15px }
+#rink .entries > * {
+  flex:1; display:flex; align-items:center; justify-content:center; gap:5px;
+  min-height:46px; font-size:14px; font-weight:800; text-decoration:none;
+  border-radius:16px; background:linear-gradient(#eaffff,#9beaff); border:2px solid white;
+  color:#142858; box-shadow:0 4px #1e78be,0 6px 8px #0b174c77;
+}
+#quick-guide img { width:24px }
+#rink #quick-guide { background:var(--gold); border-color:#fff6c8; box-shadow:0 4px #cc6424,0 6px 8px #0b174c77 }
+#rink .game {
+  padding:9px; margin:0; border:2px solid #7ad3ff; border-radius:25px;
+  background:linear-gradient(160deg,#294983,#101d4c 47%,#162657 82%,#263d7c);
+  box-shadow:inset 0 2px #ffffff4d,0 6px #0b1c47,0 15px 26px #040d3f70;
+  min-width:0; display:flex; flex-direction:column;
+}
+#rink .game-top, #rink #scores {
+  display:flex; gap:6px; margin:0; padding:0; background:none; border:0;
+  box-shadow:none; border-radius:0; width:100%; min-height:0;
+}
+#rink .game-top .mode-switch { display:flex; background:none; padding:0; flex:2; gap:4px; border:0; box-shadow:none }
+#rink .game-top button {
+  flex:1; height:44px; padding:0 4px; min-width:0; border-radius:14px; margin:0;
+  font-weight:800; font-size:14px; color:#c6ddff; border:1px solid transparent;
+  background:none; box-shadow:none; text-shadow:none;
+}
+#rink .mode-switch button.active {
+  background:linear-gradient(#345cad,#22428c); color:#fff; border-color:#7bdfff;
+  box-shadow:inset 0 -3px #52efd3;
+}
+#rink #settings { background:#0d1c48; border-color:#5974b8; color:#fff }
+#rink #settings::before { content:'⚙'; padding-right:5px }
+#rink #scores { padding:7px 0 0 }
+#rink #scores .score {
+  --accent:#ffb044;
+  position:relative; flex:1; min-width:0; display:grid; align-items:center;
+  grid-template-columns:1fr auto; grid-template-rows:auto auto;
+  gap:0; padding:5px 11px 5px 55px; border-radius:16px; min-height:58px;
+  background:linear-gradient(120deg,#563958,#372950); border:2px solid #956978;
+  box-shadow:inset 0 2px #fff1; opacity:1; text-align:left;
+}
+#rink #scores .score.p2 { --accent:#51edff; background:linear-gradient(120deg,#12577a,#15366a); border-color:#407fba }
+#rink #scores .score.current { border-color:var(--accent); box-shadow:inset 0 -3px #fff2,0 0 9px #78cdff26 }
+#rink #scores .score::before {
+  content:""; position:absolute; left:5px; top:50%; transform:translateY(-50%);
+  width:44px; height:44px; border-radius:0; background:center / contain no-repeat url(assets/triken-orange-80.png);
+  box-shadow:none; filter:drop-shadow(0 3px 2px #080d3988);
+}
+#rink #scores .score.p2::before { transform:translateY(-50%) scaleX(-1); background-image:url(assets/triken-aqua-80.png) }
+#rink #scores .score::after, #rink #scores .score-color { display:none }
+#rink #scores strong, #rink #scores small, #rink #scores .stars {
+  color:#fff; margin:0; padding:0; line-height:1.2; text-shadow:none; letter-spacing:0; white-space:nowrap;
+}
+#rink #scores strong { grid-column:1; grid-row:1; font-size:14px }
+#rink #scores .stars { grid-column:1; grid-row:2; font-size:16px; color:var(--accent) }
+#rink #scores small { grid-column:2; grid-row:1/3; text-align:right }
+#rink #scores .score-count { font-size:18px; font-weight:900; color:white }
+#rink #scores .score-match { display:none }
+#rink #scores .match-point .stars { color:#ffe05a; text-shadow:0 0 8px #ffbe39 }
+#rink .game .instruction {
+  background:none; box-shadow:none; border:0; display:flex; align-items:center;
+  min-height:57px; margin:0; padding:6px; gap:10px; text-shadow:none;
+}
+#rink #phaseBadge { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:#53efd2; box-shadow:0 3px #168e9d; color:#0e2350; font-size:17px; border:2px solid #cdfff8 }
+#rink #phaseTitle { color:white; font-size:16px; font-weight:800; line-height:1.35; text-shadow:none }
+#rink #message { font-size:12px; margin:2px 0 0; line-height:1.35; color:#c1e8ff }
+#rink #turnCount { color:#bdfaff; padding:5px 9px; background:#0b1941; border-radius:15px; border:1px solid #5288c1; font-size:12px }
+#rink .board-scroll { padding:0 0 8px; border:0; background:none; margin:0; border-radius:17px; box-shadow:none; overflow-x:auto }
+#rink .board-wrap {
+  border:5px solid #bdf6ff; border-radius:16px; background:#79b4e5;
+  box-shadow:0 4px #4ba2dc,0 7px #17437f; margin:0;
+}
+#rink .board-wrap.research-board { min-width:calc(var(--board-cols) * 44px + 10px) }
+#rink #board { border-radius:11px; background:#77acdf; grid-auto-flow:row }
+#rink #board .cell:not(.selected,.stop,.target) {
+  border:1px solid #8ebee2;
+  border-top-color:#f4ffff; border-left-color:#f3ffff; border-radius:5px;
+  background-color:#d3ecff;
+  background-image:radial-gradient(ellipse at 25% 0,#ffffff9c,transparent 70%),linear-gradient(140deg,#fff3 34%,transparent 35% 62%,#b1dcfa55);
+  box-shadow:inset 0 -2px #408fe71c;
+}
+#rink #board .cell:nth-child(even):not(.selected,.stop,.target) { background-color:#bce1fa }
+#rink .board-wrap .cell.wall::before {
+  width:83%; height:83%; border:0; border-radius:23%; transform:translateY(-2%);
+  background:center / contain no-repeat url(assets/floe.svg),radial-gradient(#79deff,transparent 67%),linear-gradient(130deg,#dcfaff,#3663cc);
+  box-shadow:inset 0 1px white,1px 3px 3px #18387666;
+}
+#rink .cell.wall.available::after { border:1px solid #397cd955; border-radius:22%; box-shadow:none; inset:6%; pointer-events:none }
+#rink .cell.wall.selected::after { border:3px solid #fff; box-shadow:0 0 0 3px #03766b }
+#rink #board .cell.selected { background:#52efd3 }
+#rink #board .cell.target { color:#0c415c; font-size:clamp(22px,7vw,34px); box-shadow:inset 0 0 0 3px #078579; border-radius:8px }
+#rink #board .cell.stop::after { border:3px solid #057569; border-radius:50%; inset:6%; background:transparent; box-shadow:0 0 0 2px #fff }
+#rink #board .star { width:77%; height:77%; filter:drop-shadow(1px 3px 1px #80320754); background:center / contain no-repeat url(assets/sunstar.svg) }
+#rink #board .star-face { background:url(assets/sunstar.svg) center/contain no-repeat, linear-gradient(#ffef87,#ffbb21); box-shadow:none; clip-path:var(--star-outline) }
+#rink #board .star-depth { transform:none }
+#rink #board .star-facet { opacity:.2 }
+#rink .token .pawn-image { filter:drop-shadow(0 2px 1px #12265880) }
+#rink .token b { width:32%; height:32%; min-width:15px; min-height:15px; font-size:12px; background:#9f390a; border:1px solid white; color:white; line-height:1.1 }
+#rink .token.p2 b { background:#184392 }
+#rink .game .control-deck { background:none; border:none; box-shadow:none; padding:0; margin:7px 0 3px; gap:6px; display:flex; align-items:center }
+#rink .game .actions, #rink #directions { display:flex; align-items:center; margin:0; padding:0; gap:6px; width:auto }
+#rink .game .actions { flex:1; justify-content:center }
+#rink #directions button, #rink .actions button, #rink dialog .quiet {
+  font-weight:800; padding:0 10px; background:linear-gradient(#345ba5,#1e397a); color:white;
+  border:1px solid #80c9ff; box-shadow:0 3px #080f37; min-height:44px; font-size:14px; border-radius:14px;
+}
+#rink #directions button { width:44px; min-width:44px; font-size:19px; padding:0 }
+#rink .actions #skip, #rink dialog .primary {
+  background:var(--gold); color:#182752; font-weight:900; border:2px solid #fff3ba;
+  box-shadow:0 4px #c35e20; text-shadow:none; min-height:44px; font-size:14px;
+}
+#rink .actions #skip { padding:0 4px; max-width:none; flex:1 }
+#rink .actions #undo { min-width:76px; padding:0 8px }
+#rink .actions button:disabled, #rink #directions button:disabled { opacity:.6; box-shadow:none }
+#rink .game .star-tip { font-size:12px; line-height:1.3; margin:7px auto 0; color:#e1f6ff; text-shadow:none; text-align:center }
+#rink .game .star-tip-icon { color:#ffdb55; margin-right:4px }
+#rink #lastMove, #rink #boardScrollHint { order:1; font-size:12px; margin:6px 0; padding:4px; color:#e0faff; text-shadow:none; background:#102048; border-radius:8px }
+#rink #lastMove.scored { color:#ffde61 }
+#rink .game .motion-control { margin:5px auto 0 }
+#rink main .zurash-route-nav { width:100%; margin:15px 0 0 }
+
+@media (min-width:900px) {
+  #rink main {
+    --arena:clamp(475px, calc(100svh - 265px), 620px);
+    width:min(96%,1020px); min-height:100svh;
+    display:grid; grid-template-columns:minmax(0,360px) minmax(0,var(--arena));
+    grid-template-rows:auto auto auto; align-content:center; justify-content:center;
+    column-gap:clamp(20px,4vw,66px); padding:16px 0;
+  }
+  #rink header { align-self:end }
+  #rink .mast { display:flex; flex-direction:column; justify-content:center; align-self:center; gap:2px }
+  #rink h1 { width:100% }
+  #rink #skater { height:clamp(180px,34svh,310px); align-self:center }
+  #rink .entries { width:100%; margin-bottom:0 }
+  #rink main .zurash-route-nav { align-self:start; margin:0 }
+  #rink .game { grid-column:2; grid-row:1/4; align-self:center; padding:10px 12px }
+  #rink .game .motion-control { position:absolute; bottom:0; left:-40px; transform:translateX(-100%); margin:0 }
+  #rink #scores .score { padding-left:50px }
+  #rink .game .star-tip { line-height:1.4 }
+  #rink #message { font-size:13px }
+}
+@media (max-width:899px) and (min-width:601px) {
+  #rink main { width:min(96%,520px) }
+  #rink .mast { grid-template-columns:1fr 118px 155px; gap:8px }
+  #rink #skater { height:118px }
+  #rink .entries { flex-direction:column; grid-column:3 }
+}
+@media (max-width:600px) {
+  #rink main { width:min(calc(100% - 12px),458px); padding-top:0 }
+  #rink .mast {
+    grid-template-columns:55% 45%; height:116px;
+    background:url(assets/zurash-approved-logo.webp) -3% center / 58% auto no-repeat;
+    border-radius:18px; margin:0 auto 10px; overflow:hidden;
+  }
+  #rink h1 { position:absolute; clip-path:inset(50%); width:1px }
+  #rink #skater { display:none }
+  #rink .entries { grid-column:2; flex-direction:column; margin:0; padding:0 3px 3px 6px; gap:9px }
+  #rink .entries > * { min-height:44px; font-size:13px; padding:0 2px; border-radius:14px }
+  html[data-zurash-match-view="play"] #rink .mast { display:none }
+  html[data-zurash-match-view="play"] #rink #help { font-size:0 }
+  #rink .game { padding:6px; border-radius:21px }
+  #rink .game-top button { font-size:clamp(12px,3.3vw,14px); padding:0 2px }
+  #rink #scores .score { padding:4px 6px 4px 42px; min-height:53px; border-radius:13px }
+  #rink #scores .score::before { width:36px; height:36px; left:3px }
+  #rink #scores strong { grid-column:1/-1; font-size:12px }
+  #rink #scores .stars { font-size:13px }
+  #rink #scores small { grid-row:2; grid-column:2 }
+  #rink #scores .score-count { font-size:15px }
+  #rink .game .instruction { gap:7px; padding:5px 2px; min-height:52px }
+  #rink #phaseTitle { font-size:14px }
+  #rink #message { font-size:11px }
+  #rink #turnCount { font-size:11px; padding:4px 6px }
+  #rink .game .control-deck { display:grid; margin:5px 2px 4px; gap:4px }
+  #rink .game .control-deck .actions { width:100%; gap:8px }
+  #rink .game .star-tip { display:flex; font-size:11px; align-items:center; justify-content:center; min-height:30px; padding:2px 4px; width:100%; background:linear-gradient(135deg,#101e46,#1d3268); border:0; box-shadow:none }
+  #rink .game .star-tip-icon { width:23px; min-width:23px; color:#ffca31; background:none; box-shadow:none }
+  #rink .game .star-tip span:last-child { color:white; text-shadow:none }
+}
+@media (max-width:355px) {
+  #rink #scores .score { padding-left:34px }
+  #rink #scores .score::before { width:30px; height:30px; left:1px }
+  #rink #scores .stars { font-size:11px }
+  #rink #scores .score-count { font-size:13px }
+  #rink .game .star-tip { font-size:10.5px }
+}
+@media (max-width:600px) and (max-height:700px) {
+  #rink header { height:44px }
+  #rink .mast { height:102px; margin-bottom:4px }
+  #rink #scores { padding-top:3px }
+  #rink #scores .score { min-height:45px; padding-block:1px }
+  #rink .game .instruction { min-height:42px; padding:1px 2px }
+  #rink .game .control-deck { margin-top:1px; gap:1px }
+  #rink main { max-width:346px }
+}
