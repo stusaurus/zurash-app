@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 112" role="img" aria-label="ズラッシュ！">
+<defs>
+<linearGradient id="ice" x1="0" y1="0" x2=".18" y2="1"><stop stop-color="white"/><stop offset=".46" stop-color="#fff"/><stop offset=".48" stop-color="#bdf7ff"/><stop offset="1" stop-color="#5ad8ff"/></linearGradient>
+<linearGradient id="honey" x2="0" y2="1"><stop stop-color="#fff97a"/><stop offset="1" stop-color="#ff8900"/></linearGradient>
+<g id="text" fill-rule="evenodd" transform="translate(26 20) skewX(-12)">
+<path d="M2 6h46l9 14-13 23 24 22-19 12-17-22L4 76-8 61Q22 44 32 23H2ZM47 1l9-5 10 17-9 5ZM61-1l9-5 10 16-9 5Z"/>
+<path d="M80 6h53v15H80ZM70 26h70q-3 42-54 50L76 61q31-5 38-19H70Z"/>
+<path d="m145 35 13-4 8 22-15 4zm17-4 13-4 7 22-13 4zm25-3 17 4q-4 35-41 45l-10-13q30-6 34-36Z"/>
+<path d="m217 4 31 7-5 17-32-9zm-7 23 29 7-5 16-29-8zm2 31q42-2 54-42l16 10q-14 46-68 50Z"/>
+<path d="M284 32h42l-5 25h11v16h-64V57h35l2-10h-21Z"/>
+<path d="M335 4h25l-6 45h-14Zm2 53h19v18h-19Z" fill="url(#honey)"/>
+</g>
+</defs>
+<g stroke-linejoin="round" transform="rotate(-3 190 56)">
+<use href="#text" stroke="#96f5ff" stroke-width="17" y="6"/>
+<use href="#text" stroke="#081c54" stroke-width="14" y="6"/>
+<use href="#text" stroke="#0e62b8" stroke-width="10" y="5"/>
+<use href="#text" stroke="#0c2c67" stroke-width="9"/>
+<use href="#text" stroke="white" stroke-width="2" fill="url(#ice)"/>
+</g>
+<path fill="#fff" d="M33 18l3 12 12 3-12 3-3 12-3-12-12-3 12-3zM330 35l2 8 9 2-9 2-2 8-2-8-8-2 8-2Z"/>
+</svg>
