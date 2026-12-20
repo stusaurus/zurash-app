@@ -1,0 +1,566 @@
+/* Chapter one • the six illustrations stay at their native 480:540 ratio.
+   The journal has its own column when there's space for the full painting. */
+body:has(#home-screen:not([hidden])) .adventure {
+  width: min(100%, 510px);
+  display: flow-root;
+  padding: 0 10px max(env(safe-area-inset-bottom), 14px);
+}
+body:has(#home-screen:not([hidden])) footer { display: none; }
+body:has(#home-screen:not([hidden])) #chapter-two-lock {
+  font-size: 11px;
+  text-wrap: balance;
+  padding: 0;
+}
+#home-screen {
+  --night: #101b48;
+  --ink: #142752;
+  --mint: #52efd3;
+  --gold: #ffbe39;
+  --ice-button: linear-gradient(157deg, #fff 1%, #e8faff 36%, #b8def8);
+  --gold-button: linear-gradient(155deg, #ffef9c, #ffce4e 42%, #ffad26 88%);
+  --button-shadow: inset 0 2px #fff9, 0 3px #537dbf, 0 5px #08163f;
+  --gold-shadow: inset 0 2px #fff9, 0 3px #c16424, 0 5px #08163f;
+  background: transparent;
+  box-shadow: none;
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 10px;
+  border-radius: 0;
+  overflow: visible;
+  color: #e8faff;
+  margin: 0 auto;
+  align-items: start;
+}
+#home-screen button {
+  font-weight: 700;
+  min-height: 44px;
+  transition: transform .12s ease;
+}
+#home-screen button:enabled:active:not(.object-target) { transform: translateY(2px); }
+#home-screen .home-view,
+#home-screen .home-journal {
+  background: linear-gradient(150deg,#214883,#142752 55%,#12204c);
+  border: 1px solid #91d9ff9e;
+  border-radius: 24px;
+  box-shadow: inset 0 2px 0 #a7e8ff52, 0 4px 0 #09143c, 0 12px 22px #08184261;
+}
+#home-screen .home-view {
+  position: relative;
+  padding: 5px;
+  min-width: 0;
+  background: linear-gradient(150deg,#68ffef,#294981 20%,#142752 85%,#3372aa);
+}
+#home-screen .home-bar {
+  inset: 5px 5px auto;
+  width: auto;
+  border-radius: 19px 19px 0 0;
+  padding: 12px 14px 24px;
+  align-items: start;
+  background: linear-gradient(#08173dd9, #0f235977 55%, transparent);
+}
+#home-screen .home-bar h1 {
+  color: white;
+  font: 800 clamp(20px,5vw,26px)/1.25 system-ui,sans-serif;
+  text-shadow: 0 2px 1px var(--night), 1px 3px 6px #12244aaf;
+}
+#home-screen .home-bar .eyebrow {
+  font-size: 11px;
+  letter-spacing: .07em;
+  color: #a2fff3;
+  margin-bottom: 3px;
+}
+#home-screen .home-bar strong,
+#home-screen .scene-counter {
+  border: 1px solid #acf1ff9e;
+  background: #111c4be8;
+  box-shadow: inset 0 1px #fefeff42,0 2px 3px #08163f58;
+  color: white;
+  font-weight: 700;
+  padding: 5px 12px;
+}
+#home-screen .scene-counter {
+  left: 12px;
+  bottom: 12px;
+  font-size: 15px;
+  backdrop-filter: none;
+}
+#home-screen .scene-counter small { font-size: 12px; }
+#home-screen .house-world {
+  border-radius: 19px;
+  outline: 1px solid #a4f4ff7a;
+}
+#home-screen .object-target {
+  width: 44px;
+  height: 44px;
+  top: clamp(23px, var(--y), 100% - 23px);
+}
+#home-screen .object-target span {
+  inset: 7px;
+  width: auto;
+  height: auto;
+  font-size: 18px;
+  line-height: 1;
+  border: 2px solid white;
+  color: var(--night);
+  background: var(--gold-button);
+  box-shadow: inset 0 -2px #e78e1a,0 1px 0 1px #122351,0 3px 7px #08163f88;
+}
+#home-screen .refit span {
+  inset: 10px;
+  font-size: 14px;
+  color: white;
+  background: #142752da;
+  border: 1px solid var(--mint);
+  box-shadow: 0 1px 4px #071340;
+}
+#home-screen .object-target:active span { scale: .9; }
+#home-screen .room-tabs {
+  overflow: visible;
+  border: none;
+  background: transparent;
+  gap: 3px;
+  padding: 6px 0 1px;
+}
+#home-screen .room-tabs:has(>button:only-child) { display: none; }
+#home-screen .room-tabs button {
+  position: static;
+  flex: 1;
+  min-width: 44px;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 0;
+  background: none;
+  border-radius: 13px;
+  color: #e8faff;
+  font-size: clamp(10px,2.8vw,12px);
+  line-height: 1.2;
+  box-shadow: none;
+}
+#home-screen .room-tabs button[aria-pressed=true] {
+  background: linear-gradient(145deg,#a6fff6,var(--mint));
+  color: var(--night);
+  box-shadow: inset 0 2px #fff9, inset 0 -3px #29baaf;
+  border: 0;
+}
+
+/* The next playable stage and all currently available repairs are distinct. */
+#home-screen .home-journal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px 14px 16px;
+  gap: 10px;
+}
+#home-screen .house-compare-tools {
+  border-radius: 14px;
+  padding: 0;
+  gap: 7px;
+  color: white;
+  background: none;
+  font-size: 11px;
+}
+#home-screen .house-compare-tools:not(:has(button)) { display: none; }
+#home-screen .house-compare-tools span { color: #bff9ff; }
+#home-screen .house-compare-tools button {
+  border: 1px solid #7bafda;
+  min-height: 44px;
+  padding: 6px 10px;
+  color: #e8faff;
+  background: #0b1b46a6;
+  border-radius: 13px;
+}
+#home-screen .house-compare-tools button[aria-pressed=true] {
+  color: var(--ink);
+  background: var(--mint);
+}
+#home-screen .house-expansion-meter {
+  order: 1;
+  color: #d0e8ff;
+  background: transparent;
+  border: 0;
+  padding: 6px 0 0;
+  justify-content: center;
+}
+#home-screen .house-expansion-meter small { text-align: center; color: #d0e8ff; }
+#home-screen .house-expansion-dots i {
+  border-radius: 3px;
+  transform: rotate(45deg);
+  border: 1px solid #9dc1ec;
+  background: var(--night);
+  box-shadow: none;
+}
+#home-screen .house-expansion-dots i.unlocked {
+  background: var(--mint);
+  border-color: #affff5;
+  box-shadow: inset 2px 2px 0 #affff5;
+}
+#home-screen .house-area-unlocked {
+  padding: 8px 12px;
+  background: #163461;
+  border: 1px solid #74dbc5;
+  color: var(--mint);
+  border-radius: 13px;
+}
+#home-screen .house-mission-top { gap: 6px; }
+#home-screen .house-mission-top .eyebrow {
+  color: var(--mint);
+  opacity: 1;
+  font-size: 12px;
+  letter-spacing: .04em;
+  margin: 0;
+}
+#home-screen .house-mission-totals b { color: var(--gold); }
+#home-screen .house-mission-totals small { color: #cbe6fa; font-size: 11px; }
+#home-screen .house-mission-meter {
+  background: #0b1743;
+  box-shadow: 0 1px #83b8de85;
+  margin: 6px 0 10px;
+}
+#home-screen .house-mission-meter span {
+  background: linear-gradient(#e9fffe,var(--mint) 45%,#29bfae);
+}
+#home-screen .house-mission-story { display: none; }
+#home-screen .house-mission {
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: #e8faff;
+  --actor: url(./triken-rink.svg);
+  display: grid;
+  grid-template-columns: 62px auto;
+  grid-template-rows: auto auto auto 1fr;
+  column-gap: 9px;
+}
+#home-screen[data-mission-state=complete] .house-mission,
+#home-screen[data-mission-state=ready] .house-mission { --actor: url(./triken-win.svg); }
+#home-screen .house-mission::before {
+  content: '';
+  background: var(--actor) center/contain no-repeat;
+  grid-area: 3 / 1 / 5 / 2;
+  align-self: center;
+  height: 62px;
+  filter: drop-shadow(0 3px 3px #0b163a8f);
+}
+#home-screen .house-mission>* { grid-column: 1/-1; }
+#home-screen .house-mission :is(h2,#house-mission-copy) { grid-column: 2; }
+#home-screen .house-mission h2 { align-self: end; }
+#home-screen .house-mission-top b::before { content: '修復 '; font-size: 11px; }
+#home-screen .house-mission-totals { gap: 8px; }
+#home-screen .house-mission h2 {
+  font-size: clamp(16px,4vw,21px);
+  color: white;
+  text-shadow: 0 2px 2px var(--night);
+}
+#home-screen #house-mission-copy {
+  margin: 5px 0 0;
+  color: #e8faff;
+  font-size: 13px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+#home-screen .home-bottom {
+  gap: 9px;
+  align-self: stretch;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+#home-screen #repair-menu,
+#home-screen #play-next,
+#home-screen button#house-mission-next,
+#home-screen #house-room-celebration-next,
+#home-screen [data-repair]:enabled,
+#home-screen [data-apply-style] {
+  background: var(--gold-button);
+  border: 1px solid #ffe895;
+  box-shadow: var(--gold-shadow);
+  color: var(--night);
+  border-radius: 16px;
+  padding: 9px 4px;
+  font-size: clamp(14px,3.9vw,17px);
+}
+#home-screen #play-next { min-width: 0; flex: 1.15; }
+#home-screen #play-next span { position: static; font-size: inherit; display: block; line-height: 1.6; }
+#home-screen #repair-menu,
+#home-screen[data-mission-state=ready] #play-next {
+  background: var(--ice-button);
+  border-color: white;
+  box-shadow: var(--button-shadow);
+  color: var(--ink);
+  font-size: clamp(12px,3.3vw,14px);
+  opacity: 1;
+}
+#home-screen :is(#play-next,#repair-menu) small {
+  color: var(--ink);
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: .02em;
+  font-weight: 600;
+}
+#home-screen button#house-mission-next { margin: 10px 0 5px; }
+@media(min-width: 760px) and (orientation: landscape) {
+  body:has(#home-screen:not([hidden])) .adventure { width: min(100%, 930px); }
+  #home-screen { grid-template-columns: 1.1fr 1fr; gap: 16px; }
+  #home-screen .home-view { position: sticky; top: 10px; }
+  #home-screen .home-journal { padding: 20px; gap: 16px; align-self: center; }
+  #home-screen .house-mission {
+    grid-template-columns: minmax(92px, 29%) 1fr;
+    grid-template-rows: auto auto minmax(120px, auto);
+    row-gap: 8px;
+  }
+  #home-screen .house-mission::before { grid-row: 3; height: 112px; }
+  #home-screen .house-mission :is(h2,#house-mission-copy) { grid-column: 1/-1; }
+  #home-screen .house-mission .house-mission-story {
+    grid-column: 2;
+    align-self: center;
+    display: block;
+    background: #09174378;
+    color: #b5f5ff;
+    font-size: 14px;
+    padding: 14px;
+    margin: 16px 0;
+  }
+  #home-screen .house-mission h2 { font-size: clamp(18px,2.2vw,21px); }
+  #home-screen #house-mission-copy { font-size: 14px; }
+}
+@media(max-width: 360px) {
+  #home-screen .home-journal { padding: 10px 10px 12px; gap: 8px; }
+  #home-screen #house-mission-copy { font-size: 12px; }
+  #home-screen .room-tabs { gap: 2px; }
+  #home-screen .house-mission { grid-template-columns: 47px auto; column-gap: 6px; }
+  #home-screen .house-mission::before { height: 48px; }
+  #home-screen .house-mission h2 { font-size: 15px; }
+  #home-screen .house-mission-top .eyebrow { font-size: 11px; }
+  #home-screen .house-mission-totals { gap: 6px; }
+  #home-screen .house-mission-totals b { font-size: 14px; }
+}
+@media(max-height: 740px) and (max-width: 759px) {
+  #home-screen .home-view { width: min(100%, max(296px, 47svh)); justify-self: center; }
+  #home-screen .home-journal { padding: 10px; }
+  #home-screen .house-expansion-meter:not(:has(small)) { display: none; }
+  #home-screen .house-mission-meter { margin: 4px 0; }
+  #home-screen .house-mission h2 { font-size: 15px; }
+  #home-screen .house-mission { grid-template-columns: 46px auto; }
+  #home-screen .house-mission::before { height: 46px; }
+  #home-screen #play-next, #home-screen #repair-menu { padding: 4px; min-height: 52px; }
+}
+@media(max-height: 610px) and (max-width: 759px) {
+  #home-screen .house-mission-top, #home-screen .house-mission-meter { display: none; }
+  #home-screen .house-mission h2 { grid-row: 3; }
+  #home-screen #house-mission-copy { grid-row: 4; }
+  #home-screen .house-mission { grid-template-rows: 0 0 auto 1fr; }
+}
+/* No nested scroller. Keep a room thumbnail next to the repair detail while
+   comparing designs, then put the spend button below all three previews. */
+#home-screen[data-repair-menu=true] .restoration-sheet {
+  overflow: visible;
+  max-height: none;
+  box-shadow: none;
+  background: transparent;
+  padding: 0;
+  z-index: auto;
+}
+#home-screen .repair-heading {
+  position: static;
+  padding: 0;
+  background: transparent;
+}
+#home-screen .repair-heading h2 { color: white; }
+#home-screen .repair-heading .eyebrow { color: var(--mint); font-size: 10px; }
+#home-screen #close-repairs {
+  background: #0918449e;
+  border: 1px solid #73bee1;
+  color: #e8faff;
+  font-size: 12px;
+}
+#home-screen .home-copy { font-size: 12px; line-height: 1.5; color: #c8edff; }
+#home-screen .repair {
+  margin-top: 14px;
+  border-radius: 15px;
+  border: 1px solid #bfebff;
+  padding: 12px 10px;
+  background: linear-gradient(160deg,#f9feff,#cbe8fd);
+  color: var(--ink);
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+  scroll-margin: 10px;
+}
+#home-screen .repair.selected { box-shadow: 0 0 0 2px var(--mint); }
+#home-screen .repair-line { display: block; }
+#home-screen .repair-line, #home-screen [data-repair], #home-screen .swatches,
+#home-screen .design-preview-note, #home-screen [data-apply-style] { grid-column: 1/-1; }
+#home-screen .repair-line b { font-size: 15px; color: var(--ink); }
+#home-screen .repair-line small { margin: 2px auto; font-size: 12px; color: #254468; }
+#home-screen [data-repair],
+#home-screen [data-apply-style] { order: 1; margin: 0 0 5px; }
+#home-screen [data-repair]:disabled {
+  border-radius: 15px;
+  border: 1px solid;
+  box-shadow: none;
+  background: #d5e1ef;
+  border-color: #aac8e9;
+  color: #355576;
+  opacity: 1;
+}
+#home-screen .repair-preview,
+#home-screen .design-house-preview {
+  margin: 0;
+  width: auto;
+  max-width: none;
+  background: radial-gradient(ellipse,#f6feff,#8dc4e8);
+  border: 1px solid #85beda;
+  display: grid;
+  place-items: center;
+  position: relative;
+  aspect-ratio: 480/540;
+}
+#home-screen .repair-preview { grid-column: 1 / -1; width: calc(50% - 4px); justify-self: center; }
+#home-screen .repair:has(.design-house-preview) .repair-preview { grid-column: 1; width: 100%; }
+#home-screen .repair-preview>svg {
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--detail-ratio);
+}
+#home-screen .repair figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  border-radius: 0;
+  background: #102452ea;
+  color: white;
+  text-align: center;
+  padding: 4px;
+  font-size: 11px;
+  border: none;
+}
+#home-screen .swatches { margin: 4px 0 0; gap: 5px; }
+#home-screen .swatches button {
+  border: 2px solid #aacce7;
+  background: #fafeff;
+  justify-content: flex-start;
+  padding: 6px 3px;
+  min-height: 100px;
+}
+#home-screen .repair button:focus-visible { outline-color: #123b82; }
+#home-screen .swatches img { height: 50px; }
+#home-screen .swatches button[aria-pressed=true] {
+  background: #d6fff7;
+  border-color: #047775;
+  box-shadow: inset 0 -2px #047775;
+}
+#home-screen .choice-tick {
+  background: #047775;
+  color: white;
+  width: 18px;
+  line-height: 18px;
+  border-radius: 50%;
+}
+#home-screen .swatches b { font-size: 11px; color: var(--ink); line-break: strict; }
+#home-screen .swatches small { color: #2b5075; font-size: 10px; }
+#home-screen .design-preview-note { font-size: 12px; line-height: 1.6; margin: 0; }
+#home-screen:has(.house-room-celebration) .house-mission { display: none; }
+#home-screen .house-room-celebration {
+  border: none;
+  padding: 8px 0 0;
+  text-align: center;
+  background: transparent;
+  color: #e8faff;
+}
+#home-screen .house-room-celebration .eyebrow { color: var(--mint); font-size: 12px; }
+#home-screen .house-room-celebration::before {
+  content: '';
+  display: block;
+  height: 78px;
+  margin: 0 auto 8px;
+  background: url(./triken-win.svg) center/contain no-repeat;
+}
+#home-screen #house-room-celebration-title {
+  color: #ffe794;
+  font-size: clamp(21px,5.7vw,27px);
+  text-shadow: 0 2px #733b2d;
+}
+#home-screen .house-room-reveal-note { color: white; }
+#home-screen .house-room-snapshot { background: #e8faff; border-color: #bcddff; }
+#home-screen .house-room-snapshot[data-phase=after] {
+  border-color: var(--gold);
+  background: #fff7dc;
+  box-shadow: 0 0 12px #ffa70488;
+}
+#home-screen .house-room-snapshot figcaption { color: var(--night); }
+#home-screen .house-room-arrow { color: var(--gold); }
+#home-screen #house-room-celebration-next { color: #23180f; min-height: 52px; }
+#home-screen #house-room-detail-dialog {
+  background: #e8faff;
+  color: var(--ink);
+  border-color: var(--mint);
+}
+#home-screen .house-room-detail-panel :is(strong,button) { color: var(--ink); }
+#home-screen .house-room-detail-panel button { background: var(--ice-button); border-color: #8cbae4; }
+#home-screen .house-room-detail-panel button[aria-pressed=true] { background: var(--gold-button); border-color: #d59528; }
+#home-screen .house-room-detail-art { border-color: #77c6ed; }
+#home-screen .home-bar strong { font-size: 0; gap: 0; line-height: 1.25; }
+#home-screen .home-bar strong::before {
+  content: '';
+  width: 26px;
+  height: 26px;
+  margin-right: 6px;
+  background: url(./sunstar.svg) center/contain no-repeat;
+}
+#home-screen #home-balance { color: white; font-size: 19px; }
+#home-screen .house-repair-reveal::before { border-color: #fffba0; }
+#home-screen .house-repair-reveal span {
+  font-size: 0;
+  width: 36px;
+  height: 36px;
+  background: url(./sunstar.svg) center/contain no-repeat;
+}
+#home-screen .house-repair-reveal b {
+  color: var(--ink);
+  background: var(--mint);
+  border-color: white;
+  text-shadow: none;
+  font-size: 13px;
+}
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.trail-lite) #home-screen[data-mission-state=ready] .fix span { animation: repair-cue 1.8s ease-in-out 3; }
+  @keyframes repair-cue {
+    0%,45%,100% { transform: scale(1); }
+    8% { transform: scale(.91); }
+    25% { transform: scale(1.15); }
+  }
+  html:not(.trail-lite) #home-screen .house-repair-reveal::after {
+    content: '';
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 1px;
+    box-shadow: 0 -38px #ffe66f, 29px -23px #8dfbe2, 40px 6px #fff, 19px 31px #ffd965,
+      -13px 36px #76ffe4, -38px 15px #ffed8b, -32px -23px #fff;
+    animation: hearth-sparks .9s cubic-bezier(.22,.75,.3,1) both;
+    z-index: -1;
+  }
+  @keyframes hearth-sparks {
+    from { transform: scale(.5) rotate(-15deg); }
+    40% { opacity: 1; }
+    to { transform: scale(1.8) rotate(20deg); opacity: 0; }
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  #home-screen button { transition: none; }
+  #home-screen .house-repair-reveal {
+    left: auto;
+    top: auto;
+    bottom: 10px;
+    right: 10px;
+    width: auto;
+    height: auto;
+    transform: none;
+  }
+  #home-screen .house-repair-reveal::before,
+  #home-screen .house-repair-reveal span { display: none; }
+}
