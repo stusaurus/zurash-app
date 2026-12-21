@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 54 60">
+ <linearGradient id="snow" x2=".7" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#f6fcff"/><stop offset="1" stop-color="#99cef4"/></linearGradient>
+ <g stroke="#10285f" stroke-linejoin="round" stroke-width="3" transform="rotate(-25 26 30)">
+ <path d="M13 31V10a5 5 0 0 1 10 0v12q5-6 10 0 6-2 9 3 7-1 7 6l-6 18H20L6 35q-4-9 3-8Z" fill="url(#snow)"/>
+ <rect x="18" y="45" width="26" height="10" rx="4" fill="#ffb62c"/>
+ <path d="M23 21v6m10-5v5m9-2v4" stroke-width="2" stroke-linecap="round"/>
+ </g>
+</svg>

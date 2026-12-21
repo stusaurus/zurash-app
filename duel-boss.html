@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#075b99">
+<meta name="theme-color" content="#101b48">
 <title>ズラッシュ！｜ライバルからの挑戦状（CPU対戦試遊）</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:system-ui,-apple-system,sans-serif}
@@ -48,28 +48,34 @@ footer a{color:#155f98;font-weight:800}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 <link rel="stylesheet" href="./zurash-unified-ui.css">
+<link rel="stylesheet" href="./aurora.css">
+<link rel="stylesheet" href="./voyage.css">
 </head>
 <body class="boss-ui">
 <main>
-<img class="logo" src="./assets/zurash-approved-logo.webp" alt="ズラッシュ！">
-<p class="label">第2章につながる特別試遊・ボードゲームへの伏線</p>
-<h1>ライバルからの挑戦状！</h1>
+<header class="voyage-title">
+ <a href="./"><img src="./assets/rink-logo.svg" alt="ズラッシュ！ トップへ"></a>
+ <h1>ライバルからの挑戦状！</h1>
+</header>
 <nav class="zurash-route-nav" aria-label="ズラッシュ！の章と対戦">
  <a href="./adventure.html">🏠 第1章・家</a>
  <a href="./chapter-two.html">❄ 第2章・氷海</a>
  <a href="./duel-boss.html" aria-current="page">⚔ CPU対戦</a>
 </nav>
-<p class="intro">「星を集めるのは、きみだけじゃない！」<br>トリケン（オレンジ）とライバル（水色）が交互に行動。<strong>先に星3個を取った方が勝ち！</strong> 壁を1マスずらしてから滑走する、ボードゲーム版につながる対戦ルールです。</p>
+<div class="duel-layout">
+<section aria-label="対戦盤">
 <div class="score" aria-live="polite">
  <span><img src="./assets/triken-orange-80.png" alt=""><b>トリケン</b><strong id="boss-score-human">0</strong></span>
  <div class="center"><span id="boss-side">あなたの番</span><div>通算 <b id="boss-turns">0</b> 手</div></div>
  <span><strong id="boss-score-cpu">0</strong><b>ライバル</b><img src="./assets/triken-aqua-80.png" alt=""></span>
 </div>
 <div id="boss-board" class="boss-board" role="group" aria-label="CPU対戦7×7の盤面"></div>
+</section>
+<section class="duel-commands" aria-label="対戦操作">
 <p id="boss-message" class="prompt" role="status" aria-live="polite">最初はトリケンの番！</p>
-<p id="boss-wall-label" class="label">壁を動かすか、そのまま滑ろう。</p>
 <div class="controls">
- <button id="boss-skip" class="primary" type="button">壁を動かさずに滑る</button>
+ <button type="button" id="boss-cancel" class="primary" hidden>↶ 壁を戻す</button>
+ <button id="boss-skip" class="primary" type="button">そのまま滑る</button>
  <div id="boss-directions" class="pad" role="group" aria-label="滑走方向">
   <button type="button" data-boss-dir="0" aria-label="上へ">▲</button>
   <button type="button" data-boss-dir="3" aria-label="左へ">◀</button>
@@ -78,6 +84,7 @@ footer a{color:#155f98;font-weight:800}
   <button type="button" data-boss-dir="2" aria-label="下へ">▼</button>
  </div>
 </div>
+<p id="boss-wall-label" class="label">壁を動かすか、そのまま滑ろう。</p>
 <div class="actions">
  <label for="boss-difficulty">CPUの強さ</label>
  <select id="boss-difficulty" aria-label="CPUの強さ">
@@ -92,11 +99,15 @@ footer a{color:#155f98;font-weight:800}
  <p id="boss-result-message"></p>
  <button class="replay" id="boss-again" type="button">もう一度挑戦</button>
 </section>
+<p class="intro"><strong>星を先に3個集めたら勝ち！</strong><br>氷の壁を選び、隣の光るマスへずらそう。矢印を押すと、壁や相手、端まで一直線。星の上で止まると1点だよ。</p>
+</section>
+</div>
 <footer>
 <a id="boss-return" href="./chapter-two.html?trial=1" hidden style="min-height:44px;padding:10px 0"></a>
-CPUの強さを3段階から選べます。既存の2人対戦エンジンを利用しています。これは第2章の独立試遊であり、パズルの星・修復・セーブには影響しません。<br>
+第2章の練習対戦です。家づくりの星や修復、冒険の記録は変わりません。<br>
 <a href="./item-lab.html">道具が必須のパズルを試す</a> ／ <a href="./long-lab.html">長編パズルへ戻る</a></footer>
 </main>
 <script type="module" src="./src/boss-duel.js"></script>
+<script type="module" src="./src/rival-view.js"></script>
 </body>
 </html>

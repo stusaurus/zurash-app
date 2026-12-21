@@ -1319,3 +1319,43 @@ for(const width of [320,390]){
   expect(errors).toEqual([]);
  });
 }
+
+test('standard chapter keeps 44px tiles and follows a move and Undo inside the frame', async ({page}) => {
+ await page.setViewportSize({width:320, height:640});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.goto('/chapter-two.html?trial=1&practice=1&stage=70');
+ const board=page.locator('#fun-board');
+ const fit=page.locator('#field-fit');
+ const tileSize=()=>board.locator('.cell').first().evaluate(cell=>{
+  const {width,height}=cell.getBoundingClientRect();
+  return Math.min(width,height);
+ });
+ const playerInFrame=()=>board.evaluate(frame=>{
+  const player=frame.querySelector('.cell img').closest('.cell').getBoundingClientRect();
+  const area=frame.getBoundingClientRect();
+  return player.left>=area.left && player.right<=area.right;
+ });
+ await expect(fit).toBeVisible();
+ expect(await tileSize()).toBeGreaterThanOrEqual(44);
+ await fit.click();
+ expect(await board.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+ await fit.click();
+ expect(await tileSize()).toBeGreaterThanOrEqual(44);
+ const action=completedJourneyStages.at(-1).proof[0];
+ await page.locator('[data-fun-mode="wall"]').click();
+ await board.locator('[data-cell="'+action.prep.from+'"]').click();
+ await board.locator('[data-cell="'+action.prep.to+'"]').click();
+ await page.locator('[data-fun-dir="'+action.dir+'"]').click();
+ await expect(page.locator('#fun-moves')).toHaveText('1');
+ expect(await playerInFrame()).toBe(true);
+ await board.evaluate(el=>el.scrollLeft=el.scrollWidth);
+ expect(await playerInFrame()).toBe(false);
+ await page.locator('#fun-undo').click();
+ await expect(page.locator('#fun-moves')).toHaveText('0');
+ expect(await playerInFrame()).toBe(true);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.setViewportSize({width:768,height:1024});
+ await expect(fit).toBeHidden();
+ expect(await tileSize()).toBeGreaterThanOrEqual(44);
+ expect(await board.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+});

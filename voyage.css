@@ -1,0 +1,569 @@
+/* Star crossing • The expedition and the independent rival encounter. */
+:root {
+  --rink-ink: #142752;
+  --rink-frost: #e8faff;
+  --rink-mint: #52efd3;
+  --rink-panel: linear-gradient(150deg,#234372f5,#142752f5 42%,#0d1a41f5);
+  --rink-shadow: inset 0 1px #c4faff70,0 4px #071234,0 16px 30px #05103665;
+  --rink-frame: 1px solid #8ac7f78f;
+}
+body.boss-ui,.fun-shell {
+  padding: max(6px,env(safe-area-inset-top)) 8px max(20px,env(safe-area-inset-bottom));
+}
+body.boss-ui { min-height: 100svh; }
+html.zurash-unified .boss-ui main,.fun-shell {
+  max-width: 560px;
+}
+html.zurash-unified .boss-ui main {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+.voyage-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 3px;
+  gap: 6px;
+  min-height: 44px;
+  color: white;
+  font-size: clamp(13px,3.8vw,20px);
+  text-shadow: 0 2px 3px #081a43;
+}
+.voyage-title img {
+  display: block;
+  width: clamp(94px,29vw,174px);
+  height: auto;
+  filter: drop-shadow(0 3px 1px #102453b0);
+}
+.voyage-title a,.boss-ui footer a,.chapter-map > a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--rink-mint);
+  font-weight: 800;
+}
+.voyage-title a { font-size: clamp(11px,3vw,14px); }
+.voyage-title h1 { font-size: clamp(16px,4.75vw,24px); color: inherit; margin: 0; }
+html.zurash-unified .zurash-route-nav {
+  margin: 4px auto 10px;
+  max-width: none;
+}
+.duel-layout,html.zurash-unified .fun-card {
+  background: var(--rink-panel);
+  border: var(--rink-frame);
+  border-radius: 22px;
+  box-shadow: var(--rink-shadow);
+  padding: clamp(8px,2.3vw,18px) !important;
+  color: var(--rink-ink);
+}
+
+/* A single slab with the wall sitting above the ice, distinct from a hole. */
+.boss-board,html.art-review-approved .fun-card .fun-board {
+  padding: 2px;
+  gap: 1px;
+  border-radius: 12px;
+  border: 3px solid #cafbff;
+  border-bottom-color: #5aa6e1;
+  border-right-color: #85bfe9;
+  background: #709ec3;
+  box-shadow: inset 1px 2px 3px #183874cf,0 4px #245d99,0 7px #0a193b,0 11px 11px #0a153671;
+}
+.boss-board { margin: 12px auto 16px; }
+.fun-board-viewport { margin: 10px auto 14px; }
+#boss-board .boss-cell,html.art-review-approved .fun-card .fun-board .cell {
+  border: none;
+  border-radius: 5%;
+  background: linear-gradient(145deg,#fcffff,#c3eaff 68%,#afd3f2);
+  box-shadow: inset 1px 1px 0 #fff9;
+}
+#boss-board .boss-cell:nth-child(even),html.art-review-approved .fun-card .fun-board .cell:nth-child(even) {
+  background: linear-gradient(145deg,#dcfbff,#a7d6f7 85%,#9bc7ed);
+}
+.boss-cell:is(.wall,.preview-wall)::before,html.art-review-approved .fun-card .fun-board .cell.wall:not(.board-cue-item)::before {
+  content: "";
+  position: absolute;
+  inset: 3%;
+  background: url("./assets/floe.svg") center/contain no-repeat;
+  border: none;
+  box-shadow: none;
+  filter: drop-shadow(0 2px 1px #193d7866);
+}
+html.art-review-approved .fun-card .fun-board .cell.wall:not(.board-cue-star)::after {
+  content: none;
+}
+html.art-review-approved .fun-card .fun-board .cell.wall.fixed-wall::before {
+  filter: grayscale(.65) brightness(.73);
+}
+html.art-review-approved .fun-card .fun-board .cell.wall.fixed-wall::after {
+  content: "×";
+  position: absolute;
+  right: 0; bottom: 0;
+  background: #213450;
+  color: white;
+  border-radius: 50%;
+  line-height: 1;
+  width: 1em;
+  height: 1em;
+}
+.boss-cell .boss-star,html.art-review-approved .fun-card .fun-board .cell .star {
+  width: 74%;
+  aspect-ratio: 1;
+  background: url("./assets/sunstar.svg") center/contain no-repeat;
+  color: transparent;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+  filter: drop-shadow(0 2px 1px #3d466470);
+}
+.boss-cell.selected,html.art-review-approved .fun-card .fun-board .cell.selected {
+  outline: 3px solid #f59813;
+  outline-offset: -3px;
+}
+#boss-board .boss-cell.target,html.art-review-approved .fun-card .fun-board .cell:is(.arrival,.hot):not(.tap-ambiguous) {
+  outline: 3px solid #09785e;
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 6px #59f6c5,0 0 10px #52efd3;
+  background: linear-gradient(150deg,#fcfffb,#95f5d9);
+}
+.boss-cell.target::after,
+html.art-review-approved .fun-card .fun-board .cell:is(.arrival,.hot):empty:not(.wall,.socket)::before {
+  content: "";
+  position: absolute;
+  inset: 33%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px white,0 2px 3px #13427977;
+  background: linear-gradient(140deg,#19997d,#03605f);
+}
+html.art-review-approved .fun-card .fun-board .cell.arrival:not(:empty)::before {
+  content: none;
+}
+html.art-review-approved .fun-card .fun-board .cell.socket {
+  box-shadow: inset 0 0 0 2px #209ebd;
+}
+html.art-review-approved .fun-card .fun-board .cell.socket::after {
+  color: #0c6882;
+}
+.boss-cell img,html.art-review-approved .fun-card .fun-board .cell img {
+  width: 98%;
+  height: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 2px #15336096);
+}
+
+/* Rival match */
+.boss-ui .score>span {
+  flex: 1;
+  justify-content: space-evenly;
+  font-size: clamp(11px,3vw,14px);
+}
+html.zurash-unified .boss-ui .score {
+  background: linear-gradient(108deg,#fff6d6,#ffdaae 33%,#fff 34%,#fff 66%,#b9e8ff 67%,#e2f9ff);
+  color: var(--rink-ink);
+  padding: 5px 3px;
+  gap: 3px;
+  box-shadow: inset 0 1px #fff,0 3px #558ecd;
+  border-color: #e8faff;
+}
+.boss-ui .score .center { color: #213761; font-size: 11px; min-width: 29%; }
+html.zurash-unified .boss-ui .score strong { color: #8b3a07; font-size: 22px; }
+html.zurash-unified .boss-ui #boss-score-cpu { color: #04527f; }
+.boss-ui .score span { gap: 2px; }
+.boss-ui .score img { filter: drop-shadow(0 1px 1px #1a405a63); }
+.boss-ui img[src*="aqua"] { transform: scaleX(-1); }
+.boss-cell.player::after {
+  content: "1";
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  z-index: 3;
+  width: 1.2em;
+  line-height: 1.2;
+  border-radius: 50%;
+  color: white;
+  background: #9f390a;
+  font-weight: 900;
+  font-size: 11px;
+  border: 1px solid white;
+}
+.boss-cell.player:has(img[src*="aqua"])::after { content: "2"; background: #184392; }
+.boss-ui .score strong::after {
+  content: " / 3";
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rink-ink);
+}
+@media (max-width: 374px) {
+  .boss-ui .score img { width: 22px; height: 22px; }
+  .boss-ui .score b { font-size: 10px; }
+}
+.boss-cell:disabled { opacity: 1; }
+.boss-cell:not(.wall,.target) { cursor: default; }
+.boss-ui .label,.boss-ui footer,.boss-ui .actions label { color: #c7e6ff; }
+.boss-ui .actions select { min-width: 0; padding: 4px; }
+.boss-ui .actions button { padding: 5px 8px; }
+.boss-ui .actions { margin: 14px 0; gap: 6px; }
+html.zurash-unified .boss-ui .prompt,.fun-prompt {
+  background: #e8faff;
+  color: #142752;
+  margin: 7px 0;
+  padding: 5px 8px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid #a4ecf5;
+  font-size: 12px;
+  font-weight: 800;
+}
+.boss-ui .controls {
+  padding: 3px 0;
+  gap: 8px;
+  background: none;
+}
+.boss-ui .pad {
+  display: flex;
+  gap: 4px;
+}
+.boss-ui .pad .snow { display: none; }
+.boss-ui .pad [data-boss-dir="3"] { order: -1; }
+.boss-ui .pad [data-boss-dir="1"] { order: 1; }
+.boss-ui .pad button { flex: 1; min-width: 44px; padding: 0; }
+html.zurash-unified .boss-ui .primary,
+html.zurash-unified .boss-ui #boss-again,
+html.zurash-unified .fun-card #fun-next {
+  background: linear-gradient(165deg,#ffe69d,#ffbe39 62%,#f89626);
+  border: 1px solid #ffdb76;
+  border-bottom: 3px solid #b76015;
+  box-shadow: inset 0 2px #fff5c8,0 3px #09194188;
+  color: #402908;
+  padding: 5px;
+}
+html.zurash-unified .boss-ui .primary { font-size: 13px; }
+html.zurash-unified .boss-ui .prompt { min-height: 48px; }
+html.zurash-unified .boss-ui .intro {
+  margin: 8px auto 0;
+  background: #071a4091;
+  color: var(--rink-frost);
+  border: 1px solid #496797;
+  text-align: left;
+}
+html.zurash-unified .boss-ui .intro strong { color: #ffd473; font-size: 14px; }
+.boss-ui footer { padding: 0 8px; margin: 18px auto; font-size: 12px; text-shadow: 0 1px 2px #071a40; }
+.boss-ui footer a { color: white; }
+.boss-ui .result h2 { margin: 6px 0; color: #864206; }
+
+/* Expedition */
+html.zurash-unified .fun-card .fun-meta {
+  border: 0;
+  box-shadow: none;
+  background: none;
+  padding: 2px;
+}
+html.zurash-unified .fun-card .fun-meta h1 {
+  color: white;
+  text-shadow: 0 2px #102044;
+  font-weight: 900;
+}
+.fun-meta .counter {
+  border-radius: 8px;
+  background: #0d2344;
+  color: var(--rink-mint);
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.fun-focus,.fun-warning,#expedition-story { color: #dcf0ff; font-size: 12px; }
+#save-status { color: #ffdf8d; margin: 0 auto 6px; }
+#save-status:empty { display: none; }
+html.zurash-unified .fun-card .fun-goal { border-radius: 9px; }
+html.zurash-unified .fun-card .fun-stats {
+  box-shadow: none;
+  color: var(--rink-ink);
+  border-radius: 9px;
+  font-size: 11px;
+  gap: 3px;
+}
+.fun-card .star-journey:not([data-complete="true"]) {
+  color: white;
+  background: transparent;
+  border: none;
+  padding: 1px;
+}
+.fun-tools button,.fun-actions button { font-size: 12px; }
+.fun-card .playtest-review select { min-height: 44px; }
+html.art-review-approved .fun-card .fun-board .cell img { content: url('./assets/triken-rink.svg'); }
+.fun-card:has(#fun-board[hidden]) .voyage-field::before {
+  content: "";
+  display: block;
+  margin: 12px auto 0;
+  width: min(68%,30svh,245px);
+  aspect-ratio: 1;
+  background: url('./assets/triken-rink.svg') center/contain no-repeat;
+}
+.fun-card .star-journey-star:not(.collected) { color: #d8f4ff; }
+.fun-card .fun-stats b { font-size: 16px; }
+.fun-card .fun-controls .dpad button,.boss-ui .pad button {
+  font-size: 0 !important;
+  display: grid;
+  place-items: center;
+}
+.fun-card .fun-controls .dpad button::after,.boss-ui .pad button::after {
+  content: "";
+  width: 22px;
+  height: 20px;
+  clip-path: polygon(50% 0, 100% 59%, 70% 59%, 70% 100%, 30% 100%, 30% 59%, 0 59%);
+  background: currentColor;
+}
+:is([data-fun-dir="1"],[data-boss-dir="1"])::after { transform: rotate(90deg); }
+:is([data-fun-dir="2"],[data-boss-dir="2"])::after { transform: rotate(180deg); }
+:is([data-fun-dir="3"],[data-boss-dir="3"])::after { transform: rotate(-90deg); }
+.fun-card .fun-controls { border: none; }
+html.art-review-approved .fun-card .fun-controls .dpad {
+  grid-template-columns: repeat(3,44px);
+  grid-template-rows: repeat(3,44px);
+  margin: 0 auto;
+  gap: 3px;
+}
+.fun-card .fun-controls .dpad button,.fun-card .fun-tools button,.boss-ui .pad button {
+  min-height: 44px;
+}
+.fun-card .fun-tools button[aria-pressed="true"],
+html.art-review-approved .fun-card .fun-controls .dpad button[data-legal="true"],
+.boss-ui .pad button:enabled {
+  background: linear-gradient(150deg,#a6fff3,#52efd3 62%,#24c7b4);
+  box-shadow: inset 0 2px #dffff5,0 3px #05314d;
+  color: #083853;
+  border: 1px solid #92fdea;
+  border-bottom: 3px solid #15847a;
+}
+.fun-card .fun-tools button[aria-pressed="true"] { outline: 2px solid #dffff5; outline-offset: -5px; }
+.fun-card .fun-tools button:disabled,.fun-card .fun-actions button:disabled,.boss-ui .pad button:disabled {
+  opacity: .58;
+  background: #233862;
+  border: 1px solid #6687b3;
+  color: #e6f7ff;
+}
+.fun-card .fun-action-guide { padding: 4px 7px; }
+.fun-card .chapter-map,.fun-card .playtest-review,.fun-card .move-history {
+  border-radius: 12px;
+  background: #e8faff;
+  border: 1px solid #b5e6ff;
+  margin: 9px auto;
+}
+.fun-card .chapter-map { padding: 0 8px; }
+.fun-card .chapter-map > a {
+  font-size: 12px;
+  color: #142752;
+}
+.fun-card .chapter-map summary::after { content: " ▾"; padding-left: 8px; }
+.fun-card .chapter-map[open] summary::after { content: " ▴"; }
+.fun-card .chapter-map[open] { padding-bottom: 8px; }
+.fun-card:has(#fun-board[hidden]) { text-align: center; }
+.fun-card:has(#fun-board[hidden]) :is(.voyage-commands,.fun-progress,.chapter-map,.playtest-review,.star-journey,.counter,#expedition-story,.fun-warning:last-child) {
+  display: none;
+}
+.fun-card:has(#fun-board[hidden]) .fun-meta { justify-content: center; margin-top: 14px; }
+
+/* Keep hand controls within one row on portraits without changing the
+   optional tap-only control visibility or the rules-driven board width. */
+@media (max-width: 599px) {
+  html.art-review-approved:not(.fun-tap-first) .fun-card .fun-controls {
+    display: flex;
+    flex-direction: column;
+  }
+  html.art-review-approved .fun-card .fun-controls .dpad {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+  }
+  html.art-review-approved .fun-card .fun-controls .dpad button { width: 54px; padding: 0; }
+  .fun-card .dpad .dpad-center { display: none; }
+  .fun-card .dpad [data-fun-dir="3"] { order: -1; }
+  .fun-card .dpad [data-fun-dir="1"] { order: 1; }
+  html:not(.fun-tap-first) .fun-card .fun-tools { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .voyage-commands { display: flex; flex-direction: column; }
+  .voyage-commands .fun-action-guide { order: 1; }
+  .voyage-commands .move-history { order: 2; width: 100%; }
+}
+@media (min-width: 900px) {
+  html.zurash-unified .boss-ui main,.fun-shell { max-width: 972px; }
+  .duel-layout,.voyage-play:not(:has(#fun-board[hidden])) {
+    display: grid;
+    grid-template-columns: minmax(470px,1.2fr) minmax(334px,1fr);
+    gap: 24px;
+    align-items: center;
+  }
+  .duel-layout > *, .voyage-play > * { min-width: 0; }
+  .boss-board { width: min(100%,max(310px,100svh - 276px)); }
+  .duel-commands { padding: 0 8px; }
+  html.zurash-unified .boss-ui .intro {
+    padding-left: 118px;
+    background: url("./assets/triken-rink.svg") left 4px center / 110px auto no-repeat #071a4091;
+  }
+  .fun-card .fun-board[data-stage="1"] { min-width: min(100%, 100svh - 400px, 370px); }
+  html.zurash-unified .boss-ui .prompt,.fun-prompt { min-height: 54px; font-size: 14px; }
+  .boss-ui .pad {
+    display: grid;
+    grid-template-columns: repeat(3,48px);
+    grid-template-rows: repeat(3,48px);
+  }
+  .boss-ui .pad .snow { display: grid; color: var(--rink-mint); }
+  .boss-ui .actions { padding: 16px 0; border-top: 1px solid #5e83ae; }
+  html.zurash-unified .boss-ui .intro { font-size: 14px; }
+  .duel-commands .controls { padding: 14px 0; }
+  .fun-shell .fun-head { justify-content: flex-start; gap: 16px; }
+  .fun-shell .fun-head a { margin-left: auto; }
+}
+/* Give short portrait screens the full control deck alongside the ice.
+   Keep every command in the DOM and avoid touching the tap-mode zoom frame. */
+@media (max-width: 599px) and (max-height: 760px) {
+  .fun-shell,.boss-ui main {
+    display: flex;
+    flex-direction: column;
+  }
+  main:not(:has(#fun-board[hidden])) .voyage-title { order: 1; margin: 12px auto; width: 100%; }
+  .boss-ui footer { order: 2; }
+  html.zurash-unified .zurash-route-nav { margin: 0 0 8px; }
+  .fun-card .fun-focus { font-size: 11px; }
+  .fun-card .fun-prompt { margin: 0; padding: 3px; font-size: 11px; }
+  #save-status { margin: 0; font-size: 11px; }
+  .fun-card .star-journey { margin: 0 auto 1px; min-height: 17px; }
+  .fun-card .fun-actions { margin-top: 1px; }
+  .fun-card .fun-tools button { font-size: 11px; }
+  .fun-card .fun-board-viewport { margin: 6px auto 12px; }
+  .fun-card .fun-board[data-stage="1"] { max-width: 194px; }
+  .fun-card .fun-controls { gap: 5px; }
+}
+@media (max-width: 359px) {
+  body.boss-ui { padding-inline: 0; }
+  .duel-layout { padding-inline: 0 !important; }
+  .boss-board { padding: 0; border-width: 2px; gap: .5px; }
+  .boss-ui .score { margin-inline: 5px; }
+  .boss-ui .duel-commands { padding-inline: 5px; }
+  .boss-ui .score strong { white-space: nowrap; }
+  .boss-ui .score .center { min-width: 24%; }
+}
+@media (min-width: 760px) and (max-height: 520px) {
+  html.zurash-unified .boss-ui main,.fun-shell {
+    max-width: 970px;
+    display: flex;
+    flex-direction: column;
+  }
+  .voyage-title,html.zurash-unified .zurash-route-nav,.boss-ui footer { order: 1; }
+  .duel-layout,.voyage-play:not(:has(#fun-board[hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(315px,.79fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .duel-layout,html.zurash-unified .fun-card { padding: 6px !important; }
+  .boss-board { width: min(100%,max(324px,100svh - 80px)); margin: 6px auto; }
+  html.zurash-unified .boss-ui .score { padding-block: 3px; }
+  .fun-board { max-width: 100%; }
+  .fun-card .fun-focus { font-size: 11px; }
+  .fun-card .star-journey { margin: 0 auto; min-height: 17px; }
+  .fun-card .fun-board-viewport { margin: 3px auto 8px; }
+  .fun-card .fun-gate-status { padding: 1px; }
+  #save-status { margin: 0; font-size: 11px; }
+  .fun-card .fun-board[data-stage="1"] { max-width: 197px; }
+  .voyage-commands { display: flex; flex-direction: column; }
+  .voyage-commands .fun-action-guide { order: 1; }
+  .voyage-commands .move-history { order: 2; width: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .boss-cell.target::after { animation: aim-in .25s cubic-bezier(.18,.8,.2,1.5); }
+  .boss-cell.wall.selected::before { animation: lift .22s ease-out both; }
+  .boss-ui .result:not([hidden]) { animation: aim-in .32s ease-out; }
+  @keyframes aim-in { from { transform: scale(.7); opacity: .3; } }
+  @keyframes lift { to { transform: translateY(-4%) scale(1.045); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+
+/* Uncommitted wall and last move in the independent practice match. */
+#boss-cancel:not([hidden]) + #boss-skip { display: none; }
+html.zurash-unified .boss-ui #boss-cancel {
+  border-color: #9dc8f7;
+  border-bottom-color: #417ab0;
+  background: linear-gradient(150deg,#fff,#c5ecff);
+  color: #142752;
+}
+.boss-cell.preview-source::before { opacity: .22; }
+.boss-cell.preview-wall { outline: 3px solid #067e7c; outline-offset: -3px; }
+.duel-commands:has(#boss-result:not([hidden])) :is(.controls,#boss-wall-label) { display: none; }
+#boss-result::before {
+  content: "";
+  display: block;
+  height: 118px;
+  background: url("./assets/triken-win.svg") center/contain no-repeat;
+}
+#boss-result.rival-won::before { background-image: url("./assets/triken-miss.svg"); }
+@media (prefers-reduced-motion: no-preference) {
+  .rival-travel { z-index: 5; }
+  .rival-travel::before,.rival-travel img { animation: rival-shift .29s cubic-bezier(.39,.03,.18,1) both; }
+  .rival-travel img { animation-duration: .36s; }
+  .rival-point { animation: rival-score .48s ease-out .23s; }
+  @keyframes rival-shift {
+    from { translate: var(--from-x) var(--from-y); scale: 1; }
+    12% { translate: var(--from-x) var(--from-y); scale: .92; }
+    72% { translate: 0 0; scale: 1.08; }
+    to { translate: 0 0; scale: 1; }
+  }
+  @keyframes rival-score {
+    from { box-shadow: inset 0 0 12px 6px #fff19c,0 0 2px #ffd543; }
+    to { box-shadow: inset 0 0 0 #fff0,0 0 12px 14px #ffd54300; }
+  }
+}
+/* Tap-mode zoom remains an explicit choice. Surface it next to the grid. */
+html.fun-tap-first .fun-card .fun-action-guide:has(.fun-board-zoom:not([hidden])) {
+  order: 0;
+  margin: 1px 0;
+}
+html.fun-tap-first .fun-card .fun-action-guide #fun-board-zoom {
+  background: linear-gradient(155deg,#fff1a5,#ffbe39);
+  color: var(--rink-ink);
+  border: 1px solid #da873a;
+  border-bottom-width: 3px;
+  font-size: 12px;
+}
+html.fun-tap-first .fun-card .fun-action-guide #fun-board-zoom::before { content: "＋ "; }
+html.fun-tap-first .fun-card .fun-action-guide #fun-board-zoom[aria-pressed="true"] {
+  background: #183d6b;
+  border-color: #27669e;
+  color: white;
+}
+html.fun-tap-first .fun-card .fun-action-guide #fun-board-zoom[aria-pressed="true"]::before { content: "− "; }
+@media (max-width: 599px) {
+  html.fun-tap-first .fun-card:has(#fun-board-zoom:not([hidden])) .fun-tools {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 4px;
+  }
+}
+
+/* Keep the main chapter's small boards comfortable. Let the trial handle zoom. */
+html:not(.fun-tap-first) .voyage-field #fun-board-viewport {
+  padding-bottom: 10px;
+  margin-bottom: 3px;
+}
+#fun-board.scroll-field {
+  /* Override the fluid tracks supplied by the renderer, leaving its width intact. */
+  grid-template-columns: repeat(var(--field-columns),minmax(44px,1fr)) !important;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #90dfff #132854;
+}
+#field-fit:not([hidden]) {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 6px;
+  padding: 4px;
+  background: #163669;
+  color: #d8fbff;
+  border: 1px solid #619fde;
+  border-radius: 12px;
+  font-size: 13px;
+}

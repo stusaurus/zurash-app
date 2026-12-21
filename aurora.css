@@ -1,0 +1,34 @@
+/* The painted ice field shows through the translucent polar sky. */
+html.zurash-unified body {
+  background: url(assets/aurora.svg) center / cover fixed,
+              #101b48 url(assets/ice-world-mobile.webp) center / cover fixed !important;
+  font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-synthesis: weight;
+  min-height: 100svh;
+}
+html.zurash-unified .zurash-route-nav {
+  background:linear-gradient(155deg,#263e7d,#0e1944);
+  border-color:#80defb88;
+  box-shadow:0 4px #081338, inset 0 2px #adf2ff38;
+}
+html.zurash-unified .zurash-route-nav a {
+  border-color:#92c7ff80;
+  border-bottom-color:#0a143e;
+  color:#f0fcff;
+  background:linear-gradient(#345da2,#213c7e);
+  text-shadow:0 1px #101b48;
+  box-shadow:inset 0 1px #ffffff50;
+  min-height:44px;
+}
+html.zurash-unified .zurash-route-nav a[aria-current="page"] {
+  background:linear-gradient(#fff19b,#ffbe39);
+  color:#142752;
+  text-shadow:none;
+  border-color:#fff3c7;
+  border-bottom-color:#bf661f;
+}
+html.zurash-unified .zurash-route-nav a:active { transform:translateY(2px) }
+html.zurash-unified button, html.zurash-unified select { font-family:inherit; }
+@media (prefers-reduced-motion:reduce) {
+  html.zurash-unified:not([data-zurash-motion="animate"]) { scroll-behavior:auto }
+}

@@ -6,19 +6,30 @@
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
-    <meta name="theme-color" content="#103f55" />
+    <meta name="theme-color" content="#101b48" />
     <meta
       name="description"
       content="壁をずらせ！ 勝利へ滑れ！ トリケンと遊ぶ、シンプルで奥深い戦略ボードゲーム。"
     />
+    <meta property="og:title" content="ズラッシュ！" />
+    <meta property="og:type" content="website" />
+    <meta property="og:description" content="壁をずらして、星で止まろう！ トリケンとすべる氷のパズル対戦。" />
+    <meta property="og:image" content="https://stusaurus.github.io/zurash-app/assets/rink-og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="星をめざして氷上をすべるトリケンとズラッシュ！のロゴ" />
+    <meta name="twitter:card" content="summary_large_image" />
     <title>ズラッシュ！ | ZURASH!</title>
     <link rel="stylesheet" href="style.css?v=20261030-tap-first-v25" />
     <link rel="stylesheet" href="world.css?v=20261028" />
     <link rel="stylesheet" href="zurash-unified-ui.css" />
+    <link rel="stylesheet" href="aurora.css" />
+    <link rel="stylesheet" href="rink.css" />
+    <script type="module" src="src/rink.js"></script>
     <!-- Approved art only loads when both images exist; game logic is unchanged. -->
     <script type="module" src="src/mobile-world.js?v=20261031-board-press-v33"></script>
   </head>
-  <body>
+  <body id="rink">
     <main>
       <header>
         <a class="brand" href="./" aria-label="ズラッシュ ホーム"
@@ -26,16 +37,11 @@
         ><button id="help" class="quiet" aria-label="遊び方を開く">？ 遊び方</button>
       </header>
       <section class="mast">
-        <div>
-          <p class="eyebrow">TRIKEN’S ICE ADVENTURE</p>
-          <h1>ズラッシュ<span>！</span></h1>
-          <p class="tagline"><a id="campaign-entry" href="./adventure.html" style="display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;padding:4px 7px;border:1px solid currentColor;border-radius:8px;font-size:12px;letter-spacing:0;text-decoration:none;font-weight:800">❄ ステージ攻略であそぶ</a></p>
-        </div>
-        <div class="mascot">
-          <img
-            src="assets/triken-reference.jpeg"
-            alt="オレンジ色のトリケラトプス、トリケンの正面"
-          /><span>トリケン</span>
+        <h1><img src="assets/rink-logo.svg" alt="ズラッシュ！" /></h1>
+        <img id="skater" src="assets/triken-rink.svg" alt="氷上をすべるトリケン" />
+        <div class="entries">
+          <button id="quick-guide"><img src="assets/sunstar.svg" alt="" />初めての一手</button>
+          <a id="campaign-entry" href="./adventure.html">第1章　家を直す ›</a>
         </div>
       </section>
       <section class="game">
@@ -44,7 +50,7 @@
             <button id="cpuMode" class="active">CPU対戦</button
             ><button id="localMode">ふたりで対戦</button>
           </div>
-          <button id="settings" class="quiet">新しい対戦</button>
+          <button id="settings" class="quiet">対戦設定</button>
         </div>
         <div id="scores" class="scores"></div>
         <div class="instruction" aria-live="polite">
@@ -92,12 +98,15 @@
           <button id="resetLearning" type="button">学習データをリセット</button>
         </section>
         <p class="hint star-tip"><span class="star-tip-icon" aria-hidden="true">★</span><span>星は止まったらゲット！ 通りすぎても取れないよ。</span></p>
-        <div class="motion-control"><button id="motionToggle" type="button"
+        <div class="motion-control">
+          <button id="sound" type="button" class="quiet" aria-pressed="false" aria-label="効果音を切り替える">音：OFF</button>
+          <button id="motionToggle" type="button"
           class="quiet" aria-label="トリケンと壁の動きを切り替える"
           aria-pressed="false">動き：自動</button></div>
         <dialog id="result" class="result" aria-labelledby="resultTitle">
           <p class="eyebrow">ZURASH! FINISH</p>
           <h2 id="resultTitle"></h2>
+          <img id="reaction" alt="" src="assets/triken-win.svg" />
           <div class="result-characters" aria-hidden="true">
             <div class="result-character result-winner">
               <div class="result-character-art">
@@ -115,6 +124,7 @@
           <div class="result-stars" aria-hidden="true"><span>★</span><span>★</span><span>★</span></div>
           <p id="resultText"></p>
           <button id="rematch" class="primary">もう一度あそぶ</button>
+          <button id="save-card" type="button" class="quiet">結果画像を保存</button>
           <button id="reviewFinal" class="quiet">最後の盤面を見る</button>
         </dialog>
       </section>
@@ -166,7 +176,11 @@
         ×
       </button>
       <p class="eyebrow">NEW MATCH</p>
-      <h2>氷原へ、出発。</h2>
+      <h2>新しい対戦</h2>
+      <div id="guide-note" hidden>
+        <img src="assets/triken-rink.svg" alt="" width="100" height="100" />
+        <p>壁をずらして、最初の星を取ろう！<br>ふたつの谷 ・ 先攻 ・ CPU やさしい</p>
+      </div>
       <label
         >盤面<select id="layout">
           <option value="0">はじまりの氷原</option>

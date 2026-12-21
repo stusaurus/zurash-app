@@ -1,0 +1,55 @@
+{
+  "chromium": "141.0.7390.37",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "baseline": true,
+  "screenshots": true,
+  "readyMs": 340,
+  "initialTransferBytes": 1166196,
+  "scoreMs": 1868,
+  "victoryMs": 8175,
+  "rematchMs": 9114,
+  "scores": [
+    3,
+    0
+  ],
+  "plies": 5,
+  "taps": [
+    15,
+    14,
+    21,
+    29,
+    30,
+    27,
+    30,
+    23,
+    24
+  ],
+  "pointerToPreviewAttributeMs": {
+    "n": 9,
+    "p50": 13.3,
+    "p95": 16,
+    "max": 16
+  },
+  "pointerToDoubleRafMs": {
+    "n": 9,
+    "p50": 55.3,
+    "p95": 92.4,
+    "max": 92.4
+  },
+  "pointerEventTimingMs": {
+    "n": 9,
+    "p50": 72,
+    "p95": 104,
+    "max": 104
+  },
+  "motionRafIntervalMs": {
+    "n": 209,
+    "p50": 16.7,
+    "p95": 16.8,
+    "max": 66.7
+  },
+  "intervalsOver25ms": 8
+}
