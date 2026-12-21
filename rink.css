@@ -4,6 +4,16 @@
   --navy:#122251;
   color:#f0fbff;
 }
+/* Rasterise the sky once while the live board changes and the page scrolls. */
+html.zurash-unified body#rink {
+  isolation:isolate;
+  background:#101b48 url(assets/ice-world-mobile.webp) center / cover !important;
+}
+#rink::before {
+  content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:url(assets/aurora.svg) center / cover;
+  transform:translateZ(0);
+}
 #rink main {
   width:min(98%, 548px);
   padding:0 0 max(20px,env(safe-area-inset-bottom));
@@ -99,9 +109,11 @@
 #rink .board-wrap {
   border:5px solid #bdf6ff; border-radius:16px; background:#79b4e5;
   box-shadow:0 4px #4ba2dc,0 7px #17437f; margin:0;
+  /* Keep the ice and the moving pieces off the background's paint layer. */
+  isolation:isolate; transform:translateZ(0);
 }
 #rink .board-wrap.research-board { min-width:calc(var(--board-cols) * 44px + 10px) }
-#rink #board { border-radius:11px; background:#77acdf; grid-auto-flow:row }
+#rink #board { border-radius:11px; background:#77acdf; grid-auto-flow:row; contain:layout paint }
 #rink #board .cell:not(.selected,.stop,.target) {
   border:1px solid #8ebee2;
   border-top-color:#f4ffff; border-left-color:#f3ffff; border-radius:5px;
@@ -118,11 +130,12 @@
 #rink .cell.wall.available::after { border:1px solid #397cd955; border-radius:22%; box-shadow:none; inset:6%; pointer-events:none }
 #rink .cell.wall.selected::after { border:3px solid #fff; box-shadow:0 0 0 3px #03766b }
 #rink #board .cell.selected { background:#52efd3 }
-#rink #board .cell.target { color:#0c415c; font-size:clamp(22px,7vw,34px); box-shadow:inset 0 0 0 3px #078579; border-radius:8px }
+#rink #board .cell.target { color:#0c415c; font-size:clamp(22px,7vw,34px); -webkit-text-stroke:1px; box-shadow:inset 0 0 0 3px #078579; border-radius:8px }
 #rink #board .cell.stop::after { border:3px solid #057569; border-radius:50%; inset:6%; background:transparent; box-shadow:0 0 0 2px #fff }
-#rink #board .star { width:77%; height:77%; filter:drop-shadow(1px 3px 1px #80320754); background:center / contain no-repeat url(assets/sunstar.svg) }
-#rink #board .star-face { background:url(assets/sunstar.svg) center/contain no-repeat, linear-gradient(#ffef87,#ffbb21); box-shadow:none; clip-path:var(--star-outline) }
-#rink #board .star-depth { transform:none }
+#rink #board .star { width:77%; height:77%; filter:none }
+#rink #board .star-face { background:linear-gradient(#ffef87,#ffbb21); box-shadow:none; clip-path:var(--star-outline) }
+#rink #board .star::after { content:""; position:absolute; inset:0; background:center / contain no-repeat url(assets/sunstar.svg) }
+#rink #board .star-depth { transform:translate(1px,3px); opacity:.42 }
 #rink #board .star-facet { opacity:.2 }
 #rink .token .pawn-image { filter:drop-shadow(0 2px 1px #12265880) }
 #rink .token b { width:32%; height:32%; min-width:15px; min-height:15px; font-size:12px; background:#9f390a; border:1px solid white; color:white; line-height:1.1 }
@@ -179,7 +192,7 @@
   #rink main { width:min(calc(100% - 12px),458px); padding-top:0 }
   #rink .mast {
     grid-template-columns:56% 44%; height:108px; mask-image:none;
-    background:linear-gradient(90deg,#0b1a48c9,#19357088),url(assets/zurash-approved-logo.webp) left center / 800% auto no-repeat;
+    background:linear-gradient(113deg,#101f62ba 22%,#116ba567 49%,#cdfcff55 49.5%,#0b2d67bf 50%),url(assets/zurash-approved-logo.webp) left 9% / 360% auto no-repeat;
     box-shadow:inset 0 0 0 1px #a4ebff63;
     border-radius:18px; margin:0 auto 10px; overflow:visible;
   }
@@ -189,6 +202,7 @@
   #rink .entries > * { min-height:44px; font-size:13px; padding:0 2px; border-radius:14px }
   html[data-zurash-match-view="play"] #rink .mast { display:none }
   html[data-zurash-match-view="play"] #rink #help { font-size:0 }
+  html[data-zurash-match-view="play"] #rink #help::before { color:white; text-shadow:none }
   #rink .game { padding:6px; border-radius:21px }
   #rink .game-top button { font-size:clamp(12px,3.3vw,14px); padding:0 2px }
   #rink #scores .score { padding:4px 6px 4px 42px; min-height:53px; border-radius:13px }
@@ -232,7 +246,7 @@
   background:linear-gradient(160deg,#fff,#d8f1ff 85%);
   border:3px solid #fff; box-shadow:0 7px #4397da,0 18px 60px #071339ad;
 }
-#rink dialog::backdrop { background:#030d36b8; backdrop-filter:blur(4px) }
+#rink dialog::backdrop { background:#030d36ce; backdrop-filter:none }
 #rink dialog .eyebrow { color:#265bb1; font-weight:900; letter-spacing:2px; margin:0; font-size:11px }
 #rink dialog h2 { margin:8px 0 16px; color:#132759; font-weight:900; font-size:23px }
 #rink dialog p:not(.eyebrow), #rink dialog li { font-size:13px; line-height:1.6; margin:9px 0 }
@@ -257,7 +271,6 @@
   outline:3px solid #007663; outline-offset:-3px;
   border-radius:10px; box-shadow:inset 0 0 0 6px #6affd0;
 }
-#rink #board .beacon::before { filter:drop-shadow(0 0 3px #fff) }
 #rink #board .target.drop-here { box-shadow:inset 0 0 0 5px #007663; color:#142752; background:#66ffb4 }
 #rink #board .cell:enabled:focus-visible { outline:3px dashed #142752; outline-offset:-3px }
 #rink #board .cell:enabled:active { scale:.94; translate:none }
@@ -270,9 +283,10 @@ html[data-zurash-motion="animate"]:not(.lite) #rink {
   & #result[open] #reaction, & #skater { animation:medal .45s ease-out }
   & dialog[open] { animation:medal .21s ease-out }
 }
-html.lite #rink dialog::backdrop { backdrop-filter:none }
 html.lite #rink #skater, html.lite #rink .token .pawn-image { filter:none }
 html.lite #rink .token[data-pose="idle"] .coin { animation:none }
+html.lite #rink #board .cell:not(.selected,.stop,.target) { box-shadow:none }
+html.lite #rink .cue-hand, html.lite #rink #scores .score::before { filter:none }
 #rink .game-top #settings { border-radius:14px; width:auto; min-width:0; font-size:13px; flex:1; padding:0 2px }
 #rink #scores .score::before { grid-column:auto; grid-row:auto }
 #rink .game p.star-tip.hint:not(#boardScrollHint) { background:linear-gradient(90deg,transparent,#132657,transparent); margin:6px 0 0 }
@@ -299,8 +313,8 @@ html.lite #rink .token[data-pose="idle"] .coin { animation:none }
   #rink .game-top button { font-size:15px }
   #rink .game .motion-control { bottom:12px; left:-65px }
   #rink main .zurash-route-nav { margin-bottom:40px }
-  #rink .actions #skip { text-wrap:balance; line-height:1.2; font-size:13px }
-  #rink .game .actions #undo { min-width:64px; padding:0 6px }
+  #rink .actions #skip { text-wrap:balance; line-height:1.2; font-size:clamp(12px,1.6svh,15px); padding:0 2px }
+  #rink .game .actions #undo { flex:0 0 64px; min-width:64px; padding:0 6px }
 }
 #rink #result button.quiet { font-size:13px; width:auto; min-width:40%; padding:0 9px }
 @media (max-height:700px) {
