@@ -50,12 +50,25 @@ try {
   // タッチの押下表示、またはタップ済みで盤が再描画されたことを確認。
   // 2回目のrAFまでを描画機会の目安にする。物理パネルでの表示は含まない。
   await page.evaluate(() => {
-    const samples = window.rinkSamples = { input: [], pressed: [], frames: [], taps: [] };
+    const samples = window.rinkSamples = { input: [], pressed: [], paints: [], frames: [], taps: [] };
+    // Event Timing durations include presentation delay, rounded to 8ms.
+    // Browsers can omit events below 16ms. Match only our board taps.
+    const starts = new Set();
+    if (PerformanceObserver.supportedEntryTypes.includes("event")) {
+      new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) {
+          if (entry.name === "pointerdown" && starts.has(entry.startTime)) {
+            samples.paints.push(entry.duration);
+          }
+        }
+      }).observe({type:"event", durationThreshold:16});
+    }
     document.addEventListener("pointerdown", e => {
       const tile = e.target.closest("#board button:enabled");
       if (!tile) return;
       samples.taps.push(Number(tile.dataset.cell));
       const start = e.timeStamp;
+      starts.add(start);
       // 押下属性の付与はDOM応答で、実描画までの時間とは別に記録する。
       queueMicrotask(() => {
         if (tile.hasAttribute("data-touch-preview")) samples.pressed.push(performance.now() - start);
@@ -73,7 +86,13 @@ try {
       requestAnimationFrame(sampleFrame);
     });
   });
-  const tap = (kind, cell) => page.tap('#board .' + kind + '[data-cell="' + cell + '"]:enabled');
+  const tap = async (kind, cell) => {
+    const selector = '#board .' + kind + '[data-cell="' + cell + '"]:enabled';
+    if (!baseline && await page.textContent("#turnCount") === "1手目") {
+      await page.waitForSelector(selector + '.beacon .cue-hand');
+    }
+    await page.tap(selector);
+  };
   await tap("wall", 15);
   await shot("aim");
   await tap("target", 14);
@@ -83,6 +102,7 @@ try {
   await page.waitForFunction(() => document.querySelector(".p1 .score-count").textContent.startsWith("1 /"));
   const scoreMs = Math.round(await page.evaluate(() => performance.now()));
   await page.waitForSelector("#celebration.pop .spark-star", { state: "attached" });
+  if (!baseline) assert.doesNotMatch(await page.textContent("#message"), /タップ/);
   await shot("star");
 
   // 以降は画面上の盤と得点からCPUの実際の着手を特定。手番を変えたり結果を注入したりしない。
@@ -119,13 +139,19 @@ try {
   await shot("result");
   assert.equal(await page.getAttribute("#result", "data-winner"), "0");
   assert.equal(await page.isVisible("#cpuRecovery"), false);
+  if (screenshots && !baseline) {
+    const [card] = await Promise.all([page.waitForEvent("download"), page.tap("#save-card")]);
+    assert.equal(card.suggestedFilename(), "zurash-result.png");
+    await card.saveAs(join(out, "card.png"));
+  }
   await page.tap("#rematch");
   await page.waitForSelector('#board .wall.available[data-cell="15"]:enabled');
   assert.equal(await page.textContent("#turnCount"), "1手目");
   assert.equal(await page.textContent("#scores .p1 .score-count"), "0 / 3");
   const rematchMs = Math.round(await page.evaluate(() => performance.now()));
+  if (screenshots) await page.waitForTimeout(600); // let the pawns settle
   await shot("next");
-  const { input, pressed, frames, taps } = await page.evaluate(() => window.rinkSamples);
+  const { input, pressed, paints, frames, taps } = await page.evaluate(() => window.rinkSamples);
   assert.deepEqual(taps.slice(0, 3), [15, 14, 21]);
   assert.equal(input.length, taps.length);
   assert.deepEqual(errors, []);
@@ -133,6 +159,7 @@ try {
     chromium: browser.version(), viewport, baseline, screenshots, ...started, scoreMs, victoryMs, rematchMs,
     scores: state.scores, plies: state.ply, taps,
     pointerToPreviewAttributeMs: sample(pressed), pointerToDoubleRafMs: sample(input),
+    pointerEventTimingMs: paints.length ? sample(paints) : null,
     motionRafIntervalMs: sample(frames), intervalsOver25ms: frames.filter(ms => ms > 25).length,
   };
   console.log(report);
