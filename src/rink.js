@@ -41,6 +41,13 @@ function mark(cell, text) {
   if (text) byId("message").textContent = text;
 }
 function paintCues() {
+  // The renderer also paints destinations during a CPU slide. A tap hint
+  // would prompt the player to press a disabled cell during that animation.
+  const message = byId("message");
+  if (byId("skip").disabled && !board.querySelector("button:enabled") &&
+      message.textContent.includes("タップ")) {
+    message.textContent = "";
+  }
   if (byId("turnCount").textContent !== "1手目") {
     guide = opening = false;
     return;

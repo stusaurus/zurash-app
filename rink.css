@@ -131,7 +131,8 @@ html.zurash-unified body#rink {
 #rink .cell.wall.selected::after { border:3px solid #fff; box-shadow:0 0 0 3px #03766b }
 #rink #board .cell.selected { background:#52efd3 }
 #rink #board .cell.target { color:#0c415c; font-size:clamp(22px,7vw,34px); -webkit-text-stroke:1px; box-shadow:inset 0 0 0 3px #078579; border-radius:8px }
-#rink #board .cell.stop::after { border:3px solid #057569; border-radius:50%; inset:6%; background:transparent; box-shadow:0 0 0 2px #fff }
+#rink #board .cell.stop::after { content:""; border:3px solid #057569; border-radius:50%; inset:6%; background:transparent; box-shadow:0 0 0 2px #fff }
+#rink #board .cell.stop:disabled::after { border-style:dashed; opacity:.45; box-shadow:none }
 #rink #board .star { width:77%; height:77%; filter:none }
 #rink #board .star-face { background:linear-gradient(#ffef87,#ffbb21); box-shadow:none; clip-path:var(--star-outline) }
 #rink #board .star::after { content:""; position:absolute; inset:0; background:center / contain no-repeat url(assets/sunstar.svg) }
