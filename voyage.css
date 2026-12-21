@@ -543,10 +543,15 @@ html.fun-tap-first .fun-card .fun-action-guide #fun-board-zoom[aria-pressed="tru
 
 /* Keep the main chapter's small boards comfortable. Let the trial handle zoom. */
 html:not(.fun-tap-first) .voyage-field #fun-board-viewport {
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
   padding-bottom: 10px;
   margin-bottom: 3px;
+}
+#fun-board.scroll-field {
+  /* Override the fluid tracks supplied by the renderer, leaving its width intact. */
+  grid-template-columns: repeat(var(--field-columns),minmax(44px,1fr)) !important;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
   scrollbar-width: thin;
   scrollbar-color: #90dfff #132854;
 }

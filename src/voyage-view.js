@@ -6,28 +6,34 @@ let stage, position;
 function sizeField() {
   if (document.documentElement.classList.contains("fun-tap-first") ||
       board.hidden || !board.children.length || !viewport.clientWidth) return;
+  const changed = stage !== board.dataset.stage;
+  if (changed) board.classList.remove("scroll-field");
   const columns = getComputedStyle(board).gridTemplateColumns.split(" ").length;
   const current = board.querySelector(".cell img")?.closest(".cell");
   const minimum = columns * 44 + (columns - 1) + 10; // gaps, padding and bevel
-  if (stage !== board.dataset.stage || viewport.clientWidth >= minimum) {
-    viewport.classList.remove("overview");
-  }
+  const fits = viewport.clientWidth >= minimum;
+  if (changed || fits) viewport.classList.remove("overview");
   const overview = viewport.classList.contains("overview");
-  board.style.minWidth = overview ? "" : minimum + "px";
-  fit.hidden = viewport.clientWidth >= minimum;
+  // The renderer reserves more screen width for the tap-only trial. Preserve
+  // the standard frame and scroll its grid tracks when full-size tiles overflow.
+  const scroll = !fits && !overview;
+  const entering = scroll && !board.classList.contains("scroll-field");
+  board.style.minWidth = fits ? minimum + "px" : "";
+  board.style.setProperty("--field-columns", columns);
+  board.classList.toggle("scroll-field", scroll);
+  board.tabIndex = scroll ? 0 : -1;
+  fit.hidden = fits;
   fit.textContent = overview ? "大きいマスに戻す" : "↔ 左右にスライド ・ 全体を見る";
-  viewport.tabIndex = fit.hidden || overview ? -1 : 0;
-  if (current && (position !== current.dataset.cell || stage !== board.dataset.stage)) {
+  if (scroll && current && (entering || position !== current.dataset.cell)) {
     const center = current.getBoundingClientRect().left + current.offsetWidth / 2;
-    const left = viewport.getBoundingClientRect().left;
-    viewport.scrollLeft += center - left - viewport.clientWidth / 2;
+    const frame = board.getBoundingClientRect();
+    board.scrollLeft += center - frame.left - frame.width / 2;
   }
   position = current?.dataset.cell;
   stage = board.dataset.stage;
 }
 fit.addEventListener("click", () => {
   viewport.classList.toggle("overview");
-  position = undefined;
   sizeField();
 });
 new MutationObserver(sizeField).observe(board, { childList: true });
