@@ -381,9 +381,10 @@ async function start() {
     new Promise((resolve) => setTimeout(resolve, 6000)),
   ]);
   openTitle();
-  // The rest arrives while the title is on the screen.
+  // The rest arrives while the title is on the screen, soonest needed first.
   const { color } = rivalById(nextMatch(save.wins).rival);
-  await preload([...new Set(["green", color])].flatMap((tint) => POSES.map((pose) => `game/piece-${tint}-${pose}.webp`)));
+  await preload(RIVALS.map((rival) => `game/triken-${rival.color}-stand.webp`));
+  await preload([...new Set([color, "blue"])].flatMap((tint) => POSES.map((pose) => `game/piece-${tint}-${pose}.webp`)));
   await preload(["win", "lose"].map((pose) => `game/triken-orange-${pose}.webp`));
 }
 start();

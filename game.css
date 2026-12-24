@@ -142,7 +142,7 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .rivals .bar h2 { text-align: left; font-size: clamp(16px, 4.7vw, 22px); }
 .rival-list { align-self: center; height: 100%; display: grid; grid-template-rows: repeat(4, minmax(118px, 1fr)); gap: 8px; width: min(100%, 560px); max-height: 680px; margin: 0 auto; }
 .rival {
-  position: relative; display: grid; grid-template: "face who" auto "face rinks" 1fr / minmax(92px, 30%) minmax(0, 1fr); align-items: center; column-gap: 6px;
+  position: relative; display: grid; grid-template: "face who" auto "face rinks" minmax(0, 1fr) / minmax(92px, 30%) minmax(0, 1fr); align-items: center; column-gap: 6px;
   padding: 6px 10px 8px 0; border-radius: 22px; border: 3px solid var(--line);
   background: linear-gradient(100deg, var(--pale) 0 30%, #fff 46%, #eef8ff); box-shadow: 0 4px 0 #0d2c5c55; overflow: hidden;
 }
@@ -152,20 +152,20 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .who small { padding: 3px 9px 4px; border-radius: 99px; background: var(--tint); color: #fff; font-size: 13px; font-weight: 900; white-space: nowrap; }
 .who small:empty { display: none; }
 .rival.fresh { box-shadow: 0 0 0 4px var(--gold), 0 4px 0 4px #b97a06; }
-.flag { position: absolute; top: 0; right: 0; padding: 4px 12px 5px 14px; border-radius: 0 0 0 14px; background: var(--gold); color: #6b3a00; font-size: 13px; font-weight: 900; }
+.flag { position: absolute; left: 0; top: 0; z-index: 1; padding: 3px 9px 4px 8px; border-radius: 0 0 14px 0; background: var(--gold); color: #6b3a00; font-size: clamp(11px, 3.3vw, 13px); font-weight: 900; white-space: nowrap; }
 .rival.locked { background: linear-gradient(100deg, #b7cde3, #dfeaf4); }
 .rival.locked .portrait { filter: brightness(0) opacity(.3); }
 .rival.locked .who { color: #50698a; }
 .rival.locked .who small { background: #7d93b0; }
-.rival .hint { grid-area: rinks; color: #50698a; font-size: 14px; }
-.rinks { grid-area: rinks; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; height: 100%; padding-top: 5px; }
+.rival .hint { grid-area: rinks; padding-left: 10px; color: #50698a; font-size: 14px; }
+.rinks { grid-area: rinks; display: grid; grid-template: minmax(0, 1fr) / repeat(3, minmax(0, 1fr)); gap: 7px; height: 100%; padding-top: 5px; }
 .rink-button {
   position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; justify-items: center; align-items: center; gap: 1px;
   min-height: 60px; padding: 4px 3px 3px; border-radius: 14px; border: 2px solid var(--line);
   background: linear-gradient(#fff, #d8edff); box-shadow: 0 3px 0 #0d2c5c; font-size: 12px; font-weight: 900; line-height: 1.15; white-space: nowrap;
 }
 .rink-button:active { transform: translateY(3px); box-shadow: none; }
-.rink-button .map { display: block; width: auto; height: 100%; min-height: 34px; max-height: 58px; aspect-ratio: 1; }
+.rink-button .map { display: block; width: 100%; height: 100%; min-height: 34px; max-height: 110px; }
 .map .ice { fill: #5cb4ec; stroke: #123a75; stroke-width: .25; }
 .map .block { fill: #fff; }
 .map .gold { fill: #ffd04a; }
@@ -328,7 +328,7 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .note { margin-top: 12px; color: var(--soft); font-size: 14px; }
 .rinks.wide { height: auto; margin-top: 12px; gap: 9px; }
 .rinks.wide .rink-button { min-height: 104px; font-size: clamp(11px, 3.1vw, 14px); padding: 9px 2px 7px; gap: 5px; }
-.rinks.wide .map { max-height: min(72px, 17vw); min-height: 0; }
+.rinks.wide .map { height: min(76px, 18vw); }
 .rinks.wide span { white-space: normal; word-break: keep-all; }
 
 .result { padding-top: 6px; overflow: visible; }
@@ -427,13 +427,13 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 @media (max-width: 340px) {
   .screen { padding-inline: calc(4px + var(--safe-l)) calc(4px + var(--safe-r)); }
   .match { --board: min(100vw - 4px, 100dvh - var(--rest) - var(--safe-t) - var(--safe-b)); padding-inline: 2px; }
-  .rink-button { font-size: 11px; }
+  .rink-button { font-size: 11px; padding-inline: 0; }
+  .rinks { gap: 5px; }
   .howto { padding-block: 12px 14px; }
   .howto li { grid-template-columns: 96px minmax(0, 1fr); gap: 8px; font-size: 14px; line-height: 1.3; }
   .howto .sketch { height: 46px; }
   .howto .sketch img { width: 26px; }
   .howto .sketch img.t { width: 40px; }
-  .flag { padding: 3px 7px 4px 8px; font-size: 11px; }
 }
 /* Tablets held upright. */
 @media (orientation: portrait) and (min-width: 700px) {
@@ -463,7 +463,7 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .rival-list { max-height: 900px; gap: 14px; width: min(100%, 680px); }
   .rival .who b { font-size: 28px; }
   .rink-button { font-size: 16px; }
-  .rink-button .map { max-height: 92px; }
+  .rink-button .map { max-height: 150px; }
   .rival .portrait { max-width: 230px; }
 }
 
@@ -472,7 +472,7 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 @media (orientation: landscape) {
   .world { background-image: url("./assets/game/backdrop-wide.webp"); background-position: 50% 50%; }
 
-  .title { grid-template: "logo logo" minmax(0, 1fr) "hero menu" auto / minmax(150px, 25%) minmax(0, 1fr); padding: 0 calc(14px + var(--safe-r)) calc(12px + var(--safe-b)) calc(6px + var(--safe-l)); }
+  .title { grid-template: "logo logo" minmax(0, 1fr) "hero menu" auto "note note" auto / minmax(150px, 25%) minmax(0, 1fr); padding: 0 calc(14px + var(--safe-r)) calc(12px + var(--safe-b)) calc(6px + var(--safe-l)); }
   .logo { position: absolute; inset: 0 0 auto; display: grid; justify-items: center; }
   .logo img { width: auto; height: min(72vh, 40vw); aspect-ratio: 1983 / 793; object-fit: contain;
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent), linear-gradient(#000 78%, transparent);
@@ -485,15 +485,14 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .title .menu > :not(.big) { order: 2; }
   #rivalsButton { order: 0 !important; }
   .title .btn:not(.big) { padding-inline: 14px; }
-  .forgetful { grid-column: 1 / -1; justify-self: center; margin-top: 5px; z-index: 2; }
+  .forgetful { grid-area: note; justify-self: center; width: auto; margin-top: 9px; z-index: 2; }
 
   .rivals { padding-inline: calc(14px + var(--safe-l)) calc(14px + var(--safe-r)); }
   .rival-list { grid-template: minmax(0, 1fr) / repeat(4, minmax(0, 1fr)); width: min(100%, 1180px); max-height: 560px; align-self: center; height: 100%; gap: 12px; }
   .rival { grid-template: "face" minmax(0, 1fr) "who" auto "rinks" auto / minmax(0, 1fr); padding: 8px 10px 10px; row-gap: 5px; background: linear-gradient(var(--pale), #fff 62%, #eef8ff); }
   .rival .portrait { width: auto; height: 100%; min-height: 0; max-width: 100%; max-height: 240px; object-fit: contain; margin: 0; align-self: center; }
   .rival .who { justify-content: center; }
-  .rival .hint { text-align: center; min-height: 60px; }
-  .flag { inset: 0 auto auto 0; border-radius: 0 0 14px 0; }
+  .rival .hint { padding: 0; text-align: center; min-height: 60px; }
   .rinks { height: auto; gap: 6px; padding-top: 0; }
   .rinks .rink-button { min-height: 62px; font-size: clamp(11px, 1.05vw, 14px); }
 
@@ -563,7 +562,7 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .rival .who b { font-size: 18px; }
   .rival .rink-button { min-height: 54px; }
   .rival .rink-button span { display: none; }
-  .rink-button .map { max-height: 42px; }
+  .rink-button .map { max-height: 44px; }
 }
 
 @media (orientation: portrait) and (min-width: 700px) {
@@ -605,6 +604,23 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .rival .who b { font-size: 26px; }
   .rival .hint { font-size: 17px; }
   .who small { font-size: 15px; }
+}
+
+/* Small phones held sideways: narrower sides leave more room for the rink. */
+@media (orientation: landscape) and (max-width: 760px) {
+  .rivals { padding-inline: calc(8px + var(--safe-l)) calc(8px + var(--safe-r)); }
+  .rival-list { gap: 8px; }
+  .rival { padding-inline: 4px; }
+  .rinks { gap: 4px; }
+  .match { --board: min(100dvh - 10px - var(--safe-t) - var(--safe-b), 100vw - 336px - var(--safe-l) - var(--safe-r)); column-gap: 10px; }
+  .match:not([data-kind="practice"]) { grid-template-columns: minmax(148px, 1fr) auto minmax(148px, 1fr); }
+  .match:not([data-kind="practice"]) .bar h2 { visibility: hidden; }
+  .match:not([data-kind="practice"]) .prompt { font-size: clamp(12px, 1.85vw, 14px); }
+  .card .face { width: min(100%, 31vh); }
+  .rival .who { gap: 4px; }
+  .rival .who b { font-size: 15px; white-space: nowrap; }
+  .rival .who small { padding-inline: 6px; font-size: 11px; }
+  .rival .hint { font-size: 12px; }
 }
 
 /* ---- Calm: nothing moves on its own ---------------------------------------------------------------------------------- */

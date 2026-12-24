@@ -307,6 +307,13 @@ async function fits(page, name, least = 44) {
     const field = document.querySelector(".field");
     const targets = [...root.querySelectorAll("button, a")].filter((one) => one.checkVisibility?.() ?? one.offsetParent);
     const box = (one) => one.getBoundingClientRect();
+    const words = (one) => {
+      const range = document.createRange();
+      range.selectNodeContents(one);
+      return range.getBoundingClientRect();
+    };
+    const meet = (a, b) => a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
+    const shown = (selector) => [...root.querySelectorAll(selector)].filter((one) => one.getClientRects().length);
     return {
       wide: root.scrollWidth - root.clientWidth,
       // The result lets Triken rise above its panel, so only its buttons count.
@@ -317,12 +324,13 @@ async function fits(page, name, least = 44) {
       small: targets.filter((one) => !field.contains(one)).map((one) => [one.id || one.className, box(one).width, box(one).height])
         .filter(([, width, height]) => Math.min(width, height) < 44),
       cell: field.offsetWidth / 7,
-      crossed: [...root.querySelectorAll(".card")].filter((card) => card.offsetParent).filter((card) => {
-        const words = document.createRange();
-        words.selectNodeContents(card.querySelector(".name"));
-        const a = words.getBoundingClientRect(), b = card.querySelector(".stars").getBoundingClientRect();
-        return a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
-      }).length,
+      crossed: [
+        ...shown(".card").filter((card) => meet(words(card.querySelector(".name")), box(card.querySelector(".stars")))),
+        ...shown(".flag").filter((flag) => meet(box(flag), words(flag.parentElement.querySelector(".who")))),
+        ...shown(".rink-button span").filter((label) => words(label).width > label.parentElement.clientWidth),
+        ...shown(".rival .rink-button").filter((one) => box(one).bottom > box(one.closest(".rival")).bottom - 2),
+        ...shown("#forgetful").filter((note) => box(note).height > 60 || shown(".btn").some((one) => meet(box(note), box(one)))),
+      ].map((one) => one.id || one.className || one.textContent),
     };
   });
   expect(report.wide, `${name}: sideways scrolling`).toBeLessThanOrEqual(0);
@@ -331,7 +339,7 @@ async function fits(page, name, least = 44) {
   expect(report.bottom, `${name}: cut off below`).toBeGreaterThanOrEqual(0);
   expect(report.outside, `${name}: outside the screen`).toEqual([]);
   expect(report.small, `${name}: small targets`).toEqual([]);
-  expect(report.crossed, `${name}: name runs into the stars`).toBe(0);
+  expect(report.crossed, `${name}: something covers something else`).toEqual([]);
   if (name === "match") expect(report.cell).toBeGreaterThanOrEqual(least);
 }
 
@@ -541,6 +549,14 @@ test("a device without storage plays on and says that it will forget", async ({ 
   await page.locator(".stop").first().click();
   await expect(page.locator("#match")).toHaveAttribute("data-turn", "rival");
   await yourTurn(page);
+  // The fullest title of all: a match to go on with and the notice.
+  await page.locator("#menuButton").click();
+  await page.locator("#quitButton").click();
+  await expect(page.locator("#playButton")).toHaveText("つづきから");
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    await fits(page, "title");
+  }
 });
 
 test("a damaged save starts cleanly", async ({ page }) => {
