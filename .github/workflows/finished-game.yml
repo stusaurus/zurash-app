@@ -10,8 +10,12 @@ on:
       - "src/*.js"
       - "src/game/**"
       - "src/puzzle/**"
+      - "tests/browser/feel.spec.js"
+      - "tests/browser/fingers.js"
       - "tests/browser/finished-game.spec.js"
       - "tests/browser/game-page.js"
+      - "tests/browser/match-page.js"
+      - "tests/browser/stage-page.js"
       - "tests/browser/stages-and-house.spec.js"
       - ".github/workflows/finished-game.yml"
   workflow_dispatch:
@@ -51,4 +55,4 @@ jobs:
         run: npx playwright install webkit
         timeout-minutes: 8
       - name: Play the finished game
-        run: npx playwright test tests/browser/finished-game.spec.js tests/browser/stages-and-house.spec.js --project=${{ matrix.project }} --shard=${{ matrix.part }} --workers=2 --trace off
+        run: npx playwright test tests/browser/feel.spec.js tests/browser/finished-game.spec.js tests/browser/stages-and-house.spec.js --project=${{ matrix.project }} --shard=${{ matrix.part }} --workers=2 --trace off

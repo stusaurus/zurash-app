@@ -74,11 +74,13 @@ export const RECIPES = {
     tone(c, out, t, { from: 230, to: 185, type: "triangle", peak: 0.34, fall: 0.09 });
     tone(c, out, t + 0.1, { from: 200, to: 150, type: "triangle", peak: 0.32, fall: 0.11 });
   },
-  wall(c, out, t) {
-    hiss(c, out, t, { sweep: [700, 1150, 520], q: 1.4, attack: 0.03, hold: 0.1, fall: 0.13, peak: 0.5 });
-    hiss(c, out, t, { filter: "highpass", sweep: [5200, 3600], attack: 0.03, hold: 0.07, fall: 0.12, peak: 0.05 });
-    tone(c, out, t + 0.21, { from: 175, to: 82, glide: 0.08, peak: 0.42, fall: 0.13 });
-    bell(c, out, t + 0.215, 2350, 0.04, 0.12);
+  /** Scrapes until it arrives. */
+  wall(c, out, t, seconds = 0.18) {
+    const hold = Math.max(0, seconds - 0.1);
+    hiss(c, out, t, { sweep: [700, 1150, 520], q: 1.4, attack: 0.03, hold, fall: 0.13, peak: 0.5 });
+    hiss(c, out, t, { filter: "highpass", sweep: [5200, 3600], attack: 0.03, hold: hold * 0.7, fall: 0.12, peak: 0.05 });
+    tone(c, out, t + seconds, { from: 175, to: 82, glide: 0.08, peak: 0.42, fall: 0.13 });
+    bell(c, out, t + seconds + 0.005, 2350, 0.04, 0.12);
   },
   slide(c, out, t, seconds = 0.35) {
     hiss(c, out, t, { sweep: [900, 2500, 1700], q: 0.8, attack: 0.05, hold: seconds * 0.55, fall: seconds * 0.4, peak: 0.3 });
@@ -107,11 +109,12 @@ export const RECIPES = {
     [[A5 / 2, 0], [G5 / 2, 0.24], [E5 / 2, 0.48]].forEach(([hz, d], i) =>
       tone(c, out, t + d, { from: hz, to: hz * 0.97, glide: 0.2, type: "triangle", peak: 0.24, attack: 0.02, hold: 0.08, fall: i === 2 ? 0.6 : 0.16 }));
   },
-  glove(c, out, t) {
-    hiss(c, out, t, { sweep: [520, 980, 700, 430], q: 1.4, attack: 0.03, hold: 0.2, fall: 0.15, peak: 0.52 });
-    tone(c, out, t, { from: 96, to: 150, glide: 0.24, type: "triangle", peak: 0.2, attack: 0.04, hold: 0.14, fall: 0.1 });
-    tone(c, out, t + 0.33, { from: 190, to: 74, glide: 0.09, peak: 0.55, fall: 0.17 });
-    bell(c, out, t + 0.335, 2100, 0.05, 0.14);
+  glove(c, out, t, seconds = 0.3) {
+    const hold = Math.max(0, seconds - 0.12);
+    hiss(c, out, t, { sweep: [520, 980, 700, 430], q: 1.4, attack: 0.03, hold, fall: 0.15, peak: 0.52 });
+    tone(c, out, t, { from: 96, to: 150, glide: 0.24, type: "triangle", peak: 0.2, attack: 0.04, hold: hold * 0.7, fall: 0.1 });
+    tone(c, out, t + seconds, { from: 190, to: 74, glide: 0.09, peak: 0.55, fall: 0.17 });
+    bell(c, out, t + seconds + 0.005, 2100, 0.05, 0.14);
   },
   ice(c, out, t) {
     hiss(c, out, t, { filter: "highpass", sweep: [3000, 5200], attack: 0.05, hold: 0.05, fall: 0.08, peak: 0.05 });

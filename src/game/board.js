@@ -1,25 +1,42 @@
-// The rink on the screen: draws a position, plays the movements and turns taps,
-// drags, swipes and focus into "shift this wall" or "slide that way". It never
-// decides what is legal; the offer it receives lists every possible action.
-// A match has seven by seven cells. The stages bring their own shapes and three
-// more things to do: placing ice, shoving a wall two cells, and warping.
+// The rink on the screen: draws a position, plays the movements and turns taps, drags, swipes and focus into
+// "shift this wall" or "slide that way". It never decides what is legal; the offer it receives lists every
+// possible action. What is asked for while something still moves is done as soon as that has come to rest.
+// A match has seven by seven cells. The stages bring their own shapes and three more things to do: placing
+// ice, shoving a wall two cells, and warping.
 import { DIRS } from "../engine.js";
 import { createSnow } from "./snow.js";
 import { TEXT } from "./text.js";
+import { followFingers } from "./touch.js";
 
 /** The rink of every match. */
 const MATCH_RINK = { columns: 7, rows: 7, picture: "rink", flipped: false, sockets: [], portals: [], holes: [] };
 const POSES = ["stand", "slide", "push", "stop", "win", "lose"];
 const RIGHT = 1, LEFT = 3;
 const SVG = "http://www.w3.org/2000/svg";
+
+/** A tap counts for the nearest mark, up to this far beside it. All of these are in cells. */
+const NEAR = 0.3;
+/** A finger that has gone this far has swiped; one that has not has tapped. */
+const SWIPE = 0.42;
+/** A wall that was pulled this far goes the rest of the way by itself. */
+const PULLED = 0.38;
+/** A second tap at the same place within so many milliseconds is still the first one. */
+const TWICE = 350;
+
+/** How long movements take, in milliseconds. */
+const slideTime = (cells) => Math.min(110 + cells * 48, 440);
+const shiftTime = (cells) => 60 + cells * 120;
+/** Off at once and then as fast to the very end, as on ice. */
+const GLIDE = "cubic-bezier(.3,.12,.7,.76)";
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function createBoard(root, { calm, on }) {
+export function createBoard(root, { calm, sound, on }) {
   root.innerHTML = `
     <img class="rink" src="./assets/game/rink.webp" alt="" draggable="false">
     <div class="field" role="group">
       <div class="floor" aria-hidden="true"></div>
-      <svg class="paths" viewBox="0 0 7 7" aria-hidden="true"></svg>
+      <svg class="paths" viewBox="0 0 7 7" aria-hidden="true"><g class="tracks"></g><g class="ways"></g></svg>
       <div class="marks"></div>
       <div class="things"></div>
       <canvas class="spray" aria-hidden="true"></canvas>
@@ -39,6 +56,8 @@ export function createBoard(root, { calm, on }) {
   const field = root.querySelector(".field");
   const floor = root.querySelector(".floor");
   const paths = root.querySelector(".paths");
+  const tracks = paths.querySelector(".tracks");
+  const ways = paths.querySelector(".ways");
   const marks = root.querySelector(".marks");
   const things = root.querySelector(".things");
   const hand = root.querySelector(".hand");
@@ -52,8 +71,16 @@ export function createBoard(root, { calm, on }) {
   let picked = null;
   /** The tool that was asked for: "ice", "glove", "warp" or none. */
   let armed = null;
-  let press = null;
-  let pressedAt = -1e9;
+  /** The slides there would be with a wall where the finger has pulled it: {slides, before}. */
+  let preview = null;
+  /** The wall that goes with the finger: {wall, move, blocked, pulled}. */
+  let grip = null;
+  /** The movement under way, {dir, to}, while what is asked for is remembered; otherwise null. */
+  let running = null;
+  /** What was asked for last while something moved: {act, beside}, "beside" when it was not on the rink. */
+  let wish = null;
+  /** The last tap that did something: {at, spot, cell}. */
+  let tapped = null;
 
   // ---- Drawing -----------------------------------------------------------
 
@@ -62,6 +89,11 @@ export function createBoard(root, { calm, on }) {
     element.style.transform = place(cell);
     element.style.zIndex = String(Number(depth(cell)) + layer);
     element.dataset.cell = cell;
+  }
+
+  function putWall(wall, cell) {
+    put(wall, cell);
+    wall.setAttribute("aria-label", TEXT.match.wallAt(row(cell) + 1, column(cell) + 1));
   }
 
   /** Lays out the ice and what never moves on it. */
@@ -87,12 +119,12 @@ export function createBoard(root, { calm, on }) {
   }
 
   function mount(state, { colors, rival = true, rink = MATCH_RINK }) {
-    position = state;
-    offer = picked = armed = press = null;
+    halt();
+    drop();
+    propose(null);
     lay(rink);
     things.replaceChildren();
-    marks.replaceChildren();
-    paths.replaceChildren();
+    clearTrail();
     point(null);
     walls = state.walls.map((cell, index) => {
       const wall = document.createElement("button");
@@ -126,11 +158,9 @@ export function createBoard(root, { calm, on }) {
   /** Puts everything where the position says, without any movement. */
   function sync(state) {
     position = state;
-    for (const [index, wall] of walls.entries()) {
-      put(wall, state.walls[index]);
-      wall.setAttribute("aria-label",
-        TEXT.match.wallAt(row(state.walls[index]) + 1, column(state.walls[index]) + 1));
-    }
+    // One that is still on its way there keeps its place above the others.
+    for (const [index, wall] of walls.entries())
+      if (!wall.classList.contains("moving")) putWall(wall, state.walls[index]);
     for (const [player, piece] of pieces.entries()) put(piece, state.players[player], 2);
     for (const [cell, star] of stars) if (!state.stars.includes(cell)) {
       star.remove();
@@ -168,13 +198,36 @@ export function createBoard(root, { calm, on }) {
   /**
    * next: {state, walls, slides, before} or null. "before" lists the stops as
    * they were ahead of this turn's wall shift; changed ones stay as a shadow.
-   * On a stage also {ice, warp}: the cells that take a block of ice, and the
-   * portal you could step out of. Its walls may be moved "far", by two cells.
+   * On a stage also {ice, warp, dark}: the cells that take a block of ice, the
+   * portal you could step out of, and the portals that lead nowhere now. Its
+   * walls may be moved "far", by two cells.
    */
   function propose(next) {
+    const last = wish;
+    letLoose();
     offer = next;
-    picked = armed = null;
+    picked = armed = preview = running = wish = null;
     draw();
+    // A finger that came down before there was anything to do holds something now.
+    if (next && fingers.press) {
+      hold(fingers.press);
+      follow(fingers.press);
+    }
+    // Whoever asks for a slide where there is none any more learns that from the advice.
+    if (last && next && (last.beside || next.slides.length))
+      queueMicrotask(() => { if (offer === next) last.act(); });
+  }
+
+  /** Nothing can be done while this moves, {dir, to}, but the last thing that is asked for comes right after it. */
+  function listen(movement = {}) {
+    propose(null);
+    running = movement;
+  }
+
+  /** Keeps a wish for the next slide, {dir} or {cell}. Whoever presses twice asks for nothing new. */
+  function remember(act, { dir = null, cell = null, beside = false } = {}) {
+    if (!running || (dir !== null && dir === running.dir) || (cell !== null && cell === running.to)) return;
+    wish = { act, beside };
   }
 
   /** Where a wall may go, with the glove on only what the glove does. */
@@ -190,14 +243,53 @@ export function createBoard(root, { calm, on }) {
     button.setAttribute("aria-label", label);
     Object.assign(button.dataset, attributes);
     button.innerHTML = "<i></i>";
-    marks.append(button);
     return button;
+  }
+  function ghost(cell) {
+    const shadow = document.createElement("div");
+    shadow.className = "ghost";
+    shadow.style.transform = place(cell);
+    shadow.innerHTML = `<i></i><b>${TEXT.match.before}</b>`;
+    return shadow;
+  }
+  function dots(dir, from, to, color) {
+    const way = document.createElementNS(SVG, "g");
+    way.setAttribute("class", "way");
+    Object.assign(way.dataset, { dir, color });
+    way.innerHTML = between(dir, from, to).map((cell) =>
+      `<circle cx="${column(cell) + 0.5}" cy="${row(cell) + 0.5}" r=".075"/>`).join("");
+    return way;
+  }
+  /** The cells that a slide passes before it stops. */
+  function between(dir, from, to) {
+    const cells = [];
+    for (let cell = from + delta(dir); cell !== to; cell += delta(dir)) cells.push(cell);
+    return cells;
+  }
+
+  /** wanted: name → how to make it. What is there already stays as it is, with its focus and its movement. */
+  function renew(parent, wanted) {
+    const there = new Map();
+    for (const element of [...parent.children]) {
+      if (wanted.has(element.dataset.name)) there.set(element.dataset.name, element);
+      else element.remove();
+    }
+    let last = null;
+    for (const [name, make] of wanted) {
+      let element = there.get(name);
+      if (!element) {
+        element = make();
+        element.dataset.name = name;
+        if (last) last.after(element);
+        else parent.prepend(element);
+      }
+      last = element;
+    }
   }
 
   function draw() {
-    marks.replaceChildren();
-    paths.querySelectorAll(".way").forEach((way) => way.remove());
     field.classList.toggle("open", Boolean(offer));
+    if (!offer) field.classList.remove("aiming");
     field.classList.toggle("picking", picked !== null || armed !== null);
     field.dataset.armed = armed ?? "";
     for (const spot of floor.children) {
@@ -208,46 +300,38 @@ export function createBoard(root, { calm, on }) {
       const movable = Boolean(offer && reach(index).length);
       wall.classList.toggle("movable", movable);
       wall.classList.toggle("picked", picked === index);
-      wall.classList.remove("held");
       wall.tabIndex = movable ? 0 : -1;
       wall.setAttribute("aria-disabled", String(!movable));
       wall.setAttribute("aria-pressed", String(picked === index));
     }
-    if (!offer) return;
-    const { state, slides, before = [] } = offer;
-    const from = state.players[state.turn];
-    for (const old of before) {
-      const now = slides.find(({ dir }) => dir === old.dir);
-      if (now?.to === old.to) continue;
-      const ghost = document.createElement("div");
-      ghost.className = "ghost";
-      ghost.style.transform = place(old.to);
-      ghost.innerHTML = `<i></i><b>${TEXT.match.before}</b>`;
-      marks.append(ghost);
-    }
-    for (const { dir, to } of slides) {
-      const star = state.stars.includes(to);
-      const stop = mark("stop", to, TEXT.match.slideTo(dir, star), { dir });
-      stop.classList.toggle("gold", star);
-      stop.dataset.color = pieces[state.turn].dataset.color;
-      const way = document.createElementNS(SVG, "g");
-      way.setAttribute("class", "way");
-      way.dataset.dir = dir;
-      way.dataset.color = pieces[state.turn].dataset.color;
-      for (let cell = from + delta(dir); cell !== to; cell += delta(dir))
-        way.innerHTML += `<circle cx="${column(cell) + 0.5}" cy="${row(cell) + 0.5}" r=".075"/>`;
-      paths.append(way);
-    }
-    if (picked !== null)
-      for (const { wall, to, far } of reach(picked)) {
-        const dir = heading(state.walls[wall], to);
-        mark(far ? "shift far" : "shift", to, TEXT.match.shiftTo(dir, far), { dir, wall });
+    const marked = new Map(), dotted = new Map();
+    if (offer) {
+      const { state, warp } = offer;
+      const { slides, before = [] } = preview ?? offer;
+      const from = state.players[state.turn];
+      const { color } = pieces[state.turn].dataset;
+      for (const old of before)
+        if (slides.find(({ dir }) => dir === old.dir)?.to !== old.to) marked.set(`ghost ${old.to}`, () => ghost(old.to));
+      for (const { dir, to } of slides) {
+        const star = state.stars.includes(to);
+        marked.set(`stop ${dir} ${to} ${star} ${color}`, () =>
+          mark(star ? "stop gold" : "stop", to, TEXT.match.slideTo(dir, star), { dir, color }));
+        dotted.set(`way ${dir} ${from} ${to} ${color}`, () => dots(dir, from, to, color));
       }
-    if (armed === "ice")
-      for (const cell of offer.ice) mark("place", cell, TEXT.stage.placeAt(row(cell) + 1, column(cell) + 1));
-    // Where a slide would end as well, the mark waits until warping is asked for.
-    if (offer.warp != null && (armed === "warp" || !slides.some(({ to }) => to === offer.warp)))
-      mark("leap", offer.warp, TEXT.stage.warpTo);
+      if (picked !== null)
+        for (const { wall, to, far } of reach(picked)) {
+          const dir = heading(state.walls[wall], to);
+          marked.set(`shift ${wall} ${to}`, () => mark(far ? "shift far" : "shift", to, TEXT.match.shiftTo(dir, far), { dir, wall }));
+        }
+      if (armed === "ice")
+        for (const cell of offer.ice)
+          marked.set(`place ${cell}`, () => mark("place", cell, TEXT.stage.placeAt(row(cell) + 1, column(cell) + 1)));
+      // Where a slide would end as well, the mark waits until warping is asked for.
+      if (warp != null && (armed === "warp" || !slides.some(({ to }) => to === warp)))
+        marked.set(`leap ${warp}`, () => mark("leap", warp, TEXT.stage.warpTo));
+    }
+    renew(marks, marked);
+    renew(ways, dotted);
   }
 
   function pick(index) {
@@ -269,139 +353,204 @@ export function createBoard(root, { calm, on }) {
       element.classList.toggle("aimed", element.dataset.dir === String(dir));
   };
 
+  // ---- What lies where ---------------------------------------------------------
+
+  /** The cell at a place on the rink, or -1 beside it. */
+  function cellOf([x, y]) {
+    return x < 0 || y < 0 || x >= columns || y >= rows ? -1 : Math.floor(y) * columns + Math.floor(x);
+  }
+  const cellAt = (event) => cellOf(fingers.spotOf(event));
+
+  /**
+   * Everything a tap can be meant for now, first what comes first where two things lie in one cell:
+   * {cell, act, near, dir, lit}. "near" ones also take a tap beside them.
+   */
+  function targets() {
+    const { state, slides, ice = [], warp = null, dark = [] } = offer;
+    const own = state.players[state.turn];
+    const free = picked === null && armed === null;
+    const list = [];
+    const add = (cell, act, more) => list.push({ cell, act, near: false, lit: null, ...more });
+    if (picked !== null) {
+      for (const move of reach(picked)) add(move.to, () => on.shift(move), { near: true, lit: ".shift" });
+      add(state.walls[picked], () => pick(null));
+    }
+    if (armed === "ice") for (const cell of ice) add(cell, () => on.place(cell), { near: true, lit: ".place" });
+    if (armed === "warp" && warp !== null) add(warp, () => on.warp(), { near: true, lit: ".leap" });
+    for (const [wall, cell] of state.walls.entries()) {
+      if (reach(wall).length) add(cell, () => pick(wall), { near: free || (armed === "glove" && picked === null), lit: ".wall" });
+      else add(cell, () => refuseWall(wall));
+    }
+    for (const { dir, to } of slides) add(to, () => on.slide(dir), { near: free, lit: ".stop", dir });
+    if (warp !== null) {
+      add(warp, () => on.warp(), { near: free, lit: ".leap" });
+      add(own, () => on.warp());
+    }
+    // Ice goes straight into a hollow; the button only shows where they are.
+    for (const cell of ice) add(cell, () => on.place(cell), { near: free });
+    if (picked !== null) return list;
+    for (const cell of dark) add(cell, () => on.refuse("noWarp"), { remark: true });
+    for (const { dir, to } of slides)
+      for (const cell of between(dir, own, to)) if (state.stars.includes(cell)) add(cell, () => on.refuse("pass"), { remark: true });
+    return list;
+  }
+
+  /** What a tap at this place is meant for: what lies there, else the nearest mark beside it, else the way it is on. */
+  function targetAt(spot, { quiet = false } = {}) {
+    const [x, y] = spot;
+    const cell = cellOf(spot);
+    const all = quiet ? targets().filter(({ remark }) => !remark) : targets();
+    const there = all.find((one) => one.cell === cell);
+    if (there) return there;
+    let best = null;
+    for (const one of all) if (one.near) {
+      const [dx, dy] = [Math.abs(x - column(one.cell) - 0.5), Math.abs(y - row(one.cell) - 0.5)];
+      const miss = [Math.max(dx, dy) - 0.5, Math.hypot(dx, dy)];
+      if (miss[0] <= NEAR && (!best || miss[0] < best.miss[0] - 1e-6 || (miss[0] < best.miss[0] + 1e-6 && miss[1] < best.miss[1])))
+        best = { ...one, miss };
+    }
+    if (best || quiet || cell < 0 || picked !== null || armed !== null) return best;
+    const { state, slides } = offer;
+    const way = slides.find(({ dir, to }) => between(dir, state.players[state.turn], to).includes(cell));
+    return way ? { cell: way.to, act: () => on.slide(way.dir), lit: ".stop", dir: way.dir } : null;
+  }
+
+  function refuseWall(wall) {
+    run(walls[wall], [{ translate: "0" }, { translate: "4%" }, { translate: "-4%" }, { translate: "0" }], { duration: 160 });
+    on.refuse(offer.shifted ? "wallDone" : "wallStuck");
+  }
+
   // ---- Touch, mouse and assistive technology ---------------------------------
 
-  function cellAt(event) {
-    const box = field.getBoundingClientRect();
-    const x = Math.floor(((event.clientX - box.left) / box.width) * columns);
-    const y = Math.floor(((event.clientY - box.top) / box.height) * rows);
-    return x < 0 || y < 0 || x >= columns || y >= rows ? -1 : y * columns + x;
-  }
-
-  function tap(cell) {
-    if (picked !== null) {
-      const move = reach(picked).find(({ to }) => to === cell);
-      if (move) return on.shift(move);
-      if (offer.state.walls[picked] === cell) return pick(null);
-    }
-    if (armed === "ice" && offer.ice.includes(cell)) return on.place(cell);
-    if (armed === "warp" && offer.warp === cell) return on.warp();
-    const wall = offer.state.walls.indexOf(cell);
-    if (wall >= 0) {
-      if (reach(wall).length) return pick(wall);
-      walls[wall].animate([{ translate: "0" }, { translate: "4%" }, { translate: "-4%" }, { translate: "0" }],
-        { duration: calm() ? 0 : 160 });
-      return on.refuse(offer.shifted ? "wallDone" : "wallStuck");
-    }
-    const stop = offer.slides.find(({ to }) => to === cell);
-    if (stop) return on.slide(stop.dir);
-    const from = offer.state.players[offer.state.turn];
-    if (offer.warp != null && [offer.warp, from].includes(cell)) return on.warp();
-    // Ice goes straight into a hollow; the button only shows where they are.
-    if (offer.ice?.includes(cell)) return on.place(cell);
-    if (picked !== null) return pick(null);
-    if (on.miss?.(cell)) return;
-    if (offer.state.stars.includes(cell) && offer.slides.some(({ dir, to }) => {
-      for (let at = from + delta(dir); at !== to; at += delta(dir)) if (at === cell) return true;
-      return false;
-    })) return on.refuse("pass");
-    for (const stopMark of marks.querySelectorAll(".stop"))
-      stopMark.animate([{ scale: "1" }, { scale: "1.18" }, { scale: "1" }], { duration: calm() ? 0 : 260 });
-  }
-
-  function release(wall) {
-    wall.classList.remove("held");
-    wall.style.translate = "";
-  }
-
-  field.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || event.button > 0) return;
-    pressedAt = performance.now();
-    if (!offer) return;
-    const cell = cellAt(event);
-    const wall = offer.state.walls.indexOf(cell);
-    press = {
-      id: event.pointerId, x: event.clientX, y: event.clientY, cell,
-      wall: wall >= 0 && reach(wall).length ? wall : -1,
-      dir: null, move: null, blocked: false, dragging: false, offer,
-    };
-    try { field.setPointerCapture(event.pointerId); } catch { /* already gone */ }
-    if (press.wall >= 0) walls[press.wall].classList.add("held");
-    marks.querySelector(`.stop[data-cell="${cell}"], .shift[data-cell="${cell}"], .place[data-cell="${cell}"], .leap[data-cell="${cell}"]`)?.classList.add("held");
+  const fingers = followFingers(root.closest(".screen"), field, {
+    size: () => ({ columns, rows }),
+    on: { begin: hold, move: follow, quick, end: lift, drop: () => letLoose(), hover },
   });
 
-  field.addEventListener("pointermove", (event) => {
-    if (!press || event.pointerId !== press.id) {
-      if (offer && event.pointerType === "mouse" && picked === null) {
-        const cell = cellAt(event);
-        emphasize(offer.slides.find(({ to }) => to === cell)?.dir ?? -1);
-      }
+  /** A finger comes down: shows what it holds, or what would come of lifting it. */
+  function hold({ spot }) {
+    if (!offer) return;
+    const wall = offer.state.walls.indexOf(cellOf(spot));
+    if (wall >= 0 && reach(wall).length) {
+      grip = { wall, move: null, blocked: false, pulled: null };
+      walls[wall].classList.add("held");
       return;
     }
-    if (press.offer !== offer) return drop();
-    const dx = event.clientX - press.x, dy = event.clientY - press.y;
-    const unit = field.clientWidth / columns;
-    if (!press.dragging && Math.hypot(dx, dy) < Math.max(8, unit * 0.18)) return;
-    press.dragging = true;
-    const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
-    if (press.wall >= 0) {
-      const from = offer.state.walls[press.wall];
-      const [near, far] = [1, 2].map((cells) =>
-        reach(press.wall).find((option) => option.to === from + cells * delta(dir)));
-      const pull = Math.abs(dir % 2 ? dx : dy) / unit;
-      const shown = near || far ? Math.min(pull, far ? 2 : 1) : Math.min(pull * 0.15, 0.09);
-      walls[press.wall].style.translate = `${DIRS[dir].dx * shown * 100}% ${DIRS[dir].dy * shown * 100}%`;
-      press.move = (pull > 1.38 && far) || (pull > 0.38 && near) || null;
-      press.blocked = !near && !far && pull > 0.5;
-    } else {
-      press.dir = Math.hypot(dx, dy) > unit * 0.42 ? dir : null;
-      emphasize(press.dir ?? -1);
-    }
-  });
-
-  function drop() {
-    if (!press) return;
-    if (press.wall >= 0 && walls[press.wall]) release(walls[press.wall]);
-    marks.querySelectorAll(".held").forEach((element) => element.classList.remove("held"));
-    press = null;
-    emphasize(-1);
+    const target = targetAt(spot);
+    if (!target) return;
+    const { lit, cell, dir = -1 } = target;
+    if (lit) field.querySelector(`${lit}[data-cell="${cell}"]`)?.classList.add("held");
+    emphasize(dir);
   }
 
-  field.addEventListener("pointerup", (event) => {
-    if (!press || event.pointerId !== press.id) return;
-    pressedAt = performance.now();
-    const { cell, dir, move, blocked, dragging, wall, offer: seen } = press;
-    const pulled = wall >= 0 ? walls[wall].style.translate : "";
-    drop();
-    if (!offer || seen !== offer) return;
-    if (!dragging) {
-      if (cell >= 0 && cellAt(event) === cell) tap(cell);
-    } else if (wall >= 0) {
-      if (move) on.shift(move, pulled);
-      else if (blocked) on.refuse("wallBlocked");
-    } else if (dir !== null) steer(dir);
-  });
-  field.addEventListener("pointercancel", drop);
-  field.addEventListener("pointerleave", () => { if (!press) emphasize(-1); });
+  function follow({ dx, dy, dir, length, most }) {
+    if (!offer || dir === null) return;
+    if (!grip) {
+      if (most <= SWIPE) return;
+      field.querySelectorAll(".held").forEach((one) => one.classList.remove("held"));
+      return emphasize(length > SWIPE ? dir : -1);
+    }
+    const pull = Math.abs(dir % 2 ? dx : dy);
+    const { near, far, move } = pullTo(grip.wall, dir, pull);
+    // One that cannot go that way gives a little all the same.
+    const cells = near || far ? Math.min(pull, far ? 2 : 1) : Math.min(pull * 0.15, 0.09);
+    const translate = `${DIRS[dir].dx * cells * 100}% ${DIRS[dir].dy * cells * 100}%`;
+    walls[grip.wall].style.translate = translate;
+    grip.pulled = { translate, cells };
+    grip.blocked = !near && !far && pull > 0.5;
+    if (move === grip.move) return;
+    grip.move = move;
+    preview = move && on.preview(move);
+    draw();
+  }
+
+  /** The cells to which this wall can go that way, and the one it has been pulled to. */
+  function pullTo(wall, dir, pull) {
+    const from = offer.state.walls[wall];
+    const [near, far] = [1, 2].map((cells) => reach(wall).find(({ to }) => to === from + cells * delta(dir)));
+    return { near, far, move: (pull > 1 + PULLED && far) || (pull > PULLED && near) || null };
+  }
+
+  /** Puts down what the finger held. A wall slips back unless it is on its way to somewhere else. */
+  function letLoose({ back = true } = {}) {
+    field.querySelectorAll(".held").forEach((one) => one.classList.remove("held"));
+    emphasize(-1);
+    if (!grip) return;
+    const { wall, pulled } = grip;
+    grip = null;
+    walls[wall].style.translate = "";
+    if (!back) return;
+    if (pulled) run(walls[wall], [{ translate: pulled.translate }, { translate: "0 0" }], { duration: 110, easing: "ease-out" });
+    if (!preview) return;
+    preview = null;
+    draw();
+  }
+
+  /** On a wall it is not yet known whether it will be a swipe or a pull. */
+  const onWall = (spot) => walls.some((wall) => Number(wall.dataset.cell) === cellOf(spot));
+  const onMark = (spot) => Boolean(offer) && targets().some(({ cell, lit }) => lit && cell === cellOf(spot));
+
+  /** A swipe is answered as soon as it is clear which way it goes. */
+  function quick({ spot }, dir) {
+    if (grip || (!offer && onWall(spot))) return false;
+    letLoose();
+    steer(dir);
+    return true;
+  }
+
+  function lift({ spot, dir, length, most, at }, flick) {
+    const held = grip;
+    letLoose({ back: !held?.move });
+    if (held?.move) return on.shift(held.move, held.pulled);
+    if (held?.blocked) return on.refuse("wallBlocked");
+    if (held) return most < NEAR ? tap(spot, at) : undefined;
+    if (!offer && onWall(spot) && length > PULLED) return remember(() => pull(cellOf(spot), dir, length));
+    if (length > SWIPE) return steer(dir);
+    if (most > SWIPE) return; // Thought better of it.
+    if (flick !== null && !onMark(spot)) return steer(flick);
+    if (offer) return tap(spot, at);
+    const [x, y] = spot;
+    if (x > -NEAR && y > -NEAR && x < columns + NEAR && y < rows + NEAR)
+      remember(() => tap(spot, at, { quiet: true }), { cell: cellOf(spot) });
+  }
+
+  function tap(spot, at, how) {
+    const cell = cellOf(spot);
+    if (tapped && at >= tapped.at && at - tapped.at < TWICE &&
+      (cell === tapped.cell || Math.hypot(spot[0] - tapped.spot[0], spot[1] - tapped.spot[1]) < 0.25)) return;
+    const target = targetAt(spot, how);
+    if (target) {
+      tapped = { at, spot, cell: target.cell };
+      return target.act();
+    }
+    if (how?.quiet || cell < 0) return;
+    if (picked !== null) return pick(null);
+    for (const stop of marks.querySelectorAll(".stop"))
+      run(stop, [{ scale: "1" }, { scale: "1.18" }, { scale: "1" }], { duration: 260 });
+  }
+
+  function hover(spot) {
+    if (!offer) return;
+    const target = spot && picked === null ? targetAt(spot) : null;
+    emphasize(target?.dir ?? -1);
+    field.classList.toggle("aiming", Boolean(target));
+  }
 
   // Keyboard and assistive technology press the buttons themselves. The click
   // that follows a finger or mouse press has been answered above already.
   field.addEventListener("click", (event) => {
     const button = event.target.closest("button");
-    const echo = event.detail > 0 && performance.now() - pressedAt < 600;
-    if (button && offer && !echo) tap(Number(button.dataset.cell));
+    if (!button || !offer || (event.detail > 0 && fingers.echoes())) return;
+    const cell = Number(button.dataset.cell);
+    targets().find((one) => one.cell === cell)?.act();
   });
 
   /** An arrow key or a swipe: moves the chosen wall, otherwise slides. */
-  function steer(dir) {
-    if (!offer) return;
-    if (picked !== null) {
-      const from = offer.state.walls[picked];
-      const move = reach(picked).find((option) => heading(from, option.to) === dir);
-      return move ? on.shift(move) : on.refuse("wallBlocked");
-    }
-    if (offer.slides.some((option) => option.dir === dir)) return on.slide(dir);
-    const { state } = offer;
+  const steer = (dir) => (offer ? go(dir) : remember(() => go(dir), { dir }));
+  function go(dir) {
+    const { state, slides } = offer;
+    if (picked !== null) return pull(state.walls[picked], dir);
+    if (slides.some((option) => option.dir === dir)) return on.slide(dir);
     const next = state.players[state.turn] + delta(dir);
     const inside = next >= 0 && next < columns * rows &&
       (dir % 2 === 0 || row(next) === row(state.players[state.turn]));
@@ -411,7 +560,23 @@ export function createBoard(root, { calm, on }) {
     on.refuse(free ? "trap" : "noSlide");
   }
 
+  /** Moves the wall in this cell that way. Without one that can be moved it is a slide like any other. */
+  function pull(cell, dir, cells = null) {
+    const wall = offer.state.walls.indexOf(cell);
+    const moves = wall < 0 ? [] : reach(wall);
+    if (!moves.length) return go(dir);
+    const move = cells === null ? moves.find(({ to }) => heading(cell, to) === dir) : pullTo(wall, dir, cells).move;
+    return move ? on.shift(move) : on.refuse("wallBlocked");
+  }
+
   // ---- Movement --------------------------------------------------------------
+
+  /** What moves at the moment; and how often everything has been stopped, so that nothing goes on after that. */
+  const moving = new Set();
+  let scene = 0;
+  /** A wall or a block of ice that is still on its way: a slide waits for it. */
+  let arriving = null;
+  const rests = [0, 0];
 
   /** Where a cell lies in pixels: the start or the end of a movement. */
   const spot = (cell) => place(cell, `${field.getBoundingClientRect().width / columns}px`);
@@ -419,24 +584,36 @@ export function createBoard(root, { calm, on }) {
   async function run(element, frames, options) {
     if (calm() || !options.duration) return;
     const animation = element.animate(frames, options);
+    moving.add(animation);
     // A hidden tab may hold animations back; the game must not wait for it.
     await Promise.race([
       animation.finished.catch(() => {}),
       wait(options.duration + (options.delay ?? 0) + 250),
     ]);
+    moving.delete(animation);
   }
 
-  function pose(player, name, face) {
+  /** Ends everything that moves, where it stands. */
+  function halt() {
+    scene++;
+    arriving = null;
+    rests.forEach(clearTimeout);
+    for (const animation of [...moving]) animation.cancel();
+    for (const wall of walls) wall.classList.remove("moving");
+  }
+
+  /** Until something else happens, or for so many milliseconds. */
+  function pose(player, name, { face, ms = 0 } = {}) {
     const piece = pieces[player];
     if (!piece) return;
+    clearTimeout(rests[player]);
     piece.dataset.pose = name;
     if (face) piece.dataset.face = face;
+    if (ms) rests[player] = setTimeout(pose, ms, player, "stand");
   }
   const faceFor = (dir) => (dir === RIGHT ? "right" : dir === LEFT ? "left" : undefined);
-  /** Ends the pose after a stop or a star, never one of a new movement. */
-  function relax(player) {
-    if (["stop", "win"].includes(pieces[player]?.dataset.pose)) pose(player, "stand");
-  }
+  /** Shows for a moment who it is that moves something else. */
+  const strain = (player, face) => pose(player, calm() ? "stand" : "push", { face, ms: 260 });
 
   function nudge(player, dir) {
     const { dx, dy } = DIRS[dir];
@@ -445,82 +622,95 @@ export function createBoard(root, { calm, on }) {
       { duration: 170, easing: "ease-out" });
   }
 
-  /** Moves one wall one cell, or two; the player strains in its direction. */
-  async function shift(player, { wall, to }, pulled = "") {
+  /** What arrives is waited for by the next slide. */
+  async function arrive(movement) {
+    arriving = movement;
+    await movement;
+    if (arriving === movement) arriving = null;
+  }
+
+  /** Moves one wall one cell, or two, from where the finger let go of it; the player strains in its direction. */
+  async function shift(player, { wall, to }, pulled = null) {
+    const mine = scene;
     const element = walls[wall];
     const from = Number(element.dataset.cell);
     const dir = heading(from, to);
     const { dx, dy } = DIRS[dir];
     const cells = Math.abs(to - from) / Math.abs(delta(dir));
+    const time = shiftTime(Math.abs(cells - (pulled?.cells ?? 0)));
     const away = Math.sign(column(from) - column(position.players[player]));
-    pose(player, "push", faceFor(dir) ?? (away > 0 ? "right" : away < 0 ? "left" : undefined));
+    strain(player, faceFor(dir) ?? (away > 0 ? "right" : away < 0 ? "left" : undefined));
+    sound.play(cells > 1 ? "glove" : "wall", time / 1000);
     element.classList.add("moving");
-    put(element, to);
+    putWall(element, to);
     element.style.zIndex = String(Math.max(Number(depth(from)), Number(depth(to))));
-    const edge = { x: column(to) + 0.5, y: row(to) + 0.8 };
-    spray.burst({ ...edge, count: 9, angle: Math.atan2(-dy - 0.4, -dx), spread: 1.6, speed: 2.4,
-      shape: "chip", size: 0.05, pull: 7, life: 0.45, colors: ["#fff", "#c6ecff", "#7cc7f6"] });
     run(pieces[player].querySelector(".body"),
-      [{ rotate: "0deg", translate: "0 0" }, { rotate: "0deg", translate: `${dx * 5}% ${2 + dy * 3}%` }, { rotate: "0deg", translate: "0 0" }],
-      { duration: 280, easing: "ease-out" });
-    await run(element, [
-      { transform: spot(from), translate: pulled || "0 0" },
-      { transform: spot(to), translate: "0 0", offset: 0.78 },
-      { transform: spot(to), translate: `${-dx * 4}% ${-dy * 4}%`, offset: 0.89 },
-      { transform: spot(to), translate: "0 0" },
-    ], { duration: 140 + cells * 120, easing: "cubic-bezier(.3,.1,.4,1)" });
-    put(element, to);
+      [{ translate: "0 0" }, { translate: `${dx * 5}% ${2 + dy * 3}%` }, { translate: "0 0" }],
+      { duration: 260, easing: "ease-out" });
+    await arrive(run(element, [{ transform: spot(from), translate: pulled?.translate ?? "0 0" }, { transform: spot(to), translate: "0 0" }],
+      { duration: time, easing: "cubic-bezier(.35,.1,.5,1)" }));
+    if (scene !== mine) return;
     element.classList.remove("moving");
+    putWall(element, to);
+    spray.burst({ x: column(to) + 0.5, y: row(to) + 0.8, count: 9, angle: Math.atan2(-dy - 0.4, -dx), spread: 1.6, speed: 2.4,
+      shape: "chip", size: 0.05, pull: 7, life: 0.45, colors: ["#fff", "#c6ecff", "#7cc7f6"] });
+    run(element.querySelector("img"), [{ translate: "0 0" }, { translate: `${-dx * 4}% ${-dy * 4}%` }, { translate: "0 0" }], { duration: 90 });
   }
 
   /** Lets a block of ice fall into its hollow. */
   async function putIce(player, cell) {
-    pose(player, "push", column(cell) < column(position.players[player]) ? "left" : "right");
+    const mine = scene;
+    strain(player, column(cell) < column(position.players[player]) ? "left" : "right");
+    sound.play("ice");
     const block = addBlock(cell);
-    const { x, y } = { x: column(cell) + 0.5, y: row(cell) + 0.85 };
-    const fall = run(block, [
-      { translate: "0 -120%", opacity: 0, scale: "1.1" },
-      { translate: "0 0", opacity: 1, scale: "1.06 .9", offset: 0.62, easing: "ease-out" },
-      { translate: "0 -7%", scale: ".98 1.03", offset: 0.8 },
-      { translate: "0 0", scale: "1" },
-    ], { duration: 300, easing: "cubic-bezier(.5,0,.9,.6)" });
-    setTimeout(() => block.isConnected && spray.burst({ x, y, count: 14, spread: Math.PI * 1.3, speed: 2.8,
-      shape: "chip", size: 0.05, pull: 7, life: 0.5, colors: ["#fff", "#c9fbff", "#7fe3f0"] }), calm() ? 0 : 180);
-    await fall;
+    await arrive(run(block, [{ translate: "0 -120%", opacity: 0, scale: "1.1" }, { translate: "0 0", opacity: 1, scale: "1" }],
+      { duration: 180, easing: "cubic-bezier(.5,0,.9,.6)" }));
+    if (scene !== mine) return;
+    spray.burst({ x: column(cell) + 0.5, y: row(cell) + 0.85, count: 14, spread: Math.PI * 1.3, speed: 2.8,
+      shape: "chip", size: 0.05, pull: 7, life: 0.5, colors: ["#fff", "#c9fbff", "#7fe3f0"] });
+    run(block, [{ scale: "1.06 .9" }, { translate: "0 -7%", scale: ".98 1.03", offset: 0.5 }, { translate: "0 0", scale: "1" }],
+      { duration: 130, easing: "ease-out" });
   }
 
   /** Sinks into one whirl and rises from its twin. */
   async function leap(player, to) {
+    const mine = scene;
     const piece = pieces[player];
     const body = piece.querySelector(".body");
     const from = Number(piece.dataset.cell);
     const glitter = (cell) => spray.burst({ x: column(cell) + 0.5, y: row(cell) + 0.55, count: 16, spread: Math.PI * 2,
       speed: 2.6, shape: "spark", size: 0.06, drag: 2.4, spin: 5, life: 0.6, colors: ["#fff", "#e3b8ff", "#8fe0ff"] });
+    sound.play("warp");
     glitter(from);
-    await run(body, [{ scale: "1", rotate: "0deg", opacity: 1 }, { scale: ".05", rotate: "420deg", opacity: 0.4 }],
-      { duration: 260, easing: "cubic-bezier(.5,0,.9,.5)" });
-    if (!piece.isConnected) return;
+    await run(body, [{ scale: "1", rotate: "0deg", opacity: 1 }, { scale: ".05", rotate: "360deg", opacity: 0.4 }],
+      { duration: 180, easing: "cubic-bezier(.4,0,.9,.6)" });
+    if (scene !== mine) return;
     put(piece, to, 2);
     glitter(to);
-    await run(body, [{ scale: ".05", rotate: "-300deg", opacity: 0.4 }, { scale: "1.1", rotate: "0deg", opacity: 1, offset: 0.75 }, { scale: "1" }],
-      { duration: 300, easing: "ease-out" });
+    await run(body, [{ scale: ".05", rotate: "-240deg", opacity: 0.4 }, { scale: "1.1", rotate: "0deg", opacity: 1, offset: 0.75 }, { scale: "1" }],
+      { duration: 210, easing: "ease-out" });
   }
 
-  /** Slides a piece to where it stops. Resolves on impact, before it settles. */
+  /** Slides a piece to where it stops, as soon as nothing is in its way any more. Resolves on impact, before it settles. */
   async function slide(player, dir, to) {
+    const mine = scene;
+    if (arriving) {
+      await arriving;
+      if (scene !== mine) return;
+    }
     const piece = pieces[player];
     const body = piece.querySelector(".body");
     const from = Number(piece.dataset.cell);
     const { dx, dy } = DIRS[dir];
     const cells = Math.abs(to - from) / Math.abs(delta(dir));
-    const travel = Math.min(150 + cells * 62, 540);
+    const travel = slideTime(cells);
+    pose(player, "slide", { face: faceFor(dir) });
     const lean = dy * (piece.dataset.face === "left" ? -7 : 7);
-    pose(player, "slide", faceFor(dir));
+    sound.play("slide", travel / 1000);
     clearTrail();
-    await run(body, [{ scale: "1 1" }, { scale: "1.07 .9" }], { duration: 85, easing: "ease-out" });
-    // Another match may have been set up in the meantime.
-    if (!piece.isConnected) return;
-    const pace = { duration: travel, easing: "cubic-bezier(.42,.06,.76,.92)" };
+    // The last slide may still be settling.
+    for (const animation of moving) if (animation.effect.target === body) animation.cancel();
+    const pace = { duration: travel, easing: GLIDE };
     for (const line of trail(player, from, to))
       run(line, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], pace);
     put(piece, to, 2);
@@ -529,7 +719,7 @@ export function createBoard(root, { calm, on }) {
       const started = performance.now();
       const puff = () => {
         const t = (performance.now() - started) / travel;
-        if (t >= 1 || !piece.isConnected) return;
+        if (t >= 1 || scene !== mine) return;
         spray.burst({
           x: column(from) + 0.5 + dx * cells * t - dx * 0.25,
           y: row(from) + 0.88 + dy * cells * t,
@@ -539,12 +729,15 @@ export function createBoard(root, { calm, on }) {
         setTimeout(puff, 34);
       };
       puff();
-      body.animate([{ rotate: "0deg" }, { rotate: `${lean}deg`, offset: 0.3 }, { rotate: `${lean}deg` }], { duration: travel });
+      run(body, [{ rotate: "0deg" }, { rotate: `${lean}deg`, offset: 0.3 }, { rotate: `${lean}deg` }], { duration: travel });
+      // Crouches while it is off already.
+      run(body, [{ scale: "1 1" }, { scale: "1.08 .9", offset: 0.4 }, { scale: "1 1" }], { duration: Math.min(150, travel), easing: "ease-out" });
     }
     await run(piece, [{ transform: spot(from) }, { transform: spot(to) }], pace);
-    if (!piece.isConnected) return;
+    if (scene !== mine) return;
     put(piece, to, 2);
-    pose(player, "stop");
+    pose(player, "stop", { ms: 420 });
+    sound.play("stop");
     spray.burst({ x: column(to) + 0.5 + dx * 0.34, y: row(to) + 0.86 + dy * 0.1, count: 12,
       angle: Math.atan2(dy * 0.4 - 0.8, dx), spread: 1.7, speed: 3, size: 0.06, pull: 8, life: 0.5,
       colors: ["#fff", "#dff4ff", "#b5e3ff"] });
@@ -560,7 +753,7 @@ export function createBoard(root, { calm, on }) {
       { scale: dx ? ".9 1.06" : "1.08 .88", translate: `${dx * 6}% ${dy * 4}%`, offset: 0.3 },
       { scale: "1.02 .98", translate: "0 0", offset: 0.7 },
       { scale: "1 1", translate: "0 0" },
-    ], { duration: 300, easing: "ease-out" });
+    ], { duration: 260, easing: "ease-out" });
   }
 
   /** Takes a star off the ice and returns the picture so it can fly away. */
@@ -592,13 +785,11 @@ export function createBoard(root, { calm, on }) {
       return line;
     });
     group.append(...lines);
-    paths.prepend(group);
+    tracks.append(group);
     return lines;
   }
 
-  function clearTrail() {
-    paths.querySelectorAll(".trail").forEach((group) => group.remove());
-  }
+  const clearTrail = () => tracks.replaceChildren();
 
   /** Shows the practice hand on a cell; dir makes it stroke that way. */
   function point(cell, dir = null) {
@@ -610,8 +801,16 @@ export function createBoard(root, { calm, on }) {
     hand.dataset.dir = dir ?? "";
   }
 
+  /** The finger that is down now does nothing more. */
+  function drop() {
+    fingers.forget();
+    letLoose();
+  }
+
   return {
-    mount, sync, propose, steer, pick, arm, cellAt, pose, relax, shift, slide, putIce, leap, takeStar, point, clearTrail, drop,
+    mount, sync, propose, listen, steer, pick, arm, cellAt, pose, shift, slide, putIce, leap, takeStar, point, clearTrail, drop,
+    /** For what is beside the rink: does it now, or right after the movement under way. */
+    ask: (act) => (offer ? act() : remember(act, { beside: true })),
     get picked() { return picked; },
     get armed() { return armed; },
     canReachFar: (wall) => offer.walls.some((move) => move.wall === wall && move.far),

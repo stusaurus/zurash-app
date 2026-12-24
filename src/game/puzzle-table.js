@@ -44,17 +44,18 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   let prize = null;
   let announced = false;
   let epoch = 0;
-  let restTimer = 0;
   let aheadTimer = 0;
   // The title already says so when nothing can be stored from the start.
   let warned = !lasting();
 
+  /** What moving this wall is called in the rules. */
+  const prepOf = ({ wall, to, far }) => ({ type: far ? "glove" : "wall", from: attempt.base.walls[wall], to });
   const board = createBoard($("puzzleBoard"), {
     calm,
+    sound,
     on: {
-      shift: ({ wall, to, far }, pulled) => ready(
-        { type: far ? "glove" : "wall", from: attempt.base.walls[wall], to },
-        () => board.shift(0, { wall, to }, pulled)),
+      shift: (move, pulled) => ready(prepOf(move), () => board.shift(0, move, pulled)),
+      preview: (move) => ({ slides: slides(attempt, prepOf(move)), before: slides(attempt) }),
       place: (cell) => ready({ type: "ice", to: cell }, () => board.putIce(0, cell)),
       warp: leap,
       slide: (dir) => { if (board.offered) takeSlide(dir, ++epoch); },
@@ -62,12 +63,6 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
       refuse(reason) {
         sound.play("refuse");
         advice.flash(words[{ wallDone: "onlyOne" }[reason] ?? reason] ?? TEXT.match[reason]);
-      },
-      miss(cell) {
-        const { portals } = attempt.stage;
-        if (!portals.flat().includes(cell) || !attempt.state.inventory.warpCrystal) return false;
-        advice.flash(words.noWarp);
-        return true;
       },
     },
   });
@@ -108,7 +103,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
       button.setAttribute("aria-label", words.toolLeft(words.tools[tool], left));
       button.setAttribute("aria-pressed", String(board.armed === tool));
       button.classList.toggle("spent", left === 0);
-      button.classList.toggle("usable", board.offered && possible.some(({ type }) => type === tool));
+      button.classList.toggle("usable", possible.some(({ type }) => type === tool));
     }
   }
 
@@ -117,13 +112,13 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   function setBusy(busy) {
     screen.dataset.busy = String(busy);
     $("puzzleUndo").disabled = $("restartStage").disabled = busy || !canUndo(attempt);
-    $("hintButton").disabled = busy;
+    $("hintButton").disabled = isCleared(attempt);
   }
 
   // ---- What can be done now -----------------------------------------------------------
 
   function offerMove() {
-    const { state, base, prep } = attempt;
+    const { stage, state, base, prep } = attempt;
     const all = preparations(attempt);
     setBusy(false);
     board.propose({
@@ -132,6 +127,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
         ({ wall: base.walls.indexOf(from), to, far: type === "glove" })),
       ice: all.filter(({ type }) => type === "ice").map(({ to }) => to),
       warp: all.find(({ type }) => type === "warp")?.to ?? null,
+      dark: state.inventory.warpCrystal ? stage.portals.flat() : [],
       slides: slides(attempt),
       before: prep && prep.type !== "warp" ? slides({ ...attempt, prep: null }) : [],
       shifted: prep !== null,
@@ -141,7 +137,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     drawTools();
     $("puzzleUndo").classList.remove("called");
     const spent = isSpent(attempt);
-    board.pose(0, spent ? "lose" : "stand");
+    if (spent) board.pose(0, "lose");
     face(spent ? "lose" : "stand");
     clearTimeout(aheadTimer);
     if (game.coached || asked) help = solveOn(attempt);
@@ -201,29 +197,33 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
 
   // ---- Preparations --------------------------------------------------------------------
 
-  async function ready(prep, move) {
+  /** The slide can be chosen while the wall or the ice is still on its way. */
+  function ready(prep, move) {
     if (!board.offered) return;
-    const id = ++epoch;
-    board.propose(null);
-    board.point(null);
+    epoch++;
     attempt = prepare(attempt, prep);
-    setBusy(true);
-    drawTools();
-    sound.play(prep.type);
-    await move();
-    if (id !== epoch) return;
-    board.sync(seen(attempt.state));
     $("puzzleLog").textContent = words.told[prep.type];
+    move();
     offerMove();
   }
 
-  function leap() {
+  async function leap() {
     const way = preparations(attempt).find(({ type }) => type === "warp");
-    if (way) ready(way, () => board.leap(0, way.to));
+    if (!way || !board.offered) return;
+    const id = ++epoch;
+    attempt = prepare(attempt, way);
+    board.listen({ to: way.to });
+    board.point(null);
+    setBusy(true);
+    drawTools();
+    await board.leap(0, way.to);
+    if (id !== epoch) return;
+    $("puzzleLog").textContent = words.told.warp;
+    offerMove();
   }
 
   function useTool(tool) {
-    if (!board.offered) return;
+    if (!board.offered) return board.ask(() => useTool(tool));
     const { inventory } = attempt.state;
     const possible = preparations(attempt).some(({ type }) => type === tool);
     const why = !inventory[TOOLS.find(([name]) => name === tool)[1]] ? "used"
@@ -247,10 +247,10 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   // ---- Sliding ---------------------------------------------------------------------------
 
   async function takeSlide(dir, id) {
-    const from = attempt.state.position;
     const { to } = slides(attempt).find((option) => option.dir === dir);
     const before = attempt.base.stars.length;
-    board.propose(null);
+    clearTimeout(aheadTimer);
+    board.listen({ dir, to });
     board.point(null);
     attempt = glide(attempt, dir);
     help = null;
@@ -264,11 +264,8 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     // The star itself still has to fly to its place.
     drawMoves();
     advice.say("");
-    const cells = Math.abs(to - from) / (dir % 2 ? 1 : attempt.stage.board.width);
-    sound.play("slide", 0.12 + cells * 0.062);
     await board.slide(0, dir, to);
     if (id !== epoch) return;
-    sound.play("stop");
     $("puzzleLog").textContent = words.slid(dir, got, movesLeft(attempt));
     if (got) {
       await award(to, id);
@@ -277,22 +274,16 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     board.sync(seen(attempt.base));
     drawStars();
     if (cleared) return finish(id);
-    clearTimeout(restTimer);
     if (isSpent(attempt)) await wait(calm() ? 0 : 320);
     if (id !== epoch) return;
     offerMove();
     if (isSpent(attempt)) sound.play("lose");
-    // The stopping pose relaxes on its own.
-    else {
-      board.pose(0, got ? "win" : "stop");
-      restTimer = setTimeout(board.relax, 420, 0);
-    }
   }
 
   async function award(cell, id) {
     const from = board.takeStar(cell);
     sound.play("star");
-    board.pose(0, "win");
+    board.pose(0, "win", { ms: 900 });
     face("win");
     const slots = goal.querySelectorAll(".stars i");
     const slot = slots[slots.length - attempt.base.stars.length - 1];
@@ -408,6 +399,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     offerMove();
   }
 
+  /** What was done last, taken back. */
   function takeBack() {
     if ($("puzzleUndo").disabled) return;
     settle();
@@ -429,11 +421,13 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   function showAgain() {
     board.clearTrail();
     board.sync(seen(attempt.state));
+    board.pose(0, "stand");
     offerMove();
   }
 
   function askForHelp() {
-    if ($("hintButton").disabled) return;
+    if (isCleared(attempt)) return;
+    if (!board.offered) return board.ask(askForHelp);
     asked = true;
     offerMove();
   }
@@ -441,7 +435,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   /** Ends whatever is still moving. */
   function settle() {
     epoch++;
-    clearTimeout(restTimer);
+    clearTimeout(aheadTimer);
     advice.stop();
     board.drop();
     board.propose(null);

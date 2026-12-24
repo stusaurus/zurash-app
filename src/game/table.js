@@ -31,15 +31,16 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
   let lesson = null;
   let epoch = 0;
   let faceTimer = 0;
-  const restTimers = [0, 0];
   // The title already says so when nothing can be stored from the start.
   let warned = !save.lasting;
   const advice = createAdvice($("prompt"), { calm });
 
   const board = createBoard($("board"), {
     calm,
+    sound,
     on: {
       shift: onShift,
+      preview: (move) => ({ slides: slideMoves(shiftWall(match, move)), before: slideOptions(match.base) }),
       slide: (dir) => { if (match && board.offered) takeSlide(dir, ++epoch); },
       pick: onPick,
       refuse: (reason) => {
@@ -123,20 +124,13 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     advice.aside(TEXT.match.picked);
   }
 
-  async function onShift(move, pulled) {
+  /** The slide can be chosen while the wall is still on its way. */
+  function onShift(move, pulled) {
     if (!match || !board.offered) return;
-    const id = ++epoch;
-    board.propose(null);
-    board.point(null);
-    setBusy(true);
-    const player = match.base.turn;
+    epoch++;
     match = shiftWall(match, move);
     if (!lesson) save.keepMatch(match);
-    sound.play("wall");
-    await board.shift(player, move, pulled);
-    if (id !== epoch) return;
-    board.sync(match.state);
-    board.pose(player, "stand");
+    board.shift(match.base.turn, move, pulled);
     offerTurn();
   }
 
@@ -145,7 +139,10 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     const player = before.turn;
     const { to } = slideOptions(before).find((option) => option.dir === dir);
     const shifted = match.shifted !== null;
-    board.propose(null);
+    // What is asked for during your own slide would meet a rink that the rival has changed by then.
+    if (match.mode === "pair" && !lesson) board.listen({ dir, to });
+    else if (isRivalTurn(match)) board.listen();
+    else board.propose(null);
     board.point(null);
     setBusy(true);
     match = playSlide(match, dir);
@@ -153,10 +150,8 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     // Remember the outcome before showing it: closing the page loses nothing.
     const outcome = lesson ? null : record();
     advice.say(match.mode === "cpu" && player === 1 ? TEXT.match.theirTurn(nameOf(1)) : "");
-    sound.play("slide", 0.12 + Math.abs(to - before.players[player]) / (dir % 2 ? 1 : 7) * 0.062);
     await board.slide(player, dir, to);
     if (id !== epoch) return;
-    sound.play("stop");
     if (!lesson) $("log").textContent = TEXT.match.told(nameOf(player), shifted, dir, scored);
     if (scored) {
       if (!lesson) advice.say(TEXT.match.star(nameOf(player)), "star");
@@ -166,16 +161,13 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     board.sync(match.base);
     if (lesson) return endLesson(scored, id);
     if (outcome) return finish(outcome, id);
-    // The stopping pose relaxes on its own.
-    clearTimeout(restTimers[player]);
-    restTimers[player] = setTimeout(board.relax, 420, player);
     nextTurn(id);
   }
 
   async function award(player, cell, id) {
     const from = board.takeStar(cell);
     sound.play(player === 0 || match.mode === "pair" ? "star" : "theirs");
-    board.pose(player, "win");
+    board.pose(player, "win", { ms: 900 });
     face(player, "win");
     face(1 - player, "lose");
     clearTimeout(faceTimer);
@@ -209,7 +201,6 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     advice.say(TEXT.match.theirTurn(nameOf(1)));
     if (action.wall) {
       match = shiftWall(match, action.wall);
-      sound.play("wall");
       await board.shift(1, action.wall);
       if (id !== epoch) return;
       board.sync(match.state);
@@ -236,7 +227,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
 
   async function finish(outcome, id) {
     setBusy(true);
-    clearDecoration();
+    clearTimeout(faceTimer);
     board.propose(null);
     drawCards();
     drawTurn();
@@ -346,12 +337,10 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     nextTurn(id);
   }
 
-  const clearDecoration = () => [faceTimer, ...restTimers].forEach(clearTimeout);
-
   function stop() {
     epoch++;
     brain.cancel();
-    clearDecoration();
+    clearTimeout(faceTimer);
     advice.stop();
     board.drop();
     board.propose(null);

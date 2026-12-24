@@ -257,6 +257,10 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .board { position: relative; contain: layout; width: var(--board); height: var(--board); filter: drop-shadow(0 8px 10px #0b2f6666); }
 .rink { position: absolute; inset: 0; width: 100%; height: 100%; }
 .field { --cell: calc(var(--board) * .1275514); position: absolute; inset: 5.357%; touch-action: none; }
+.field.aiming { cursor: pointer; }
+/* A swipe may begin anywhere beside the rink as well, unless that is needed to scroll. */
+.match, .puzzle { touch-action: pinch-zoom; }
+.match.scrolls, .puzzle.scrolls { touch-action: pan-y pinch-zoom; }
 .field > * { position: absolute; }
 .paths, .marks, .things, .spray { inset: 0; width: 100%; height: 100%; }
 .paths { overflow: visible; }
