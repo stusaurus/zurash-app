@@ -11,7 +11,7 @@ import {
   nextRepairMission,
 } from "../../src/puzzle/house.js";
 import { balance } from "../../src/puzzle/progress.js";
-import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, open, resize, test, titleShown } from "./game-page.js";
+import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, open, resize, test, titleShown } from "./game-page.js";
 
 // Every test has a page of its own, so they may run side by side and be shared out.
 test.describe.configure({ mode: "parallel" });
@@ -912,16 +912,18 @@ test("closing in the middle of a repair, or right after the last slide, loses no
   await houseShown(page);
   await main(page).click();
   await page.locator('.design[data-style="2"]').click();
-  await main(page).click();
-  await mode(page, "work");
+  await main(page).evaluate((button) => {
+    button.click();
+    location.reload();
+  });
+  await titleShown(page);
   const [task] = TASKS;
   const begun = await saved(page);
   expect([begun.home.pending, balance(begun.progress)]).toEqual([task.id, 0]);
-  await page.reload();
-  await titleShown(page);
+  const modes = await history(page, "#house", "data-mode");
   await page.locator("#storyButton").click();
-  await mode(page, "work");
   await mode(page, "built");
+  expect(await modes()).toContain("work");
   expect(await saved(page)).toEqual(finishRepair(beginRepair(state, task.id, 2)));
   await main(page).click();
   await main(page).click();
@@ -1347,6 +1349,7 @@ farAway("a slow connection shows that something is on its way, and never a rink 
   await visit(page, played(30), {}, line.address);
   const missingOn = (number) => firstSight(page, "#puzzleTitle small", STAGE_WORDS.name(number));
   await act(page, "list");
+  line.held = line.slow;
   await page.locator('[data-stage="14"]').click();
   await expect(page.locator("#waitDialog")).toBeVisible();
   await fits(page, "waiting for a stage");
@@ -1355,13 +1358,16 @@ farAway("a slow connection shows that something is on its way, and never a rink 
   await expect(page.locator("#waitDialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("#waitDialog")).toBeHidden();
+  line.release();
   await page.waitForTimeout(1300);
   await expect(page.locator("#house")).toBeVisible();
   let missing = missingOn(12);
   await act(page, "list");
+  line.held = line.slow;
   await page.locator('[data-stage="12"]').click();
   await expect(page.locator("#waitDialog")).toBeVisible();
   await expect(page.locator("#puzzle")).toBeHidden();
+  line.release();
   await onStage(page, 12);
   await expect(page.locator("#waitDialog")).toBeHidden();
   expect(await missing).toEqual([]);
@@ -1395,9 +1401,11 @@ farAway("on a slow connection the designs, Triken at work and the celebration ar
   await act(page, "redo");
   await mode(page, "redo");
   let missing = firstSight(page, '#house[data-mode="choose"] .design');
+  line.held = line.slow;
   await page.locator(".spot.change").first().click();
   await expect(page.locator("#waitDialog")).toBeVisible();
   await expect(page.locator("#house")).toHaveAttribute("data-mode", "redo");
+  line.release();
   expect(await missing).toEqual([]);
   await act(page, "cancel");
   await act(page, "home");

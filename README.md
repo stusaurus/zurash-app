@@ -89,7 +89,7 @@ node scripts/build-public-site.js dist
 - 本番反映の成否は `main` のPages `deploy` ジョブと公開後の実ファイル照合で判断します。CI成功だけで公開済みと見なしません。
 - iPhone実機Safariでの指操作（拡大盤面・Undo・CPU応答・セーブ復旧）は未確認です。320px/390pxの自動ブラウザ試験で代替しません。
 - 第54・57・59・70面の人間による難易度・面白さの比較は継続課題です。
-- `index.html` はゲーム本体です。従来の対戦画面は研究用に `match-lab.html` として残しています。設計と完成条件は `docs/design/2026-12-24-finished-match-game.md` にあります。
+- `index.html` はゲーム本体です。従来の対戦画面は研究用に `match-lab.html` として残しています。設計と完成条件は、対戦が `docs/design/2026-12-24-finished-match-game.md`、ステージと家づくりが `docs/design/2026-12-24-stages-and-house.md` にあります。
 - ベータ公開後もセーブデータ互換性と既存の画像アセットを維持し、変更はPR・CI・公開後検証で管理します。ロールバック対象の公開前 `main` は `040bb3fbeb95684c7d7c9edba45e8b8845a85a8d` です。
 
 2026-11-06にプロジェクトオーナーから開発・`main`へのマージと公開判断が委任されています。重大な品質不良がある場合は、マージ・公開を保留する運用です。

@@ -9,7 +9,7 @@ import {
 } from "../../src/game/match.js";
 import { RINKS, RIVALS } from "../../src/game/rivals.js";
 import { TEXT } from "../../src/game/text.js";
-import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, open, resize, test, titleShown } from "./game-page.js";
+import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, open, resize, test, titleShown } from "./game-page.js";
 
 // Every test has a page of its own, so they may run side by side and be shared out.
 test.describe.configure({ mode: "parallel" });
@@ -28,7 +28,8 @@ const LESSONS = forBoth([TEXT.practice.slide, TEXT.practice.wall, TEXT.practice.
 const won = (wins, more = {}) =>
   ({ [PROGRESS]: JSON.stringify({ wins, practiced: true, crowned: false, ...more }) });
 
-const yourTurn = (page) => expect(page.locator("#match")).toHaveAttribute("data-busy", "false", { timeout: 15000 });
+/** Your turn in the match on the screen; the one before it may have been left in your turn as well. */
+const yourTurn = (page) => expect(page.locator('#match[data-busy="false"]')).toBeVisible({ timeout: 15000 });
 /** The match as the device remembers it; before its first action, the rink as it begins. */
 async function saved(page) {
   const { mode, name, rink, starter, text } = await page.evaluate((names) => {
@@ -115,8 +116,11 @@ async function playToTheEnd(page, level = "search") {
   for (let turn = 0; turn < 60; turn++) {
     await expect(page.locator('#match[data-busy="false"], #resultDialog[open]').first()).toBeVisible({ timeout: 15000 });
     if (await page.locator("#resultDialog").isVisible()) return;
-    await act(page, think(await saved(page), level));
-    await expect(page.locator('#match[data-busy="true"], #resultDialog[open]').first()).toBeVisible();
+    const match = await saved(page);
+    await act(page, think(match, level));
+    // The game writes every slide down at once and drops the match with the last one. That the rink is
+    // busy can be over before a slow machine has looked.
+    await expect.poll(async () => (await saved(page)).log.length).not.toBe(match.log.length);
   }
   throw new Error("The match did not end");
 }
@@ -212,8 +216,9 @@ test("practice explains a wrong slide, starts over, and can be skipped", async (
   await open(page);
   await page.locator("#playButton").click();
   await yourTurn(page);
+  const said = await history(page, "#prompt");
   await page.locator('.stop[data-dir="0"]').click();
-  await expect(page.locator("#prompt")).toContainText("星のほうへ");
+  await expect.poll(said).toContainEqual(expect.stringContaining("星のほうへ"));
   await yourTurn(page);
   await expect(page.locator('.stop[data-dir="1"]')).toBeVisible();
   await page.locator("#skip").click();
@@ -337,7 +342,7 @@ test("the Triken shows the pose of what it does and faces the way it slides", as
   await act(page, { wall: push, dir: 1 });
   await yourTurn(page);
   await page.locator('.stop[data-dir="3"]').click();
-  await expect(page.locator("#match")).toHaveAttribute("data-busy", "true");
+  await expect.poll(async () => (await saved(page)).log.length).toBe(2);
   await yourTurn(page);
   const poses = await page.evaluate(() => window.poses);
   expect(poses).toEqual(expect.arrayContaining([
@@ -372,7 +377,7 @@ test("no sound exists before the first touch, and one switch silences everything
   await expect(page.locator("#soundButton")).toHaveAttribute("data-on", "false");
   const before = await page.evaluate(() => window.notes);
   await page.locator('.stop[data-dir="1"]').click();
-  await expect(page.locator("#match")).toHaveAttribute("data-busy", "true");
+  await expect.poll(async () => (await saved(page)).log.length).toBe(1);
   await yourTurn(page);
   expect(await page.evaluate(() => window.notes)).toBe(before);
   await page.reload();
@@ -535,8 +540,9 @@ for (const layout of [0, 1, 2])
     await agrees(page);
     // Only one wall a turn, and the game says so.
     const other = moves.find(({ wall }) => wall !== first.wall);
+    const said = await history(page, "#prompt");
     await page.mouse.click(...middle(state.walls[other.wall]));
-    await expect(page.locator("#prompt")).toContainText("1つだけ");
+    await expect.poll(said).toContainEqual(expect.stringContaining("1つだけ"));
     await page.locator("#undo").click();
     await yourTurn(page);
     expect((await agrees(page)).walls).toEqual(state.walls);
@@ -601,11 +607,14 @@ test("closing after a shift, in the rival's turn or right after the end loses no
   expect((await agrees(page)).walls[move.wall]).toBe(move.to);
   await expect(page.locator("#undo")).toBeEnabled();
   // Closed while the piece is sliding, before the rival has answered.
-  await page.locator(".stop").first().click();
-  await expect.poll(async () => (await saved(page)).log.length).toBe(1);
-  await page.reload();
+  await page.evaluate(() => {
+    document.querySelector(".stop").click();
+    location.reload();
+  });
   await titleShown(page);
+  expect(await page.evaluate((name) => JSON.parse(localStorage.getItem(name)).log.length, MATCH.cpu)).toBe(1);
   await page.locator("#playButton").click();
+  await expect(page.locator("#match")).toBeVisible();
   await expect.poll(async () => (await saved(page)).log.length, { timeout: 15000 }).toBe(2);
   await yourTurn(page);
   await page.waitForTimeout(900);
@@ -697,8 +706,12 @@ test("the match waits while a panel covers it, and an ended match goes straight 
     };
   }, action);
   await open(page, { ...won(["melon-0", "soda-0", "grape-0"]), ...storage });
-  await page.locator("#playButton").click();
-  await page.locator("#menuButton").click();
+  // The menu covers the rink as soon as there is one, long before the rival answers.
+  await page.evaluate(async () => {
+    document.querySelector("#playButton").click();
+    while (document.querySelector("#match").hidden) await new Promise(requestAnimationFrame);
+    document.querySelector("#menuButton").click();
+  });
   await page.locator("#menuSettings").click();
   await page.waitForTimeout(2500);
   await expect(page.locator("#resultDialog")).toBeHidden();
@@ -781,8 +794,9 @@ test("a device without storage plays on and says that it will forget", async ({ 
   await page.locator("#playButton").click();
   await page.locator("#skip").click();
   await yourTurn(page);
+  const turns = await history(page, "#match", "data-turn");
   await page.locator(".stop").first().click();
-  await expect(page.locator("#match")).toHaveAttribute("data-turn", "rival");
+  await expect.poll(turns).toContain("rival");
   await yourTurn(page);
   // The fullest title of all: a match to go on with and the notice.
   await page.locator("#menuButton").click();
@@ -915,11 +929,13 @@ farAway("on a slow connection nobody plays against a rival who is still on the w
   expect(await missing).toEqual([]);
   const rink = (rival) => page.locator(`[data-rival="${rival}"] .rink-button`).first();
   // The next rival is fetched ahead, an earlier one is not: a sign says that he is on his way.
+  line.held = /-green-/;
   await rink("melon").click();
   await expect(page.locator("#waitDialog")).toBeVisible();
   await fits(page, "waiting for a rival");
   await page.keyboard.press("Escape");
   await expect(page.locator("#waitDialog")).toBeHidden();
+  line.release();
   await page.waitForTimeout(1300);
   await expect(page.locator("#rivals")).toBeVisible();
   missing = firstSight(page, "#match .piece");

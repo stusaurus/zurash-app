@@ -47,19 +47,30 @@ export const test = base.extend({
 });
 
 /**
- * The game over a line of its own, on which some files take their time, get lost or are never answered.
+ * The game over a line of its own, on which some files take their time, get lost or are held back.
  * Not by page.route: that also tells the browser to forget whatever it has fetched, which no player's does.
  */
 export const farAway = test.extend({
   line: async ({ baseURL }, use) => {
-    const line = { address: "", slow: null, lost: null, held: null };
+    const waiting = [];
+    const line = {
+      address: "", slow: null, lost: null, held: null,
+      /** What has been held back arrives after all. */
+      release() {
+        line.held = null;
+        for (const pass of waiting.splice(0)) pass();
+      },
+    };
     const server = createServer(({ url }, answer) => {
+      // Every file has a connection of its own. When one that has served before is cut off, the part of WebKit
+      // for Linux that fetches files (libsoup) now and then crashes, and takes with it whatever is asked for next.
+      answer.shouldKeepAlive = false;
       const pass = () => get(new URL(url, baseURL), (found) => {
         answer.writeHead(found.statusCode, found.headers);
         found.pipe(answer);
       });
-      if (line.held?.test(url)) return;
-      if (line.lost?.test(url)) answer.destroy();
+      if (line.held?.test(url)) waiting.push(pass);
+      else if (line.lost?.test(url)) answer.destroy();
       else if (line.slow?.test(url)) setTimeout(pass, 900);
       else pass();
     });
@@ -82,6 +93,21 @@ export const firstSight = (page, selector, words = null) => page.evaluate(([sele
       .map((image) => (image.getAttribute("src") ?? image.className).split("/").pop()));
   })();
 }), [selector, words]);
+
+/**
+ * Writes down whatever this element says, or what this attribute of it is, from now on. Some of it lasts for a
+ * moment only and is gone before a slow machine has looked: ask what has been, not what is.
+ */
+export async function history(page, selector, attribute = null) {
+  const seen = await page.evaluateHandle(([selector, attribute]) => {
+    const one = document.querySelector(selector);
+    const seen = [];
+    new MutationObserver(() => seen.push(attribute ? one.getAttribute(attribute) : one.textContent.replace(/[\u200b\ufeff]/g, "")))
+      .observe(one, attribute ? { attributeFilter: [attribute] } : { childList: true });
+    return seen;
+  }, [selector, attribute]);
+  return () => seen.jsonValue();
+}
 
 export const titleShown = (page) => expect(page.locator("#title")).toBeVisible({ timeout: 20000 });
 /** Opens the title with the given records; a later reload keeps what was played. */
