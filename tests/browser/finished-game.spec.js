@@ -31,10 +31,22 @@ const LESSONS = forBoth([TEXT.practice.slide, TEXT.practice.wall, TEXT.practice.
 const won = (wins, more = {}) =>
   ({ [PROGRESS]: JSON.stringify({ wins, practiced: true, crowned: false, ...more }) });
 
+// WebKit for Linux, which stands in for Safari here, now and then crashes in the middle of play: its
+// graphics library (Skia) loses count of a canvas's memory on the emulated graphics card. It did so in
+// 3 of 49 long matches, and in none of 32 that were drawn without the card. Safari does not contain
+// that library, and other browsers ignore the setting.
+test.use({
+  launchOptions: [async ({ launchOptions }, use) => {
+    await use({ ...launchOptions, env: { ...process.env, ...launchOptions.env, WEBKIT_SKIA_ENABLE_CPU_RENDERING: "1" } });
+  }, { scope: "worker" }],
+});
+
 let errors;
 test.beforeEach(({ page }) => {
   errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
+  // Whatever waits for a page that is gone waits until its time is up, so say what happened.
+  page.on("crash", () => errors.push("the browser itself crashed"));
 });
 test.afterEach(() => expect(errors).toEqual([]));
 
@@ -142,17 +154,18 @@ async function playToTheEnd(page, level = "search") {
   throw new Error("The match did not end");
 }
 
-/** A saved match in which the next action of `winner` ends it. */
-function oneMoveBefore(winner, options, levels = ["search", "random"]) {
+const isWonBy = (winner) => (match) => isOver(match) && match.base.winner === winner;
+/** A saved match in which the next action of `player` wins it, or reaches something else. */
+function oneMoveBefore(player, options, levels = ["search", "random"], reached = isWonBy(player)) {
   for (let seed = 1; seed < 60; seed++) {
     let match = createMatch({ seed, ...options });
     for (let ply = 0; ply < 80 && !isOver(match); ply++) {
       const { turn } = match.base;
       const action = choose(match.base, {
-        level: turn === winner ? levels[0] : levels[1], seen: seenPositions(match), rng: seeded(seed * 97 + ply),
+        level: turn === player ? levels[0] : levels[1], seen: seenPositions(match), rng: seeded(seed * 97 + ply),
       });
       const next = playAction(match, action);
-      if (isOver(next) && next.base.winner === winner)
+      if (reached(next))
         return { match, action, storage: { [MATCH[options.mode]]: JSON.stringify(serialize(match)) } };
       match = next;
     }
@@ -472,7 +485,8 @@ async function fits(page, name, least = 44, advice = []) {
         ...shown(".rival .rink-button").filter((one) => box(one).bottom > box(one.closest(".rival")).bottom - 2),
         ...shown("#forgetful").filter((note) => box(note).height > 60 || shown(".btn").some((one) => meet(box(note), box(one)))),
         ...shown("p, li, h2, .btn, .rink-button span").filter(torn),
-        ...shown(".prize b").filter((prize) => words(prize).height > 30 || words(prize).right > box(prize.parentElement).right - 4),
+        ...shown(".prize b").filter((prize) => words(prize).height > 2 * parseFloat(getComputedStyle(prize).fontSize) ||
+          words(prize).right > box(prize.parentElement).right - 4),
       ].map((one) => `${one.id || one.getAttribute("class") || one.tagName} ${one.textContent}`),
     };
     // Only a phone held sideways has no room for the name of the rink.
@@ -863,10 +877,11 @@ test("the match waits while a panel covers it, and an ended match goes straight 
 });
 
 test("starting over in the middle of a movement leaves nothing of the old match behind", async ({ page }) => {
+  const { action, storage } = oneMoveBefore(0, { mode: "pair", layout: 0 }, undefined, ({ base }) => base.scores[0] === 1);
   await page.setViewportSize({ width: 390, height: 664 });
-  await open(page, won([]));
+  await open(page, { ...won([]), ...storage });
   await page.locator("#pairButton").click();
-  await page.locator('#pairRinks [data-layout="0"]').click();
+  await page.locator("#replaceResume").click();
   await yourTurn(page);
   // As soon as the sign appears: menu, start over, all within one movement.
   const clean = (sign) => page.evaluate(async (selector) => {
@@ -874,28 +889,29 @@ test("starting over in the middle of a movement leaves nothing of the old match 
     while (!document.querySelector(selector)) await new Promise(requestAnimationFrame);
     document.querySelector("#menuButton").click();
     document.querySelector("#restartButton").click();
-    await pause(1700);
+    await pause(60);
+    const left = document.querySelectorAll(".flying, .trail").length;
+    await pause(1640);
     return {
+      left, trails: document.querySelectorAll(".trail").length,
       poses: [...document.querySelectorAll(".piece")].map((piece) => piece.dataset.pose),
       stars: document.querySelectorAll(".stars i.won").length,
       flying: document.querySelectorAll(".flying").length,
       faces: [...document.querySelectorAll(".face img")].map((image) => image.src.split("-").pop()),
     };
   }, sign);
-  const fresh = { poses: ["stand", "stand"], stars: 0, flying: 0, faces: ["stand.webp", "stand.webp"] };
-  let after = clean('.piece[data-pose="slide"]');
-  await page.locator(".stop").first().click();
-  expect(await after).toEqual(fresh);
-  // Now with a star in flight: play on until one is taken.
-  after = clean(".flying");
-  for (let turn = 0, stars = 0; turn < 40 && !stars; turn++) {
-    await yourTurn(page);
-    const match = await saved(page);
-    const action = think(match, "search");
-    stars = Math.max(...playAction(match, action).base.scores);
-    await act(page, action);
+  const fresh = { left: 0, trails: 0, poses: ["stand", "stand"], stars: 0, flying: 0, faces: ["stand.webp", "stand.webp"] };
+  // A star in flight; then, in the matches that follow, a slide that begins and one that is under way.
+  for (const [sign, move] of [
+    [".flying", () => act(page, action)],
+    ['.piece[data-pose="slide"]', () => page.locator(".stop").first().click()],
+    [".trail", () => page.locator(".stop").first().click()],
+  ]) {
+    const after = clean(sign);
+    await move();
+    expect(await after, sign).toEqual(fresh);
+    await agrees(page);
   }
-  expect(await after).toEqual(fresh);
 });
 
 test("closing during the winning slide still counts the win once", async ({ page }) => {
