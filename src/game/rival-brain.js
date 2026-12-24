@@ -53,8 +53,11 @@ export function createRivalBrain({
         stopWorker();
       }
     },
-    /** Resolves with a legal action, or with null when cancelled. */
-    think(match) {
+    /**
+     * Resolves with a legal action, or with null when cancelled. Without a Worker the page itself has to
+     * think; it does so only after "rest", because nothing on it can move meanwhile.
+     */
+    think(match, rest = Promise.resolve()) {
       cancel();
       const id = ++request;
       const state = clone(match.base);
@@ -67,12 +70,17 @@ export function createRivalBrain({
           resolve(action);
         };
         // The same choice without the Worker, or a simpler one if it hung.
-        const spare = (strength) =>
+        const spare = async (strength) => {
+          clearTimeout(timer);
+          const waiting = settle = (reply) => { if (reply === null) finish(null); };
+          await rest;
+          if (settle !== waiting) return;
           finish(choose(state, {
             level: strength,
             seen,
             rng: seeded(turnSeed(match.seed, state.ply)),
           }));
+        };
         const timer = setTimeout(() => {
           stopWorker();
           spare("greedy");

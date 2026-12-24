@@ -2,7 +2,7 @@
 // shows it, and whoever opened the table hears when the stage is cleared.
 import { createAdvice } from "./advice.js";
 import { createBoard } from "./board.js";
-import { flyStar, groundFlights } from "./flight.js";
+import { groundFlights, winStar } from "./flight.js";
 import {
   advice as solveOn, canUndo, createAttempt, glide, isCleared, isSpent, movesLeft,
   preparations, prepare, slides, undo,
@@ -47,6 +47,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   let announced = false;
   let epoch = 0;
   let aheadTimer = 0;
+  let faceTimer = 0;
   // The title already says so when nothing can be stored from the start.
   let warned = !lasting();
 
@@ -109,7 +110,12 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     }
   }
 
-  const face = (pose) => goal.querySelector(".face img").setAttribute("src", `./assets/game/triken-orange-${pose}.webp`);
+  /** Until something else happens, or for so many milliseconds. */
+  function face(pose, ms = 0) {
+    clearTimeout(faceTimer);
+    goal.querySelector(".face img").setAttribute("src", `./assets/game/triken-orange-${pose}.webp`);
+    if (ms) faceTimer = setTimeout(face, ms, "stand");
+  }
 
   function setBusy(busy) {
     screen.dataset.busy = String(busy);
@@ -141,8 +147,10 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     drawTools();
     $("puzzleUndo").classList.remove("called");
     const spent = isSpent(attempt);
-    if (spent) board.pose(0, "lose");
-    face(spent ? "lose" : "stand");
+    if (spent) {
+      board.pose(0, "lose");
+      face("lose");
+    }
     clearTimeout(aheadTimer);
     if (game.coached || asked) help = solveOn(attempt);
     // Worked out while the rink is being looked at, so that a hint comes at once.
@@ -274,41 +282,39 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     await board.slide(0, dir, to);
     if (id !== epoch) return;
     $("puzzleLog").textContent = words.slid(dir, got, movesLeft(attempt));
-    if (got) {
-      await award(to, id);
-      if (id !== epoch) return;
-    }
+    const landing = got ? award(to) : null;
     board.sync(seen(attempt.base));
     drawStars();
-    if (cleared) return finish(id);
-    if (isSpent(attempt)) await wait(calm() ? 0 : 320);
-    if (id !== epoch) return;
+    if (cleared) return finish(id, landing);
+    if (isSpent(attempt)) {
+      // Nothing can be done on the rink any more, so everything may be seen first.
+      await Promise.all([landing, wait(calm() ? 0 : 320)]);
+      if (id !== epoch) return;
+      sound.play("lose");
+    }
     offerMove();
-    if (isSpent(attempt)) sound.play("lose");
   }
 
-  async function award(cell, id) {
+  /** Cheers for a star and sends it to its place. Resolves when it is there. */
+  function award(cell) {
     const from = board.takeStar(cell);
     sound.play("star");
     board.pose(0, "win", { ms: 900 });
-    face("win");
-    const slots = goal.querySelectorAll(".stars i");
-    const slot = slots[slots.length - attempt.base.stars.length - 1];
-    const target = slot?.getBoundingClientRect();
-    if (from && target?.width && !calm()) await flyStar(from, target);
-    else await wait(calm() ? 350 : 0);
-    if (id !== epoch) return;
-    slot?.classList.add("won");
-    if (slot) pop(slot);
+    face("win", 1200);
+    const places = goal.querySelectorAll(".stars i");
+    return winStar(from, places[places.length - attempt.base.stars.length - 1], { calm });
   }
 
-  async function finish(id) {
+  /** The last star may still be landing: nobody cheers before it is there. */
+  async function finish(id, landing = null) {
     advice.say("");
     board.pose(0, "win");
     face("win");
+    await landing;
+    if (id !== epoch) return;
     sound.play("clear");
     sky.cheer();
-    await wait(calm() ? 500 : 900);
+    await wait(calm() ? 700 : 420);
     if (id !== epoch) return;
     announced = true;
     onClear(game, prize);
@@ -370,6 +376,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
         holes: playableCells ? Array.from({ length: width * height }, (_, cell) => cell).filter((cell) => !playableCells.includes(cell)) : [],
       },
     });
+    face("stand");
   }
 
   function refit() {
@@ -432,6 +439,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     dropped = before;
     attempt = other;
     board.restore(seen(attempt.state));
+    face("stand");
     offerMove();
   }
 
@@ -447,6 +455,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   function settle() {
     epoch++;
     clearTimeout(aheadTimer);
+    clearTimeout(faceTimer);
     board.point(null);
     groundFlights();
   }

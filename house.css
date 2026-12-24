@@ -162,10 +162,10 @@
 .design img { width: 100%; height: 58px; object-fit: contain; }
 .design[aria-checked="true"] { background: linear-gradient(#fff6d8, #ffe39a); box-shadow: 0 0 0 4px var(--gold); }
 .sheet .btn { white-space: nowrap; }
-[data-mode="choose"] .sheet .buttons { grid-template-columns: auto minmax(0, 1fr); }
-[data-mode="choose"] .sheet .btn.ice { padding-inline: 18px; }
-[data-mode="choose"] .sheet .btn:not(.ice), [data-mode="redo"] .sheet .btn:not(.ice) { grid-column: auto; padding-inline: 6px; }
-[data-mode="redo"] .sheet .btn:only-child { grid-column: 1 / -1; }
+:is([data-mode="choose"], [data-mode="built"]) .sheet .buttons { grid-template-columns: auto minmax(0, 1fr); }
+:is([data-mode="choose"], [data-mode="built"]) .sheet .btn.ice { padding-inline: 18px; }
+:is([data-mode="choose"], [data-mode="built"], [data-mode="redo"]) .sheet .btn:not(.ice) { grid-column: auto; padding-inline: 6px; }
+:is([data-mode="built"], [data-mode="redo"]) .sheet .btn:only-child { grid-column: 1 / -1; }
 
 .icon.exterior { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11.500 12 4l9 7.500M5.500 10v10h13V10M10 20v-5.500h4V20'/%3E%3C/svg%3E"); }
 .icon.entry { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.500 20.500V9a5.500 5.500 0 0 1 11 0v11.500M3.500 20.500h17M14 13v1.200'/%3E%3C/svg%3E"); }
@@ -292,6 +292,8 @@
   .sheet > .buttons { grid-area: 1 / 2; }
   .sheet > .progress, .sheet > .designs, .sheet > .note { grid-column: 1 / -1; }
   .house[data-mode="work"] .guide { grid-column: 1 / -1; justify-self: center; }
+  [data-mode="built"] .sheet .buttons { grid-template-columns: minmax(0, 1fr); }
+  [data-mode="built"] .sheet .btn:not(.ice) { order: -1; }
   .sheet h3 { font-size: 27px; }
   .sheet .hint { font-size: 19px; }
   .sheet .note { font-size: 18px; }

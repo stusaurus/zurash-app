@@ -394,3 +394,34 @@ test("a silent Worker is replaced in time and late or cancelled answers are igno
   assert.equal(await third, null);
   assert.equal(worker.dead, true);
 });
+
+test("without a Worker the rival thinks only when your slide has come to rest", async () => {
+  const match = playAction(cpuMatch(), actions(cpuMatch().base)[2]);
+  let stop;
+  const rest = new Promise((resolve) => { stop = resolve; });
+  let answer = null;
+  const asked = createRivalBrain({ spawn() { throw Error("blocked"); } }).think(match, rest).then((action) => { answer = action; });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(answer, null, "it would hold up the movement");
+  stop();
+  await asked;
+  assert.ok(legal(match.base, answer));
+});
+
+test("a question that is still waiting for your slide can be cancelled, and disturbs no later one", async () => {
+  const match = playAction(cpuMatch(), actions(cpuMatch().base)[2]);
+  const other = playAction(cpuMatch(), actions(cpuMatch().base)[0]);
+  const spawn = () => { throw Error("blocked"); };
+  let stop;
+  const rest = new Promise((resolve) => { stop = resolve; });
+  const brain = createRivalBrain({ spawn });
+  const first = brain.think(match, rest);
+  brain.cancel();
+  assert.equal(await first, null);
+  let slid;
+  const second = brain.think(other, new Promise((resolve) => { slid = resolve; }));
+  stop(); // The slide that was taken back.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  slid();
+  assert.deepEqual(await second, await createRivalBrain({ spawn }).think(other));
+});

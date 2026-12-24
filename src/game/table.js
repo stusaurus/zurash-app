@@ -4,7 +4,7 @@
 import { slideOptions } from "../engine.js";
 import { createAdvice } from "./advice.js";
 import { createBoard } from "./board.js";
-import { flyStar, groundFlights } from "./flight.js";
+import { groundFlights, winStar } from "./flight.js";
 import { LESSONS } from "./lessons.js";
 import {
   canUndo, createMatch, isOver, isRepeating, isRivalTurn, isStuck, isUnderway,
@@ -16,6 +16,12 @@ import { TEXT } from "./text.js";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const picture = (color, pose) => `./assets/game/triken-${color}-${pose}.webp`;
+/** How long everything lies still before the rival goes on, so that one thing can be seen after the other. */
+const PAUSE = { begin: 700, slide: 300, star: 600, wall: 120 };
+/** Without movements it takes longer to see what has changed. */
+const CALM_PAUSE = { begin: 700, slide: 500, star: 650, wall: 350 };
+/** Until then nobody wonders what the rival is doing. */
+const THINKING = 900;
 /** Resolves as soon as no panel lies over the rink. */
 async function uncovered() {
   while (document.querySelector("dialog[open]"))
@@ -36,6 +42,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
   // The title already says so when nothing can be stored from the start.
   let warned = !save.lasting;
   const advice = createAdvice($("prompt"), { calm });
+  const pause = (after) => wait((calm() ? CALM_PAUSE : PAUSE)[after]);
 
   const board = createBoard($("board"), {
     calm,
@@ -157,61 +164,60 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     // Remember the outcome before showing it: closing the page loses nothing.
     const outcome = lesson ? null : record();
     advice.say(match.mode === "cpu" && player === 1 ? TEXT.match.theirTurn(nameOf(1)) : "");
-    await board.slide(player, dir, to);
+    const stop = board.slide(player, dir, to);
+    // The rival thinks while your slide is still under way.
+    const answer = isRivalTurn(match) && !isStuck(match) ? brain.think(match, stop) : null;
+    await stop;
     if (id !== epoch) return;
     if (!lesson) $("log").textContent = TEXT.match.told(nameOf(player), shifted, dir, scored);
-    if (scored) {
-      if (!lesson) advice.say(TEXT.match.star(nameOf(player)), "star");
-      await award(player, to, id);
-      if (id !== epoch) return;
-    }
+    const landing = scored ? award(player, to) : null;
     board.sync(match.base);
     if (lesson) return endLesson(scored, id);
-    if (outcome) return finish(outcome, id);
-    nextTurn(id);
+    if (outcome) return finish(outcome, id, landing);
+    nextTurn(id, { answer, after: scored ? "star" : "slide" });
   }
 
-  async function award(player, cell, id) {
+  /** Cheers for a star and sends it to the card of whoever took it. Resolves when it is there. */
+  function award(player, cell) {
     const from = board.takeStar(cell);
     sound.play(player === 0 || match.mode === "pair" ? "star" : "theirs");
     board.pose(player, "win", { ms: 900 });
+    if (lesson) return null;
+    advice.news(TEXT.match.star(nameOf(player)), "star");
     face(player, "win");
     face(1 - player, "lose");
     clearTimeout(faceTimer);
-    if (!isOver(match)) faceTimer = setTimeout(() => [0, 1].forEach((p) => face(p, "stand")), 1500);
-    const slots = cards[player].querySelectorAll(".stars i");
-    const slot = slots[Math.max(0, match.base.scores[player] - 1)];
-    const target = slot?.getBoundingClientRect();
-    if (from && target?.width && !calm()) await flyStar(from, target);
-    else await wait(calm() ? 350 : 0);
-    if (id !== epoch) return;
-    if (!lesson) drawCards();
-    slot?.classList.add("won");
-    if (!calm()) slot?.animate([{ scale: "1.7" }, { scale: "1" }], { duration: 260, easing: "ease-out" });
+    faceTimer = setTimeout(() => [0, 1].forEach((p) => face(p, "stand")), 1500);
+    const places = cards[player].querySelectorAll(".stars i");
+    return winStar(from, places[match.base.scores[player] - 1], { calm });
   }
 
-  function nextTurn(id) {
+  /** after: what has just come to an end; answer: what the rival has been thinking about since then. */
+  function nextTurn(id, { answer = null, after = "begin" } = {}) {
     drawCards();
     drawTurn();
     if (isStuck(match)) return finish({ draw: true }, id);
-    if (isRivalTurn(match)) return rivalTurn(id);
+    if (isRivalTurn(match)) return rivalTurn(id, answer ?? brain.think(match), after);
     offerTurn();
   }
 
-  async function rivalTurn(id) {
+  async function rivalTurn(id, answer, after) {
     setBusy(true);
     board.propose(null);
-    advice.say(`${TEXT.match.theirTurn(nameOf(1))} ${TEXT.match.thinking}`);
-    const [action] = await Promise.all([brain.think(match), wait(700)]);
+    const turn = TEXT.match.theirTurn(nameOf(1));
+    advice.say(turn);
+    const slow = setTimeout(() => { if (id === epoch) advice.say(`${turn} ${TEXT.match.thinking}`); }, THINKING);
+    const [action] = await Promise.all([answer, pause(after)]);
+    clearTimeout(slow);
     await uncovered();
     if (id !== epoch || !action) return;
-    advice.say(TEXT.match.theirTurn(nameOf(1)));
+    advice.say(turn);
     if (action.wall) {
       match = shiftWall(match, action.wall);
       await board.shift(1, action.wall);
       if (id !== epoch) return;
       board.sync(match.state);
-      await wait(260);
+      await pause("wall");
       await uncovered();
       if (id !== epoch) return;
     }
@@ -232,25 +238,30 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     return { winner, fresh };
   }
 
-  async function finish(outcome, id) {
+  /** The deciding star may still be landing: nobody cheers before it is there. */
+  async function finish(outcome, id, landing = null) {
     setBusy(true);
     clearTimeout(faceTimer);
     board.propose(null);
     drawCards();
     drawTurn();
     advice.say(outcome.draw ? TEXT.match.stuck : "");
-    if (outcome.draw) save.dropMatch(match.mode);
-    else {
+    if (outcome.draw) {
+      save.dropMatch(match.mode);
+      await wait(1000);
+    } else {
       const { winner } = outcome;
       board.pose(winner, "win");
-      board.pose(1 - winner, "lose");
       face(winner, "win");
       face(1 - winner, "lose");
+      await landing;
+      if (id !== epoch) return;
+      board.pose(1 - winner, "lose");
       const happy = match.mode === "pair" || winner === 0;
       sound.play(happy ? "win" : "lose");
       if (happy) sky.cheer();
+      await wait(calm() ? 700 : 420);
     }
-    await wait(calm() ? 500 : 1000);
     if (id === epoch) onResult({ match, ...outcome });
   }
 
@@ -334,6 +345,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     if (!match || $("undo").disabled) return;
     const id = ++epoch;
     brain.cancel();
+    advice.stop();
     clearTimeout(faceTimer);
     groundFlights();
     const { log } = match;

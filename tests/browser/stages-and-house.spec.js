@@ -44,7 +44,11 @@ test("the screen alone leads from the title through three stages and the first r
     expect(first).toBe(number < 3 ? STAGE_WORDS.clear.next : STAGE_WORDS.clear.repair);
     await page.locator("#clearButtons .btn").first().click();
   }
+  // It goes straight to the three designs. Whoever would rather look around first sees where it is.
   await houseShown(page);
+  await mode(page, "choose");
+  await act(page, "cancel");
+  await mode(page, "home");
   const [task] = TASKS;
   await expect(page.locator("#housePanel h3")).toHaveText(phrases(task.label));
   await expect(page.locator("#purse b")).toHaveText("3");
@@ -53,7 +57,7 @@ test("the screen alone leads from the title through three stages and the first r
   await main(page).click();
   await mode(page, "built");
   await expect(page.locator("#purse b")).toHaveText("0");
-  await main(page).click();
+  await act(page, "onward");
   await mode(page, "home");
   await expect(page.locator("#housePanel .hint")).toHaveText(HOUSE_WORDS.until(5));
   await expect(main(page)).toHaveText(HOUSE_WORDS.play(4));
@@ -94,9 +98,12 @@ for (const [from, to] of TENS)
         await onward("#clearButtons .btn");
       } else if (at.dialog === "toolDialog") await onward("#toolDialog .btn");
       else if (at.screen === "house") {
-        if (at.mode === "work") await mode(page, "built");
+        if (at.mode === "work") {
+          await mode(page, "built");
+          continue;
+        }
         if (at.mode === "choose") await page.locator(`[data-style="${style++ % 3}"]`).click();
-        if (at.mode === "home" && solved.length === to - from + 1 && await main(page).getAttribute("data-act") === "play") break;
+        if (/home|built/.test(at.mode) && solved.length === to - from + 1 && await main(page).getAttribute("data-act") === "play") break;
         await onward("#housePanel .btn:not(.ice)");
       } else {
         const number = Number(at.stage.match(/\d+/)[0]);
@@ -697,7 +704,7 @@ for (const size of EVERY_SIZE) {
     await fits(page, "choosing with a price");
     await main(page).click();
     await mode(page, "built");
-    await fits(page, "repaired");
+    await fits(page, "the last thing of a room repaired");
     await main(page).click();
     await mode(page, "compare");
     await fits(page, "the finished room");
@@ -705,6 +712,26 @@ for (const size of EVERY_SIZE) {
     await expect(page.locator("#finale")).toBeVisible();
     await page.waitForFunction(() => document.querySelector("#finale .host").complete);
     await fits(page, "the celebration");
+  });
+
+  test(`what comes after a repair fits ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await visit(page, played(24, { repairs: 7 }));
+    await resize(page, size);
+    for (const next of ["play", "repair"]) {
+      await choose(page);
+      await main(page).click();
+      await mode(page, "built");
+      await expect(main(page)).toHaveAttribute("data-act", next);
+      await fits(page, `repaired, and then ${next}`);
+      if (next === "repair") return;
+      // With all of the stars there is always something else to repair.
+      await page.evaluate(([key, state]) => localStorage.setItem(key, state), [HOME_KEY, JSON.stringify(played(STAGES, { repairs: 6 }))]);
+      await act(page, "onward");
+      await page.locator("#houseBack").click();
+      await page.locator("#storyButton").click();
+      await houseShown(page);
+    }
   });
 }
 
@@ -845,7 +872,6 @@ test("closing in the middle of a repair, or right after the last slide, loses no
   expect(await modes()).toContain("work");
   expect(await saved(page)).toEqual(finishRepair(beginRepair(state, task.id, 2)));
   await main(page).click();
-  await main(page).click();
   await onStage(page, 4);
   const hand = player(page, hasTouch);
   const actions = SOLUTIONS[4];
@@ -874,7 +900,7 @@ test("the older adventure page and this game go on from the same record", async 
   await main(page).click();
   await player(page, hasTouch).solve(5);
   await page.locator("#clearButtons .btn").first().click();
-  await choose(page);
+  await mode(page, "choose");
   await main(page).click();
   await mode(page, "built");
   const here = await saved(page);
@@ -935,11 +961,11 @@ test("a device without storage plays stages and house all the same, and says tha
     await hand.solve(number);
     await page.locator("#clearButtons .btn").first().click();
   }
-  await choose(page);
+  await mode(page, "choose");
   await main(page).click();
   await mode(page, "built");
-  await main(page).click();
   await expect(main(page)).toHaveText(HOUSE_WORDS.play(4));
+  await act(page, "onward");
   await page.locator("#houseBack").click();
   await expect(page.locator("#houseNews")).toHaveText(TEXT.title.stages(3, STAGES));
 });
@@ -987,7 +1013,7 @@ test("another tab's progress is never lost", async ({ page, context, hasTouch })
   await choose(page);
   const steps = await history(page, "#house", "data-mode");
   await other.locator("#clearButtons .btn").first().click();
-  await choose(other);
+  await mode(other, "choose");
   await main(other).click();
   await mode(other, "built");
   const done = await saved(other);

@@ -1,19 +1,40 @@
 // How the game feels in the hand, checked against docs/design/2026-12-24-feel.md. Where a slide ends and what
 // a wall may do is asked of the rules, never of the game itself.
 import { actions, apply, moveWall, slideOptions } from "../../src/engine.js";
-import { createMatch, playSlide, shiftWall, slideMoves, wallMoves } from "../../src/game/match.js";
+import { createMatch, playAction, playSlide, shiftWall, slideMoves, wallMoves } from "../../src/game/match.js";
 import { createAttempt, preparations, slides } from "../../src/game/puzzle.js";
-import { TEXT } from "../../src/game/text.js";
+import { TEXT, phrases } from "../../src/game/text.js";
+import { TASKS, beginRepair, finishRepair } from "../../src/puzzle/house.js";
 import { fingers } from "./fingers.js";
 import { expect, history, open, test, titleShown } from "./game-page.js";
 import { act, agrees, gentleRival, oneMoveBefore, saved, won, yourTurn } from "./match-page.js";
-import { SOLUTIONS, STAGE, calmly, enter, finished, houseShown, player, record } from "./stage-page.js";
+import {
+  HOUSE_WORDS, SOLUTIONS, STAGE, STAGE_WORDS, calmly, choose, enter, finished, houseShown, main, mode, onStage,
+  played, player, record,
+} from "./stage-page.js";
 
 test.describe.configure({ mode: "parallel", timeout: 180000 });
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(fingers);
+  await page.addInitScript(eyes);
 });
+/** To be put into the page: what has become of the stars that were taken. */
+function eyes() {
+  window.flying = () => document.querySelectorAll(".flying").length;
+  /** Waits for this, frame by frame, but not without end. */
+  window.until = async (come, ms = 10000) => {
+    const since = performance.now();
+    while (!come()) {
+      if (performance.now() - since > ms) throw Error(`this never came: ${come}`);
+      await new Promise(requestAnimationFrame);
+    }
+  };
+  window.busy = () => document.querySelector("#match").dataset.busy !== "false";
+  /** The places for them on a card. One that is still in the air can be seen to be missing. */
+  window.places = (card) => [...document.querySelectorAll(`${card} .stars i`)].map((place) =>
+    !place.classList.contains("won") ? "empty" : getComputedStyle(place).filter === "none" ? "filled" : "coming");
+}
 
 /** Two people on this rink: every slide is offered to the finger, and nobody else moves. */
 async function pair(page, { layout = 0, calm = false } = {}) {
@@ -818,4 +839,267 @@ test("a cleared stage and a decided match cannot be taken back", async ({ page }
   await act(page, action);
   await expect(page.locator("#undo")).toBeDisabled({ timeout: 200 });
   await expect(page.locator("#resultDialog")).toBeVisible();
+});
+
+// ---- 6. Nobody has to wait ------------------------------------------------------------------------------------------
+
+/** Plays the first actions of a stage that need nothing but a slide. */
+async function slideThrough(page, number, count) {
+  for (const { dir } of SOLUTIONS[number].slice(0, count)) {
+    await page.locator(`#puzzleBoard .stop[data-dir="${dir}"]`).click();
+    await onStageNow(page);
+  }
+}
+/** A rival who gives this answer, after so many milliseconds. */
+const answering = (page, action, ms = 20) => page.addInitScript(({ action, ms }) => {
+  window.Worker = class {
+    postMessage({ id }) {
+      (window.asked ??= []).push(document.querySelector('#board .piece[data-player="0"]').dataset.pose);
+      setTimeout(() => this.onmessage?.({ data: { id, action } }), ms);
+    }
+    terminate() {}
+  };
+}, { action, ms });
+
+test("the next slide can be made while a star is still flying to its place", async ({ page }) => {
+  // The third slide of this stage takes the first star, and the fourth one the other.
+  await stage(page, 5);
+  await slideThrough(page, 5, 2);
+  const [third, fourth] = SOLUTIONS[5].slice(2).map(({ dir }) => dir);
+  const seen = await page.evaluate(async ([third, fourth]) => {
+    const look = () => ({ flying: flying(), stops: document.querySelectorAll("#puzzleBoard .stop").length > 0, places: places("#goal") });
+    const open = fingers.when("#puzzle", "data-busy", "false", look);
+    await fingers.slide.swipe({ dir: third });
+    const first = await open;
+    const taken = fingers.when("#puzzleBoard .piece", "data-pose", "win", () => new Promise((done) => requestAnimationFrame(() => done(look()))));
+    await fingers.slide.swipe({ dir: fourth });
+    return [first, await taken];
+  }, [third, fourth]);
+  expect(seen[0], "as soon as the piece has stopped on the star").toEqual({ flying: 1, stops: true, places: ["coming", "empty"] });
+  expect(seen[1].places[1], "the last star is on its way as well").toBe("coming");
+  await expect(page.locator("#clearDialog")).toBeVisible();
+  expect(await page.evaluate(() => [flying(), places("#goal")])).toEqual([0, ["filled", "filled"]]);
+});
+
+test("a star that is taken back and taken again fills its place only when it arrives", async ({ page }) => {
+  await stage(page, 5);
+  await slideThrough(page, 5, 2);
+  const filled = await page.evaluate(async (dir) => {
+    const taken = () => fingers.when("#puzzleBoard .piece", "data-pose", "win", () => performance.now());
+    const first = taken();
+    await fingers.slide.swipe({ dir });
+    await first;
+    await new Promise((done) => setTimeout(done, 60));
+    document.querySelector("#puzzleUndo").click();
+    const emptied = places("#goal")[0];
+    const second = taken();
+    await fingers.slide.swipe({ dir });
+    const since = await second;
+    await until(() => places("#goal")[0] === "filled");
+    return { emptied, after: performance.now() - since, flying: flying() };
+  }, SOLUTIONS[5][2].dir);
+  expect(filled).toMatchObject({ emptied: "empty", flying: 0 });
+  expect(filled.after, "milliseconds for the way to its place").toBeGreaterThan(300);
+});
+
+test("in calm motion a star is in its place at once", async ({ page }) => {
+  await stage(page, 5, { calm: true });
+  await slideThrough(page, 5, 2);
+  expect(await page.evaluate(async (dir) => {
+    const open = fingers.when("#puzzle", "data-busy", "false", () => ({ flying: flying(), places: places("#goal") }));
+    await fingers.slide.swipe({ dir });
+    return open;
+  }, SOLUTIONS[5][2].dir)).toEqual({ flying: 0, places: ["filled", "empty"] });
+});
+
+test("you may go on while the star of the rival is still flying, and read about it for a moment", async ({ page }) => {
+  const { match, action, storage } = oneMoveBefore(1, { mode: "cpu", rival: "melon", layout: 0 }, ["search", "random"], ({ base }) => base.scores[1] === 1);
+  await answering(page, action);
+  await open(page, { ...won([]), ...storage });
+  await page.locator("#playButton").click();
+  const next = playAction(match, action);
+  const seen = await page.evaluate(async (dir) => {
+    const line = document.querySelector("#prompt");
+    const lines = [];
+    new MutationObserver(() => lines.push([line.textContent, performance.now()])).observe(line, { childList: true, subtree: true });
+    await until(() => flying() && !busy());
+    const places = { at: window.places("#card1") };
+    // Nobody has to act while it is there, and its place is taken all the same.
+    await until(() => !flying());
+    places.later = window.places("#card1");
+    await new Promise((done) => setTimeout(done, 1800));
+    await fingers.slide.swipe({ dir });
+    return { places, lines };
+  }, slideMoves(next)[0].dir);
+  expect(seen.places).toEqual({ at: ["coming", "empty", "empty"], later: ["filled", "empty", "empty"] });
+  const news = seen.lines.findIndex(([words]) => words === TEXT.match.star(TEXT.names.melon));
+  expect(news).toBeGreaterThanOrEqual(0);
+  const [[, from], [words, to]] = seen.lines.slice(news);
+  expect(to - from, "milliseconds for reading it").toBeGreaterThan(1000);
+  expect([TEXT.match.start, TEXT.match.forMouse(TEXT.match.start)]).toContain(words);
+});
+
+test("the word about a star gives way as soon as something is chosen", async ({ page }) => {
+  const { action, storage } = oneMoveBefore(1, { mode: "cpu", rival: "melon", layout: 0 }, ["search", "random"], ({ base }) => base.scores[1] === 1);
+  await answering(page, action);
+  await open(page, { ...won([]), ...storage });
+  await page.locator("#playButton").click();
+  expect(await page.evaluate(async () => {
+    await until(() => flying() && !busy());
+    const before = document.querySelector("#prompt").textContent;
+    document.querySelector("#board .wall.movable").click();
+    return [before, document.querySelector("#prompt").textContent];
+  })).toEqual([TEXT.match.star(TEXT.names.melon), TEXT.match.forMouse(TEXT.match.picked)]);
+});
+
+for (const [when, ms, says] of [["at once", 20, false], ["after a while", 1600, true]])
+  test(`the rival is asked while you are still sliding; if it answers ${when} it is ${says ? "" : "not "}said to be thinking`, async ({ page }) => {
+    const start = createMatch({ mode: "cpu", rival: "melon", layout: 0 });
+    const [{ dir, to }] = slideMoves(start);
+    await answering(page, actions(playSlide(start, dir).base)[0], ms);
+    await open(page, won([]));
+    await page.locator("#playButton").click();
+    await page.locator('[data-rival="melon"] [data-layout="0"]').click();
+    await yourTurn(page);
+    const { lines, asked } = await page.evaluate(async (to) => {
+      const line = document.querySelector("#prompt");
+      const lines = [];
+      new MutationObserver(() => lines.push(line.textContent)).observe(line, { childList: true, subtree: true });
+      await fingers.slide.tap({ to });
+      await until(busy);
+      await until(() => !busy());
+      return { lines, asked: window.asked };
+    }, to);
+    expect(asked, "what your piece was doing whenever the rival was asked").toEqual(["slide"]);
+    expect(lines).toContain(TEXT.match.theirTurn(TEXT.names.melon));
+    expect(lines.some((line) => line.includes(TEXT.match.thinking))).toBe(says);
+    await agrees(page);
+  });
+
+/** Clears a stage after which something can be repaired. */
+async function clearedWithRepair(page, state, number) {
+  await open(page, { ...record(state), ...calmly });
+  await page.locator("#storyButton").click();
+  await houseShown(page);
+  await enter(page, number);
+  await player(page, false).solve(number);
+  await expect(page.locator("#clearButtons .btn").first()).toHaveText(STAGE_WORDS.clear.repair);
+}
+
+test("a cleared stage leads in three taps through its repair to the next stage", async ({ page }) => {
+  await clearedWithRepair(page, played(2), 3);
+  await page.locator("#clearButtons .btn").first().click();
+  await mode(page, "choose");
+  await expect(page.locator("#housePanel h3")).toHaveText(phrases(TASKS[0].label));
+  await main(page).click();
+  await mode(page, "built");
+  await expect(main(page)).toHaveText(HOUSE_WORDS.play(4));
+  await main(page).click();
+  await onStage(page, 4);
+});
+
+test("after a repair one can also stay and look at the house", async ({ page }) => {
+  await clearedWithRepair(page, played(2), 3);
+  await page.locator("#clearButtons .btn").first().click();
+  await mode(page, "choose");
+  await main(page).click();
+  await mode(page, "built");
+  await page.locator("#housePanel .btn", { hasText: STAGE_WORDS.clear.house }).click();
+  await mode(page, "home");
+  await expect(page.locator("#housePanel .hint")).toHaveText(HOUSE_WORDS.until(5));
+  await expect(main(page)).toHaveText(HOUSE_WORDS.play(4));
+});
+
+test("where the stars are enough for it, one repair leads straight to the next", async ({ page }) => {
+  await open(page, { ...record(played(5, { repairs: 0 })), ...calmly });
+  await page.locator("#storyButton").click();
+  await houseShown(page);
+  await choose(page);
+  await main(page).click();
+  await mode(page, "built");
+  await expect(main(page)).toContainText(HOUSE_WORDS.repair);
+  await main(page).click();
+  await mode(page, "choose");
+  await expect(page.locator("#housePanel h3")).toHaveText(phrases(TASKS[1].label));
+});
+
+test("a repair that has been made in another tab meanwhile is not offered again", async ({ page }) => {
+  await clearedWithRepair(page, played(2), 3);
+  const other = finishRepair(beginRepair(played(3, { repairs: 0 }), TASKS[0].id, 1));
+  await page.evaluate(([[name, value]]) => localStorage.setItem(name, value), Object.entries(record(other)));
+  await page.locator("#clearButtons .btn").first().click();
+  await houseShown(page);
+  await mode(page, "home");
+  await expect(main(page)).toHaveText(HOUSE_WORDS.play(4));
+});
+
+/** How long after the last star has left the ice this panel opens, and whether the star has arrived by then. */
+const untilPanel = (page, panel, card) => page.evaluate(([panel, card]) => new Promise((done) => {
+  let since = 0;
+  const things = [...document.querySelectorAll(".things")].find((one) => one.getClientRects().length);
+  new MutationObserver((changes) => {
+    if (changes.some(({ removedNodes }) => [...removedNodes].some((one) => one.className === "star"))) since ||= performance.now();
+  }).observe(things, { childList: true });
+  new MutationObserver(() => done({ ms: Math.round(performance.now() - since), flying: flying(), places: places(card) }))
+    .observe(document.querySelector(panel), { attributeFilter: ["open"] });
+}), [panel, card]);
+/** Soon, but not before there was time to see it. */
+function expectSoon({ ms, flying, places }) {
+  expect(ms).toBeLessThanOrEqual(1000);
+  expect(ms).toBeGreaterThan(600);
+  expect(flying).toBe(0);
+  expect(new Set(places)).toEqual(new Set(["filled"]));
+}
+
+test("a cleared stage says so within a second of the stop", { tag: "@alone" }, async ({ page }) => {
+  await stage(page, 1);
+  const panel = untilPanel(page, "#clearDialog", "#goal");
+  await page.evaluate(() => fingers.slide.swipe({ dir: 1 }));
+  expectSoon(await panel);
+});
+
+for (const [outcome, winner] of [["won", 0], ["lost", 1]])
+  test(`the result of a match that you have ${outcome} comes within a second of the last stop`, { tag: "@alone" }, async ({ page }) => {
+    const { action, storage } = oneMoveBefore(winner, { mode: "cpu", rival: "melon", layout: 0 });
+    await answering(page, action);
+    await open(page, { ...won([]), ...storage });
+    await page.locator("#playButton").click();
+    await expect(page.locator("#match")).toBeVisible();
+    const panel = untilPanel(page, "#resultDialog", `#card${winner}`);
+    if (winner === 0) {
+      await yourTurn(page);
+      await act(page, action);
+    }
+    expectSoon(await panel);
+  });
+
+test("after your slide the rival has answered within a second and a half, and still one thing at a time", { tag: "@alone" }, async ({ page }) => {
+  // You cross the whole rink. The rival moves a wall, slides four cells and takes no star.
+  const far = (from, to) => Math.abs(from % 7 - to % 7) + Math.abs(Math.floor(from / 7) - Math.floor(to / 7));
+  const start = createMatch({ mode: "cpu", rival: "melon", layout: 0 });
+  const [mine] = slideMoves(start).filter(({ to }) => far(start.base.players[0], to) === 6);
+  const { base } = playSlide(start, mine.dir);
+  const answer = actions(base).find((action) => {
+    const after = apply(base, action);
+    return action.wall && far(base.players[1], after.players[1]) === 4 && after.stars.length === base.stars.length;
+  });
+  await answering(page, answer);
+  await open(page, won([]));
+  await page.locator("#playButton").click();
+  await page.locator('[data-rival="melon"] [data-layout="0"]').click();
+  await yourTurn(page);
+  const times = await page.evaluate(async (to) => {
+    const [me, rival] = document.querySelectorAll("#board .piece");
+    const [stopped, pushed, slid] = [[me, "stop"], [rival, "push"], [rival, "slide"]].map(([piece, pose]) => new Promise((done) =>
+      new MutationObserver(() => { if (piece.dataset.pose === pose) done(performance.now()); }).observe(piece, { attributeFilter: ["data-pose"] })));
+    await fingers.slide.tap({ to });
+    const since = performance.now();
+    await until(busy);
+    await until(() => !busy());
+    const all = performance.now() - since;
+    return { all, pause: await pushed - await stopped, wall: await slid - await pushed };
+  }, mine.to);
+  expect(times.all, "from letting go until it is your turn again").toBeLessThanOrEqual(1500);
+  expect(times.pause, "between your stop and the wall of the rival").toBeGreaterThan(250);
+  expect(times.wall, "for the wall, before the rival slides").toBeGreaterThan(250);
 });

@@ -89,6 +89,8 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
   let fresh = null;
   let epoch = 0;
   let painted = 0;
+  /** The screen has just been opened: what was painted on it last is of no interest any more. */
+  let entering = false;
 
   // ---- The painting -----------------------------------------------------------------
 
@@ -103,11 +105,12 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     layer.innerHTML = markup;
     const older = [...art.children];
     art.append(layer);
-    if (older.length && !calm()) {
+    if (older.length && !entering && !calm()) {
       const fade = layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
       await Promise.race([fade.finished.catch(() => {}), wait(500)]);
     }
     for (const old of older) old.remove();
+    entering = false;
   }
 
   /** Steps closer to one object, as far as all of it stays in sight. */
@@ -227,7 +230,7 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
 
     const held = panel.contains(document.activeElement);
     panel.innerHTML = PANELS[mode]();
-    if (held) panel.querySelector(".btn:not(.ice), .btn")?.focus({ preventScroll: true });
+    if (held) (panel.querySelector(".btn:not(.ice)") ?? panel.querySelector(".btn"))?.focus({ preventScroll: true });
 
     const comparing = mode === "compare";
     divider.hidden = !comparing;
@@ -235,9 +238,15 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     centre();
   }
 
+  /** The one thing to do next: a repair, a stage, or in the end another look. */
+  function further({ mission, ready, next, state }) {
+    if (ready) return button("repair", `${words.repair}<span class="cost">${starIcon}${mission.task.cost}</span>`, "");
+    return clears(state) === STAGES ? button("redo", words.redo, "") : button("play", words.play(next), "");
+  }
+
   const PANELS = {
     home() {
-      const { state, mission, stars, next, ready, hidden, until } = plan();
+      const { state, mission, stars, ready, hidden, until } = plan();
       const { task, doneCount, total } = mission;
       const started = clears(state) > 0 || doneCount > 0;
       const played = clears(state) === STAGES;
@@ -249,12 +258,9 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
         : hidden ? `<h3>${words.hidden}</h3><p class="hint">${words.hiddenUntil(nextHouseExpansion(state).stage)}</p>`
         : `<p class="kicker">${task.slot === 0 && task.area !== "entry" ? words.opened(words.names[task.area]) : words.next}</p>
            <h3>${phrases(task.label)}</h3>${need}<p class="hint">${ready ? words.ready : words.until(until)}</p>`;
-      const main = ready ? button("repair", `${words.repair}<span class="cost">${starIcon}${task.cost}</span>`, "")
-        : played ? button("redo", words.redo, "")
-        : button("play", words.play(next), "");
       return `${guide(ready || !task ? "win" : "stand", told)}
         ${started ? `<p class="progress" role="img" aria-label="${words.count(doneCount, total)}"><span><i style="width:${(doneCount / total) * 100}%"></i></span><b>${doneCount}／${total}</b></p>` : ""}
-        <div class="buttons">${main}${started ? button("list", words.list) : ""}${doneCount && !played ? button("redo", words.redo) : ""}</div>`;
+        <div class="buttons">${further(plan())}${started ? button("list", words.list) : ""}${doneCount && !played ? button("redo", words.redo) : ""}</div>`;
     },
     choose() {
       const { task, style, free } = choice;
@@ -266,8 +272,10 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
           : button("build", `${words.build}<span class="cost">${starIcon}${task.cost}</span>`, "")}</div>`;
     },
     work: () => guide("push", `<h3>${words.building}</h3>`),
+    /** A room that is finished shows first what it was like before. */
     built: () => `${guide("win", `<h3>${words.built}</h3><p class="hint">${words.builtNote}</p>`)}
-      <div class="buttons">${button("onward", words.onward, "")}</div>`,
+      <div class="buttons">${isWhole(save.home, scene) ? button("onward", words.onward, "")
+        : button("onward", words.look) + further(plan())}</div>`,
     compare() {
       const { name, finish } = HOUSE_CHAPTERS.find(({ id }) => id === tasksIn(scene)[0].area);
       return `${guide("win", `<h3>${words.roomBuilt(name)}</h3><p class="hint">${fresh ? phrases(finish) : ""}</p>`)}
@@ -299,6 +307,7 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     const place = tasksIn(scene).includes(task) ? scene : sceneOf(task);
     bring(() => inTime([...HOST, ...designsIn(save.home, task, place).flatMap(filesOf)]), () => {
       if (id !== epoch) return;
+      if ($("house").hidden) appear();
       scene = place;
       mode = "choose";
       choice = { task, style: styles[task.id] ?? 0, free: done[task.id] === true };
@@ -493,10 +502,15 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
   }
   $("houseBack").onclick = back;
 
+  function appear() {
+    show("house");
+    entering = true;
+  }
+
   function open() {
     save.refreshHome();
     if (homeComplete(save.home) && !save.home.home.completionSeen) return onFinale();
-    show("house");
+    appear();
     const { mission, place } = plan();
     scene = place;
     if (mission.state !== "building") return goHome();
@@ -509,8 +523,18 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     hammer(++epoch);
   }
 
+  /** Straight to how the next thing will look, if there is anything to repair. */
+  function repair() {
+    save.refreshHome();
+    const { mission, place, ready } = plan();
+    if (!ready) return open();
+    scene = place;
+    choose(mission.task);
+  }
+
   return {
     open,
+    repair,
     back,
     /** Resolves to the finished house from outside, for the celebration. */
     async portrait() {

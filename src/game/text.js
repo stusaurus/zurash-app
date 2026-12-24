@@ -260,6 +260,7 @@ export const TEXT = breakable({
     building: "トントン、|直しているよ…",
     built: "できた！",
     builtNote: "すてきになったね。|つぎも|いっしょに直そう",
+    look: "家を見る",
     roomBuilt: (name) => `${name}が完成！`,
     before: "まえ",
     after: "いま",

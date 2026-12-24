@@ -225,7 +225,7 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .card .name { font-size: 18px; font-weight: 900; white-space: nowrap; }
 .stars { display: flex; gap: 3px; }
 .stars i { width: 30px; height: 30px; background: url("./assets/game/star.webp") center / contain no-repeat; filter: grayscale(1) brightness(.72) opacity(.32); }
-.stars i.won { filter: none; }
+.stars i.won:not(.coming) { filter: none; }
 .us .name { font-size: clamp(14px, 4.5vw, 21px); }
 .us .stars { gap: 2px; }
 .us .stars i { width: clamp(24px, 7.3vw, 31px); height: clamp(24px, 7.3vw, 31px); }

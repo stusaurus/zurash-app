@@ -104,7 +104,7 @@ export function createStory({ $, save, sound, sky, calm, show, bring, openTitle,
     $("clearPrize").querySelector("b").textContent = fresh ? clear.star : clear.had;
     $("clearNews").textContent = ready ? clear.ready(mission.task.label)
       : mission.task ? clear.until(clears(save.home) + Math.max(mission.missingStages, mission.missingStars)) : "";
-    const toHouse = (label, primary) => button(label, () => house.open(), primary);
+    const toHouse = (label, primary) => button(label, () => (ready ? house.repair() : house.open()), primary);
     const next = (primary) => button(clear.next, () => openStage(number + 1), primary);
     const last = number === STAGES;
     $("clearButtons").replaceChildren(...[

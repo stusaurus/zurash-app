@@ -17,17 +17,28 @@ export function watchPointer() {
 export function createAdvice(line, { calm }) {
   let standing = ["", ""];
   let timer = 0;
+  /** Something that has just happened can still be read. */
+  let telling = false;
 
   function show(words, tone) {
     clearTimeout(timer);
-    line.textContent = finger ? words : TEXT.match.forMouse(words);
+    telling = false;
+    const text = finger ? words : TEXT.match.forMouse(words);
+    if (line.textContent !== text) line.textContent = text;
     line.dataset.tone = tone;
   }
+  const passing = (ms) => { timer = setTimeout(() => show(...standing), ms); };
   return {
     /** What holds until something else is said. */
     say(words, tone = "") {
       standing = [words, tone];
+      if (!telling) show(words, tone);
+    },
+    /** What has just happened. The game goes on meanwhile, and what it says by itself waits for so long. */
+    news(words, tone, ms = 1400) {
       show(words, tone);
+      telling = true;
+      passing(ms);
     },
     /** Something else for the moment, such as what a chosen wall can do. */
     aside(words) { show(words, ""); },
@@ -35,8 +46,11 @@ export function createAdvice(line, { calm }) {
     flash(words, ms = 2400) {
       show(words, "warn");
       if (!calm()) line.animate([{ translate: "0" }, { translate: "6px" }, { translate: "-6px" }, { translate: "0" }], { duration: 180 });
-      timer = setTimeout(() => show(...standing), ms);
+      passing(ms);
     },
-    stop() { clearTimeout(timer); },
+    stop() {
+      clearTimeout(timer);
+      telling = false;
+    },
   };
 }
