@@ -26,12 +26,19 @@ jobs:
     # On a Mac it draws the way Safari does, so this comes closest to an iPhone.
     # An Intel Mac, because GitHub often has none of the newer ones (macos-latest) left
     # and gives up on a job that has waited for a quarter of an hour. Both are free here.
+    # Shared out, because one of them once stood still in the middle of all the tests.
     strategy:
       fail-fast: false
       matrix:
-        project: [webkit, iphone-webkit]
+        include:
+          - project: webkit
+            part: 1/1
+          - project: iphone-webkit
+            part: 1/2
+          - project: iphone-webkit
+            part: 2/2
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -42,4 +49,4 @@ jobs:
         run: npx playwright install webkit
         timeout-minutes: 8
       - name: Play the finished game
-        run: npx playwright test tests/browser/finished-game.spec.js tests/browser/stages-and-house.spec.js --project=${{ matrix.project }} --workers=2 --trace off
+        run: npx playwright test tests/browser/finished-game.spec.js tests/browser/stages-and-house.spec.js --project=${{ matrix.project }} --shard=${{ matrix.part }} --workers=2 --trace off
