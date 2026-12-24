@@ -24,7 +24,13 @@ export const test = base.extend({
   /** Whatever went wrong in the page. A test that expects trouble empties the list. */
   errors: [async ({ page, browserName }, use) => {
     const errors = [];
-    page.on("pageerror", (error) => errors.push(String(error)));
+    // WebKit gives a phone's window and the page in it their new sizes one after the other. Now and then the
+    // second comes while elements are being told of the first; WebKit then says that the rest follows with the
+    // next frame. That is no fault. A change that keeps causing the next one would be, and would say so again.
+    let late = 0;
+    page.on("pageerror", (error) => {
+      if (!/ResizeObserver loop/.test(error) || ++late > 3) errors.push(String(error));
+    });
     page.on("response", (answer) => { if (answer.status() >= 400) errors.push(`${answer.status()} ${answer.url()}`); });
     // Whatever waits for a page that is gone waits until its time is up, so say what happened.
     page.on("crash", () => errors.push("the browser itself crashed"));

@@ -1191,13 +1191,15 @@ test("drags, swipes and keys do on a stage what taps do", async ({ page }) => {
   await expect(page.locator('.tool[data-tool="ice"] b')).toHaveText("0");
 });
 
-test("the house can be used with the keyboard alone", async ({ page }) => {
+test("the house can be used with the keyboard alone", async ({ page, browserName }) => {
   await visit(page, played(8, { repairs: 2 }));
+  // Safari on a Mac takes the option key as well, unless its settings say otherwise.
+  const tab = browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
   /** Tab until this is reached. */
   const reach = async (selector) => {
     for (let i = 0; i < 40; i++) {
       if (await page.evaluate((selector) => document.activeElement.matches(selector), selector)) return;
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(tab);
     }
     throw Error(`cannot be reached: ${selector}`);
   };
@@ -1340,7 +1342,7 @@ test("without a connection a stage says so, and comes as soon as there is one", 
   await expect(page.locator("#brokenDialog")).toBeHidden();
 });
 
-test("a slow connection shows that something is on its way, and never a rink without its picture", async ({ page }) => {
+test("a slow connection shows that something is on its way, and never a rink without its picture", async ({ page, browserName }) => {
   let speed = "slow";
   await page.route("**/assets/game/rinks/**", async (route) => {
     if (speed === "broken") return route.abort();
@@ -1367,6 +1369,14 @@ test("a slow connection shows that something is on its way, and never a rink wit
   await expect(page.locator("#puzzle")).toBeHidden();
   await onStage(page, 12);
   await expect(page.locator("#waitDialog")).toBeHidden();
+  expect(await rink()).toEqual([]);
+  // The next stage is fetched while this one is being solved, and stays when the browser tidies up its memory.
+  await page.waitForTimeout(1300);
+  if (browserName === "chromium") {
+    const session = await page.context().newCDPSession(page);
+    for (let round = 0; round < 3; round++) await session.send("HeapProfiler.collectGarbage");
+  }
+  await enter(page, 13);
   expect(await rink()).toEqual([]);
   // The picture does not come at all: a word about it, and another try when you like.
   speed = "broken";

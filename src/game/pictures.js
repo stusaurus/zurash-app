@@ -8,12 +8,14 @@ function fetchOne(file) {
     const image = new Image();
     image.src = file;
     // Safari sometimes refuses to prepare a picture that it can paint all the same.
-    arrived.set(file, image.decode().then(() => true, () => image.complete && image.naturalWidth > 0).then((there) => {
+    const there = image.decode().then(() => true, () => image.complete && image.naturalWidth > 0).then((there) => {
       if (!there) arrived.delete(file); // It is asked for again the next time.
       return there;
-    }));
+    });
+    // The picture itself is kept too: a browser forgets one that nobody holds, and fetches it again.
+    arrived.set(file, { image, there });
   }
-  return arrived.get(file);
+  return arrived.get(file).there;
 }
 
 /** Resolves to true as soon as all of these files can be painted at once, to false if one failed or it took too long. */
