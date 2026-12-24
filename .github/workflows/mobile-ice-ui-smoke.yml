@@ -8,7 +8,7 @@ on:
       - "src/mobile-world.js"
       - "src/mobile-command-feedback.js"
       - "src/app.js"
-      - "index.html"
+      - "match-lab.html"
       - "world-mobile.css"
       - "mobile-hud.css"
       - "mobile-focus.css"

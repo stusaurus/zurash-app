@@ -127,7 +127,7 @@ $("rivalList").onclick = (event) => {
 $("rivalsBack").onclick = openTitle;
 
 $("pairRinks").innerHTML = RINKS.map(({ layout, name }) =>
-  `<button type="button" class="rink-button" data-layout="${layout}">${rinkMap(layout)}<span>${name}</span></button>`).join("");
+  `<button type="button" class="rink-button" data-layout="${layout}">${rinkMap(layout)}<span>${name.replace("の", "の\u200b")}</span></button>`).join("");
 $("pairRinks").onclick = (event) => {
   const button = event.target.closest(".rink-button");
   if (button) startPair(Number(button.dataset.layout));
@@ -236,8 +236,14 @@ function showResult({ match, winner, fresh, draw }) {
   buttons[0].focus({ preventScroll: true });
   if (fresh) setTimeout(() => sound.play("crystal"), 350);
 }
-// The result always leads somewhere: Escape must not leave a finished board.
+// The result always leads somewhere. Browsers may close a dialog on a second
+// Escape or Back gesture whatever the page says; that then means "leave".
 $("resultDialog").addEventListener("cancel", (event) => event.preventDefault());
+$("resultDialog").addEventListener("close", () => {
+  if (document.body.dataset.screen !== "match" || !table.finished || $("resultDialog").open) return;
+  if (table.match.mode === "pair") openTitle();
+  else openRivals();
+});
 
 // ---- Ending --------------------------------------------------------------------------
 
@@ -347,6 +353,7 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     if (!event.repeat) table.takeBack();
   } else if (event.key === "Escape") {
+    event.preventDefault(); // Otherwise the same key press closes the menu again.
     if (!table.unpick()) openMenu();
   } else if (event.key === "m" || event.key === "M") toggleSound();
 });

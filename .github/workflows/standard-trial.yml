@@ -6,7 +6,7 @@ on:
       - "src/trial-layouts.js"
       - "src/engine.js"
       - "src/app.js"
-      - "index.html"
+      - "match-lab.html"
       - "tests/standard-trial.test.js"
       - "tests/browser/standard-trial.spec.js"
       - ".github/workflows/standard-trial.yml"

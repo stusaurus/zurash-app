@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 
 test("iPhone reduced-motion fallback explains apparent teleport; explicit ON restores travel", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   const toggle = page.locator("#motionToggle");
   await expect(toggle).toHaveText("動き：OFF");
   await expect(page.locator("html")).toHaveAttribute("data-zurash-motion", "still");
@@ -78,7 +78,7 @@ test("iPhone reduced-motion fallback explains apparent teleport; explicit ON res
 
 test("motion control is accessible and remembers a manual choice without overriding it with OS preference", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#motionToggle").click();
   await expect(page.locator("#motionToggle")).toHaveAttribute("aria-pressed", "true");
   await page.reload();
@@ -94,7 +94,7 @@ test("motion control is accessible and remembers a manual choice without overrid
 
 test("default animation remains on when iPhone is not in reduced-motion mode", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await expect(page.locator("#motionToggle")).toHaveText("動き：ON");
   expect(await page.locator(".token.p1").evaluate(el => parseFloat(getComputedStyle(el).transitionDuration)))
     .toBeGreaterThan(.2);

@@ -5,7 +5,7 @@ import {turnSeed} from '../../src/cpu-seed.js';
 
 test('real Worker receives learned model and returns the seeded choice',async({page})=>{
   const fixture=JSON.parse(readFileSync(new URL('../fixtures/learning-adaptation-pr18.json',import.meta.url)));
-  await page.goto('/');
+  await page.goto('/match-lab.html');
   const state=fixture.state,seed=17;
   for (const opponentModel of [null,...fixture.profiles,{version:1,contexts:{broken:1}}]) {
     const response=await page.evaluate(({state,opponentModel,seed})=>new Promise((resolve,reject)=>{

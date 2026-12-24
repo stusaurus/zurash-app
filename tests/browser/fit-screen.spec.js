@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { slideByBoard } from "./tap-target.js";
 
-/* Completion conditions for the fit-to-screen layout of index.html:
+/* Completion conditions for the fit-to-screen layout of match-lab.html:
  * the whole board, the main controls and the star rule are inside the first
  * screen without scrolling, and the main touch targets are at least 44px. */
 const VIEWPORTS = [
@@ -49,7 +49,7 @@ for (const vp of VIEWPORTS) {
   test(`index fits the first screen without scrolling: ${vp.name}`, async ({ page }, testInfo) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: vp.width, height: vp.height });
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator("#board .cell")).toHaveCount(49);
     if (vp.phone) {
       // Short phone screens open directly in the existing compact play view.
@@ -88,7 +88,7 @@ for (const vp of VIEWPORTS) {
 
 test("tall phones keep the large logo on the opening view", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await expect(page.locator("#board .cell")).toHaveCount(49);
   await expect(page.locator('link[href*="mobile-tap.css"]')).toHaveCount(1);
   await expect(page.locator("html")).not.toHaveAttribute("data-zurash-match-view", "play");

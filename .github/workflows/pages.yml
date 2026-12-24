@@ -73,6 +73,10 @@ jobs:
           # artifact upload is not proof that both chapters are accessible.
           for asset in \
             index.html \
+            game.css \
+            src/game/main.js \
+            assets/game/rink.webp \
+            match-lab.html \
             adventure.html \
             chapter-two.html \
             duel-boss.html \

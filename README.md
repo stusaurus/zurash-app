@@ -10,11 +10,12 @@
 
 | ページ | 内容 |
 | --- | --- |
+| `index.html` | **ゲーム本体**。タイトル・れんしゅう・4人のライバルとの対戦・ふたり対戦・エンディング |
 | `adventure.html` | 第1章「トリケンの家」／ステージ1〜50と修復 |
 | `chapter-two.html` | 第2章「氷の向こうへ」／ステージ51〜70 |
 | `duel-boss.html` | CPUとの独立対戦・3難易度（おまけ） |
 | `chapter-two-review.html` | 第54・57・59・70面の比較試遊・感想記録 |
-| `index.html` | 既存の2人/CPU対戦UI。第1章への入口リンクを設置済み。新しいホーム導線の再設計はベータ後に継続 |
+| `match-lab.html` | 研究用の対戦画面（以前の `index.html`）。CPUの強さ選択・盤面試験・棋譜の記録ができる |
 
 第2章の通常進行は第1章50面のクリア後に解放されます。未解放でも、報酬に反映されない独立試遊として `chapter-two.html?trial=1` を利用できます。
 
@@ -28,6 +29,7 @@
 
 ```sh
 python3 -m http.server 8080
+# http://localhost:8080/                … ゲーム本体
 # http://localhost:8080/adventure.html
 # http://localhost:8080/chapter-two.html?trial=1
 ```
@@ -54,6 +56,8 @@ npx playwright test -c playwright.chapter.config.js
 - `src/adventure.js` と `src/house-*.js`: 第1章の家づくり・修復・画面
 - `src/chapter-fun-lab.js`: 第2章の試遊・クリア・再開・レビューUI
 - `src/engine.js`、`src/ai.js`: 既存対戦ルール・合法手・CPU探索
+- `src/game/`、`game.css`、`assets/game/`: ゲーム本体の画面・進行・音・素材（ルール・盤面・CPUは `src/engine.js` などをそのまま使用）
+- `scripts/game-art/`、`scripts/triken-sprites.py`: ゲーム本体の盤・壁・星・文字・トリケンの素材を作り直す道具
 - `src/boss-duel.js`、`src/boss-cpu-worker.js`: 第2章の独立CPU対戦と非同期思考
 - `assets/`: 承認済みキャラクター・UI・家のシーン素材
 
@@ -84,7 +88,7 @@ node scripts/build-public-site.js dist
 - 本番反映の成否は `main` のPages `deploy` ジョブと公開後の実ファイル照合で判断します。CI成功だけで公開済みと見なしません。
 - iPhone実機Safariでの指操作（拡大盤面・Undo・CPU応答・セーブ復旧）は未確認です。320px/390pxの自動ブラウザ試験で代替しません。
 - 第54・57・59・70面の人間による難易度・面白さの比較は継続課題です。
-- `index.html` は従来の対戦画面を残しています。今後のデザイン再制作では、冒険中心のホーム導線や文字量を見直します。
+- `index.html` はゲーム本体です。従来の対戦画面は研究用に `match-lab.html` として残しています。設計と完成条件は `docs/design/2026-12-24-finished-match-game.md` にあります。
 - ベータ公開後もセーブデータ互換性と既存の画像アセットを維持し、変更はPR・CI・公開後検証で管理します。ロールバック対象の公開前 `main` は `040bb3fbeb95684c7d7c9edba45e8b8845a85a8d` です。
 
 2026-11-06にプロジェクトオーナーから開発・`main`へのマージと公開判断が委任されています。重大な品質不良がある場合は、マージ・公開を保留する運用です。

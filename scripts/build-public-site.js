@@ -7,7 +7,9 @@ import {fileURLToPath} from 'node:url';
 const DEFAULT_ROOT=fileURLToPath(new URL('../',import.meta.url));
 const STATIC_DIRECTORIES=['src','assets','data'];
 const REQUIRED=[
- 'index.html','adventure.html','chapter-two.html','duel-boss.html',
+ 'index.html','game.css','src/game/main.js','src/cpu-worker.js',
+ 'assets/game/rink.webp','assets/game/zurash-rounded-900.woff2',
+ 'match-lab.html','adventure.html','chapter-two.html','duel-boss.html',
  'chapter-two-review.html','style.css','adventure.css','expedition.css',
  'src/adventure.js','src/chapter-fun-lab.js','src/boss-duel.js',
  'src/boss-cpu-worker.js','src/puzzle/cpu-encounter.js',

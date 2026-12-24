@@ -3,7 +3,7 @@ import {initial,actions,apply} from '../../src/engine.js';
 import {seeded} from '../../src/ai.js';
 
 test('strong Worker returns legal actions for five research boards',async({page})=>{
-  await page.goto('/');
+  await page.goto('/match-lab.html');
   for(let layout=4;layout<=8;layout++){
     let state=initial(layout), rng=seeded(91+layout);
     for(let ply=0;ply<6;ply++){

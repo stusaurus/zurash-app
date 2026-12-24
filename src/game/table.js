@@ -389,5 +389,6 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
       return true;
     },
     get match() { return match; },
+    get finished() { return !lesson && match !== null && (isOver(match) || isStuck(match)); },
   };
 }

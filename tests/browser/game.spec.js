@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 import { initial, apply, movableWalls, key } from "../../src/engine.js";
 import { choose, seeded } from "../../src/ai.js";
 async function local(page) {
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#localMode").click();
   await page.locator("#start").click();
 }
@@ -28,7 +28,7 @@ test("responsive board, dialogs, and exact reference asset", async ({
   page.on("pageerror", (e) => errors.push(String(e)));
   for (const width of [320, 390, 768, 1200]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator(".cell")).toHaveCount(49);
     expect(
       await page.evaluate(
@@ -158,7 +158,7 @@ test("CPU worker responds and undo returns to human turn; reset cancels pending 
   const press = testInfo.project.use.hasTouch ? "tap" : "click";
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#skip")[press]();
   await slideByBoard(page);
   await expect(page.locator("#turnCount")).toHaveText("3手目", {
@@ -180,7 +180,7 @@ test("CPU continues on turn four (second worker response)", async ({ page }, tes
   const press = testInfo.project.use.hasTouch ? "tap" : "click";
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   for (let humanTurn = 0; humanTurn < 2; humanTurn++) {
     await expect(page.locator("#skip")).toBeEnabled({ timeout: 30000 });
     await page.locator("#skip")[press]();
@@ -197,7 +197,7 @@ test("challenge mode is selectable, survives CPU turns, and can switch to normal
   const press = testInfo.project.use.hasTouch ? "tap" : "click";
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await expect(page.locator("#scores")).toContainText("CPU（ふつう）");
   await page.locator("#settings")[press]();
   await expect(page.locator("#cpuLevel")).toHaveValue("greedy");

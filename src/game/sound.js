@@ -64,15 +64,15 @@ const C5 = 523.25, E5 = 659.26, G5 = 783.99, A5 = 880, C6 = 1046.5, D6 = 1174.7,
 
 export const RECIPES = {
   button(c, out, t) {
-    tone(c, out, t, { from: 620, to: 930, glide: 0.05, peak: 0.16, fall: 0.09 });
-    hiss(c, out, t, { filter: "highpass", sweep: [4500], peak: 0.03, fall: 0.03 });
+    tone(c, out, t, { from: 620, to: 930, glide: 0.05, peak: 0.36, fall: 0.11 });
+    hiss(c, out, t, { filter: "highpass", sweep: [4500], peak: 0.06, fall: 0.03 });
   },
   pick(c, out, t) {
-    bell(c, out, t, 1480, 0.10, 0.14);
+    bell(c, out, t, 1480, 0.27, 0.17);
   },
   refuse(c, out, t) {
-    tone(c, out, t, { from: 230, to: 185, type: "triangle", peak: 0.22, fall: 0.08 });
-    tone(c, out, t + 0.1, { from: 200, to: 150, type: "triangle", peak: 0.2, fall: 0.1 });
+    tone(c, out, t, { from: 230, to: 185, type: "triangle", peak: 0.34, fall: 0.09 });
+    tone(c, out, t + 0.1, { from: 200, to: 150, type: "triangle", peak: 0.32, fall: 0.11 });
   },
   wall(c, out, t) {
     hiss(c, out, t, { sweep: [700, 1150, 520], q: 1.4, attack: 0.03, hold: 0.1, fall: 0.13, peak: 0.5 });
@@ -85,8 +85,8 @@ export const RECIPES = {
     hiss(c, out, t, { filter: "highpass", sweep: [6500, 5200], attack: 0.03, hold: seconds * 0.6, fall: seconds * 0.35, peak: 0.05 });
   },
   stop(c, out, t) {
-    hiss(c, out, t, { filter: "highpass", sweep: [2600, 4200], peak: 0.17, attack: 0.004, fall: 0.12 });
-    tone(c, out, t, { from: 150, to: 72, glide: 0.07, peak: 0.42, fall: 0.12 });
+    hiss(c, out, t, { filter: "highpass", sweep: [2600, 4200], peak: 0.32, attack: 0.004, fall: 0.15 });
+    tone(c, out, t, { from: 165, to: 78, glide: 0.07, peak: 0.85, fall: 0.17 });
   },
   star(c, out, t) {
     [C6, E6, G6, C7].forEach((hz, i) => bell(c, out, t + i * 0.065, hz, 0.15 + i * 0.012, 0.42));
@@ -108,15 +108,27 @@ export const RECIPES = {
       tone(c, out, t + d, { from: hz, to: hz * 0.97, glide: 0.2, type: "triangle", peak: 0.24, attack: 0.02, hold: 0.08, fall: i === 2 ? 0.6 : 0.16 }));
   },
   crystal(c, out, t) {
-    [G6, C7, D6 * 2, E7].forEach((hz, i) => bell(c, out, t + i * 0.085, hz, 0.085, 0.7));
+    [G6, C7, D6 * 2, E7].forEach((hz, i) => bell(c, out, t + i * 0.085, hz, 0.12, 0.7));
     hiss(c, out, t, { filter: "highpass", sweep: [6000, 9000], attack: 0.08, hold: 0.1, fall: 0.4, peak: 0.03 });
   },
 };
+
+/** The shared way out: overall level, then a limiter so pile-ups cannot crackle. */
+export function speaker(context) {
+  const limiter = context.createDynamicsCompressor();
+  limiter.threshold.value = -14;
+  limiter.ratio.value = 6;
+  const output = context.createGain();
+  output.gain.value = 1.1;
+  output.connect(limiter).connect(context.destination);
+  return output;
+}
 
 export function createSound({ enabled = () => true } = {}) {
   const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
   let context = null;
   let output = null;
+  let woken = -Infinity;
 
   /** Must first run inside a tap or key press; browsers stay silent before. */
   function unlock() {
@@ -124,21 +136,21 @@ export function createSound({ enabled = () => true } = {}) {
     try {
       if (!context) {
         context = new Context();
-        const limiter = context.createDynamicsCompressor();
-        limiter.threshold.value = -14;
-        limiter.ratio.value = 6;
-        output = context.createGain();
-        output.gain.value = 0.8;
-        output.connect(limiter).connect(context.destination);
+        output = speaker(context);
       }
-      if (context.state !== "running" && !document.hidden) context.resume().catch(() => {});
+      if (context.state !== "running" && !document.hidden) {
+        woken = performance.now();
+        context.resume().catch(() => {});
+      }
     } catch {
       context = null; // Sound is a bonus: never let it stop the game.
     }
   }
 
   function play(name, ...options) {
-    if (!context || !enabled() || document.hidden || context.state !== "running") return;
+    if (!context || !enabled() || document.hidden) return;
+    // The very first sound is asked for while the browser is still waking up.
+    if (context.state !== "running" && performance.now() - woken > 400) return;
     try {
       RECIPES[name](context, output, context.currentTime + 0.005, ...options);
     } catch { /* see unlock */ }

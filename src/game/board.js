@@ -8,6 +8,7 @@ import { TEXT } from "./text.js";
 export const SIDE = 7;
 const POSES = ["stand", "slide", "push", "stop", "win", "lose"];
 const RIGHT = 1, LEFT = 3;
+const SVG = "http://www.w3.org/2000/svg";
 const column = (cell) => cell % SIDE;
 const row = (cell) => Math.floor(cell / SIDE);
 const place = (cell) => `translate(${column(cell) * 100}%, ${row(cell) * 100}%)`;
@@ -163,7 +164,7 @@ export function createBoard(root, { calm, on }) {
       const stop = mark("stop", to, TEXT.match.slideTo(dir, star), { dir });
       stop.classList.toggle("gold", star);
       stop.dataset.color = pieces[state.turn].dataset.color;
-      const way = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      const way = document.createElementNS(SVG, "g");
       way.setAttribute("class", "way");
       way.dataset.dir = dir;
       way.dataset.color = pieces[state.turn].dataset.color;
@@ -386,8 +387,11 @@ export function createBoard(root, { calm, on }) {
     const travel = Math.min(150 + cells * 62, 540);
     const lean = dy * (piece.dataset.face === "left" ? -7 : 7);
     pose(player, "slide", faceFor(dir));
-    trail(player, from, to);
+    clearTrail();
     await run(body, [{ scale: "1 1" }, { scale: "1.07 .9" }], { duration: 85, easing: "ease-out" });
+    const pace = { duration: travel, easing: "cubic-bezier(.42,.06,.76,.92)" };
+    for (const line of trail(player, from, to))
+      run(line, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], pace);
     put(piece, to, 2);
     piece.style.zIndex = String(Math.max(Number(depth(from)), Number(depth(to))) + 3);
     if (!calm()) {
@@ -406,8 +410,7 @@ export function createBoard(root, { calm, on }) {
       puff();
       body.animate([{ rotate: "0deg" }, { rotate: `${lean}deg`, offset: 0.3 }, { rotate: `${lean}deg` }], { duration: travel });
     }
-    await run(piece, [{ transform: place(from) }, { transform: place(to) }],
-      { duration: travel, easing: "cubic-bezier(.42,.06,.76,.92)" });
+    await run(piece, [{ transform: place(from) }, { transform: place(to) }], pace);
     put(piece, to, 2);
     pose(player, "stop");
     spray.burst({ x: column(to) + 0.5 + dx * 0.34, y: row(to) + 0.86 + dy * 0.1, count: 12,
@@ -440,20 +443,28 @@ export function createBoard(root, { calm, on }) {
     return box;
   }
 
+  /** Skate tracks behind the last slide: frost, and a thin line in the skater's colour. */
   function trail(player, from, to) {
-    paths.querySelectorAll(".trail").forEach((line) => line.remove());
-    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    line.setAttribute("class", "trail");
-    line.dataset.color = pieces[player].dataset.color;
-    line.setAttribute("x1", column(from) + 0.5);
-    line.setAttribute("y1", row(from) + 0.72);
-    line.setAttribute("x2", column(to) + 0.5);
-    line.setAttribute("y2", row(to) + 0.72);
-    paths.prepend(line);
+    const group = document.createElementNS(SVG, "g");
+    group.setAttribute("class", "trail");
+    group.dataset.color = pieces[player].dataset.color;
+    const lines = ["frost", "blade"].map((name) => {
+      const line = document.createElementNS(SVG, "line");
+      line.setAttribute("class", name);
+      line.setAttribute("pathLength", 1);
+      line.setAttribute("x1", column(from) + 0.5);
+      line.setAttribute("y1", row(from) + 0.8);
+      line.setAttribute("x2", column(to) + 0.5);
+      line.setAttribute("y2", row(to) + 0.8);
+      return line;
+    });
+    group.append(...lines);
+    paths.prepend(group);
+    return lines;
   }
 
   function clearTrail() {
-    paths.querySelectorAll(".trail").forEach((line) => line.remove());
+    paths.querySelectorAll(".trail").forEach((group) => group.remove());
   }
 
   /** Shows the practice hand on a cell; dir makes it stroke that way. */

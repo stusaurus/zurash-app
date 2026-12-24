@@ -13,7 +13,7 @@ for (const [layout,name] of [[0,'7×7'],[4,'A'],[5,'B'],[6,'C'],[7,'D'],[8,'E']]
       const Original=window.Worker;window.requests=[];
       window.Worker=class extends Original {postMessage(data){const entry={request:structuredClone(data)};window.requests.push(entry);this.addEventListener('message',e=>{if(e.data.id===data.id)entry.response=structuredClone(e.data);},{once:true});super.postMessage(data);}};
     });
-    await page.goto('/');await page.locator('#settings').click();await page.locator('#layout').selectOption(String(layout));
+    await page.goto('/match-lab.html');await page.locator('#settings').click();await page.locator('#layout').selectOption(String(layout));
     await page.locator('#cpuLevel').selectOption('learning');await page.locator('#starter').selectOption('1');await page.locator('#start').click();
     await expect(page.locator('#turnCount')).toHaveText('2手目',{timeout:15000});
     await expect(page.locator('#cpuRecovery')).toBeHidden();await expect(page.locator('#undo')).toBeDisabled();
@@ -25,7 +25,7 @@ for (const [layout,name] of [[0,'7×7'],[4,'A'],[5,'B'],[6,'C'],[7,'D'],[8,'E']]
 }
 
 test('設定取消・途中破棄・未決着確認・学習リセット',async({page})=>{
-  await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/');
+  await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/match-lab.html');
   await page.locator('#settings').click();await page.locator('#cpuLevel').selectOption('learning');await page.locator('#start').click();
   await expect(page.locator('#learningStats')).toContainText('0局');await expect(page.locator('#undo')).toBeDisabled();
   await page.locator('#skip').click();await slideByBoard(page);
@@ -52,7 +52,7 @@ test('終局は一度だけ記録され再戦は新しい対局になる',async(
   for(const action of fixture.actions){if(state.turn===1)cpu.push({state:JSON.stringify(state),action});state=apply(state,action);}
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.addInitScript(cpu=>{window.Worker=class{postMessage(data){const move=cpu.find(x=>x.state===JSON.stringify(data.state));setTimeout(()=>this.onmessage?.({data:{id:data.id,action:move?.action}}),10);}terminate(){}};},cpu);
-  await page.goto('/');await page.locator('#settings').click();await page.locator('#layout').selectOption(String(fixture.layoutIndex));await page.locator('#cpuLevel').selectOption('learning');await page.locator('#start').click();
+  await page.goto('/match-lab.html');await page.locator('#settings').click();await page.locator('#layout').selectOption(String(fixture.layoutIndex));await page.locator('#cpuLevel').selectOption('learning');await page.locator('#start').click();
   state=initial(fixture.layoutIndex,fixture.starter);let humanMoves=0;
   for(const action of fixture.actions){
     const next=apply(state,action);
@@ -69,7 +69,7 @@ test('終局は一度だけ記録され再戦は新しい対局になる',async(
 
 test('保存障害時は警告しながら対戦を継続できる',async({page})=>{
   await page.addInitScript(()=>{Storage.prototype.setItem=function(){throw Error('quota')};});
-  await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/');await page.locator('#settings').click();await page.locator('#cpuLevel').selectOption('learning');await page.locator('#start').click();
+  await page.emulateMedia({reducedMotion:'reduce'});await page.goto('/match-lab.html');await page.locator('#settings').click();await page.locator('#cpuLevel').selectOption('learning');await page.locator('#start').click();
   page.once('dialog',d=>d.accept());await page.locator('#recordUnresolved').click();
   await expect(page.locator('#learningWarning')).toBeVisible();await expect(page.locator('#learningStats')).toContainText('未決着1局');await expect(page.locator('#skip')).toBeEnabled();
 });
@@ -81,7 +81,7 @@ test('保存済みモデルを読み込み実Workerへ渡す',async({page})=>{
     localStorage.setItem(key,JSON.stringify(model));const Original=window.Worker;window.learningRequest=null;
     window.Worker=class extends Original {postMessage(data){window.learningRequest=structuredClone(data);super.postMessage(data);}};
   },{key,model});
-  await page.goto('/');await page.locator('#settings').click();await page.locator('#cpuLevel').selectOption('learning');await page.locator('#starter').selectOption('1');await page.locator('#start').click();
+  await page.goto('/match-lab.html');await page.locator('#settings').click();await page.locator('#cpuLevel').selectOption('learning');await page.locator('#starter').selectOption('1');await page.locator('#start').click();
   await expect(page.locator('#turnCount')).toHaveText('2手目',{timeout:15000});await expect(page.locator('#learningStats')).toContainText('学習8手');
   expect((await page.evaluate(()=>window.learningRequest)).opponentModel).toEqual(model);
 });
@@ -89,7 +89,7 @@ test('保存済みモデルを読み込み実Workerへ渡す',async({page})=>{
 test('途中で2人対戦に変更すると未完了対局を破棄し古いCPU応答を無視する',async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.addInitScript(()=>{window.Worker=class {postMessage(data){const reply=this.onmessage;setTimeout(()=>reply?.({data:{id:data.id,action:{wall:null,dir:0}}}),1000);}terminate(){}};});
-  await page.goto('/');await page.locator('#settings').click();await page.locator('#cpuLevel').selectOption('learning');await page.locator('#starter').selectOption('1');await page.locator('#start').click();
+  await page.goto('/match-lab.html');await page.locator('#settings').click();await page.locator('#cpuLevel').selectOption('learning');await page.locator('#starter').selectOption('1');await page.locator('#start').click();
   await expect(page.locator('#phaseTitle')).toContainText('CPUが考えています');
   await page.locator('#localMode').click();await page.locator('#starter').selectOption('0');await page.locator('#start').click();
   await page.waitForTimeout(1200);await expect(page.locator('#turnCount')).toHaveText('1手目');
