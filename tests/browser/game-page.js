@@ -47,13 +47,13 @@ export const test = base.extend({
 
 export const titleShown = (page) => expect(page.locator("#title")).toBeVisible({ timeout: 20000 });
 /** Opens the title with the given records; a later reload keeps what was played. */
-export async function open(page, storage = {}) {
+export async function open(page, storage = {}, address = "/") {
   await page.addInitScript((entries) => {
     if (sessionStorage.getItem("prepared")) return;
     sessionStorage.setItem("prepared", "yes");
     for (const [name, value] of entries) localStorage.setItem(name, value);
   }, Object.entries(storage));
-  await page.goto("/");
+  await page.goto(address);
   await titleShown(page);
 }
 
