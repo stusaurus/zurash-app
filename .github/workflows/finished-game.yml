@@ -24,14 +24,14 @@ jobs:
   apple-webkit:
     # WebKit for Linux, which ci.yml uses, draws with another graphics library.
     # On a Mac it draws the way Safari does, so this comes closest to an iPhone.
-    # One Mac for each project plays both files: GitHub often has none left for a
-    # third or fourth, and gives up on a job that has waited for a quarter of an hour.
+    # An Intel Mac, because GitHub often has none of the newer ones (macos-latest) left
+    # and gives up on a job that has waited for a quarter of an hour. Both are free here.
     strategy:
       fail-fast: false
       matrix:
         project: [webkit, iphone-webkit]
-    runs-on: macos-latest
-    timeout-minutes: 40
+    runs-on: macos-15-intel
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
