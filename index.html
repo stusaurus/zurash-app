@@ -124,13 +124,7 @@
   </main>
 
   <main id="ending" class="screen ending" hidden>
-    <div class="podium" aria-hidden="true">
-      <img class="p-green" src="./assets/game/triken-green-win.webp" alt="" draggable="false" loading="lazy">
-      <img class="p-blue" src="./assets/game/triken-blue-win.webp" alt="" draggable="false" loading="lazy">
-      <img class="p-orange" src="./assets/game/triken-orange-win.webp" alt="" draggable="false" loading="lazy">
-      <img class="p-purple" src="./assets/game/triken-purple-win.webp" alt="" draggable="false" loading="lazy">
-      <img class="p-black" src="./assets/game/triken-black-win.webp" alt="" draggable="false" loading="lazy">
-    </div>
+    <div id="podium" class="podium" aria-hidden="true"></div>
     <div class="scroll">
       <h2 data-text="ending.title" tabindex="-1"></h2>
       <p data-text="ending.lead"></p>
@@ -144,7 +138,7 @@
   <main id="finale" class="screen ending finale" hidden>
     <div class="frame" aria-hidden="true">
       <div id="finalePicture"></div>
-      <img class="host" src="./assets/game/triken-orange-win.webp" alt="" draggable="false" loading="lazy">
+      <img class="host" src="./assets/game/triken-orange-win.webp" alt="" draggable="false">
     </div>
     <div class="scroll">
       <h2 data-text="house.finale.title" tabindex="-1"></h2>
@@ -195,12 +189,12 @@
     </div>
   </dialog>
 
-  <dialog id="waitDialog" class="wait" data-label="stage.wait"><img src="./assets/game/crystal.webp" alt="" draggable="false"></dialog>
+  <dialog id="waitDialog" class="wait" data-label="waiting.sign"><img src="./assets/game/crystal.webp" alt="" draggable="false"></dialog>
 
   <dialog id="brokenDialog" class="panel" aria-labelledby="brokenTitle">
-    <h2 id="brokenTitle" data-text="stage.broken"></h2>
+    <h2 id="brokenTitle" data-text="waiting.broken"></h2>
     <div class="buttons">
-      <button id="brokenRetry" class="btn" type="button" data-text="stage.retry"></button>
+      <button id="brokenRetry" class="btn" type="button" data-text="waiting.retry"></button>
       <button class="btn ice" type="button" data-close data-text="settings.close"></button>
     </div>
   </dialog>

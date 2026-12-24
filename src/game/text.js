@@ -223,8 +223,12 @@ export const TEXT = breakable({
       house: "家を見る",
       end: "家へかえる",
     },
-    wait: "読み込み中",
-    broken: "ステージを|読み込めませんでした。|通信を|確かめてね。",
+  },
+
+  /** Between two screens. */
+  waiting: {
+    sign: "読み込み中",
+    broken: "読み込みが|できませんでした。|通信を|確かめてね。",
     retry: "もう1回ためす",
   },
 

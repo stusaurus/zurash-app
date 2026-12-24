@@ -3,7 +3,7 @@
 import { clearChapterStage } from "../puzzle/campaign.js";
 import { clears, homeComplete, nextRepairMission } from "../puzzle/house.js";
 import { createHouse } from "./house.js";
-import { art, pictures } from "./pictures.js";
+import { LONG, art, pictures } from "./pictures.js";
 import { createPuzzleTable } from "./puzzle-table.js";
 import { STAGES, openStages, rinkName, stageId } from "./stages.js";
 import { TEXT } from "./text.js";
@@ -16,14 +16,14 @@ const picturesOf = ({ board, inventory, iceSockets, portals }) => art(
   ...(iceSockets.length ? ["socket"] : []), ...(portals.length ? ["portal"] : []),
 );
 
-export function createStory({ $, save, sound, sky, calm, show, openTitle, openHowto, openSettings }) {
+export function createStory({ $, save, sound, sky, calm, show, bring, openTitle, openHowto, openSettings }) {
   const words = TEXT.stage;
   /** The rink of the stages, laid out when the first one is opened. */
   let puzzle = null;
   const makeTable = () =>
     createPuzzleTable({ $, sound, sky, calm, lasting: () => save.lasting, record, onClear });
   const house = createHouse({
-    $, save, sound, sky, calm, show, onStage: openStage, onList: openList, onBack: openTitle, onFinale: openFinale,
+    $, save, sound, sky, calm, show, bring, onStage: openStage, onList: openList, onBack: openTitle, onFinale: openFinale,
   });
 
   // ---- The stages ------------------------------------------------------------------
@@ -44,37 +44,15 @@ export function createStory({ $, save, sound, sky, calm, show, openTitle, openHo
   /** Stages are cleared in order, so counting them tells which one comes next. */
   const nextNumber = () => Math.min(clears(save.home) + 1, STAGES);
 
-  /** Shows that something is on its way, but only if it takes a while. */
-  async function patiently(work) {
-    const dialog = $("waitDialog");
-    const timer = setTimeout(() => { if (!dialog.open) dialog.showModal(); }, 300);
-    try {
-      return await work;
-    } finally {
-      clearTimeout(timer);
-      dialog.close();
-    }
-  }
-
-  let request = 0;
-  // Whoever closes the sign does not want to wait: what arrives later opens nothing.
-  $("waitDialog").addEventListener("cancel", () => { request++; });
   async function fetchStage(number) {
     const found = await (await stages()).get(number);
-    if (!(await pictures(picturesOf(found.stage), 15000))) throw Error(`stage ${number}: pictures are missing`);
+    if (!(await pictures(picturesOf(found.stage), LONG))) throw Error(`stage ${number}: pictures are missing`);
     return found;
   }
-  async function openStage(number) {
-    const id = ++request;
-    let found;
-    try {
-      found = await patiently(fetchStage(number));
-    } catch {
-      if (id === request) complain(() => openStage(number));
-      return;
-    }
-    if (id !== request) return;
-    const { stage, moves } = found;
+  function openStage(number) {
+    bring(() => fetchStage(number), (found) => enter(number, found));
+  }
+  function enter(number, { stage, moves }) {
     const fresh = !isDone(number);
     save.changeHome((state) =>
       ({ ...state, home: { ...state.home, reached: Math.max(state.home.reached, number) } }));
@@ -90,12 +68,6 @@ export function createStory({ $, save, sound, sky, calm, show, openTitle, openHo
     $("toolPicture").src = `./assets/game/${picture}.webp`;
     [$("toolTitle").textContent, $("toolWords").textContent] = words.meet[tool];
     $("toolDialog").showModal();
-  }
-
-  function complain(retry) {
-    const dialog = $("brokenDialog");
-    $("brokenRetry").onclick = () => { dialog.close(); retry(); };
-    if (!dialog.open) dialog.showModal();
   }
 
   // ---- A cleared stage ----------------------------------------------------------------
@@ -152,9 +124,10 @@ export function createStory({ $, save, sound, sky, calm, show, openTitle, openHo
 
   // ---- The end of the story ------------------------------------------------------------------
 
-  async function openFinale() {
-    const portrait = await patiently(house.portrait());
-    if (document.body.dataset.screen === "finale") return;
+  function openFinale() {
+    bring(house.portrait, celebrate);
+  }
+  function celebrate(portrait) {
     save.changeHome((state) => ({ ...state, home: { ...state.home, completionSeen: true } }));
     show("finale");
     $("finalePicture").innerHTML = portrait;
@@ -221,10 +194,7 @@ export function createStory({ $, save, sound, sky, calm, show, openTitle, openHo
       await house.preload();
       await fetchStage(nextNumber());
     },
-    leaveStage() {
-      request++;
-      puzzle?.stop();
-    },
+    leaveStage() { puzzle?.stop(); },
     leaveHouse() { house.stop(); },
   };
 }

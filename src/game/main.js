@@ -4,9 +4,9 @@ import { LAYOUTS } from "../engine.js";
 import { watchPointer } from "./advice.js";
 import { LESSONS } from "./lessons.js";
 import { createMatch, isUnderway } from "./match.js";
-import { art, pictures } from "./pictures.js";
+import { LONG, art, inTime, pictures } from "./pictures.js";
 import {
-  CRYSTALS, RINKS, RIVALS, allBeaten, nextMatch, rivalById, unlocked, winKey,
+  CRYSTALS, PARTNER, RINKS, RIVALS, SECOND, YOU, allBeaten, nextMatch, rivalById, unlocked, winKey,
 } from "./rivals.js";
 import { openSave } from "./save.js";
 import { createSnow } from "./snow.js";
@@ -15,6 +15,7 @@ import { STAGES } from "./stages.js";
 import { createStory } from "./story.js";
 import { createTable } from "./table.js";
 import { TEXT } from "./text.js";
+import { createWaiting } from "./waiting.js";
 
 const $ = (id) => document.getElementById(id);
 const save = openSave();
@@ -49,7 +50,8 @@ const sky = {
 };
 watchPointer();
 const table = createTable({ $, save, sound, sky, calm, onResult: showResult, onLesson });
-const story = createStory({ $, save, sound, sky, calm, show, openTitle, openHowto, openSettings });
+const { bring, forget } = createWaiting($);
+const story = createStory({ $, save, sound, sky, calm, show, bring, openTitle, openHowto, openSettings });
 
 // ---- Words -----------------------------------------------------------------
 
@@ -59,9 +61,21 @@ for (const element of document.querySelectorAll("[data-text]"))
 for (const element of document.querySelectorAll("[data-label]"))
   element.setAttribute("aria-label", words(element.dataset.label));
 
+// ---- Pictures ---------------------------------------------------------------
+
+const POSES = ["stand", "slide", "push", "stop", "win", "lose"];
+/** What shows these players from the first moment of a match on, and how they cheer and sulk later. */
+const players = (...all) => art(...all.flatMap(({ color }) => [`triken-${color}-stand`, ...POSES.map((pose) => `piece-${color}-${pose}`)]));
+const moods = (...all) => art(...all.flatMap(({ color }) => [`triken-${color}-win`, `triken-${color}-lose`]));
+/** Nobody plays against someone who cannot be seen yet. */
+const arrivalOf = (...all) => () => pictures(players(...all), LONG);
+const portraits = art(...RIVALS.map(({ color }) => `triken-${color}-stand`));
+const champions = art(...[YOU, ...RIVALS].map(({ color }) => `triken-${color}-win`));
+
 // ---- Screens ----------------------------------------------------------------
 
 function show(name) {
+  forget(); // Whatever is still on its way was meant for the screen before.
   document.body.dataset.screen = name;
   for (const screen of document.querySelectorAll(".screen")) screen.hidden = screen.id !== name;
   for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
@@ -87,7 +101,7 @@ function openTitle() {
 
 $("playButton").onclick = () => {
   const kept = save.loadMatch("cpu");
-  if (kept) return resume(kept);
+  if (kept) return enter(kept);
   if (!save.practiced) return startPractice("play");
   openRivals();
 };
@@ -98,9 +112,14 @@ for (const card of document.querySelectorAll(".mode"))
   card.onclick = (event) => { if (!event.target.closest("button")) card.querySelector("button").click(); };
 $("pairButton").onclick = () => startAnew("pair", () => $("pairDialog").showModal());
 
-function resume(match) {
-  show("match");
-  table.open(match);
+/** Begins a match, or goes on with one, as soon as both players are there. */
+function enter(match, how) {
+  const across = match.mode === "pair" ? SECOND : rivalById(match.rival);
+  bring(arrivalOf(YOU, across), () => {
+    show("match");
+    table.open(match, how);
+    pictures(moods(YOU, across));
+  });
 }
 
 /** A new match ends the unfinished one of the same mode, so offer that first. */
@@ -109,25 +128,15 @@ function startAnew(mode, start) {
   if (!kept) return start();
   const dialog = $("replaceDialog");
   $("replaceWhich").textContent = mode === "pair" ? TEXT.replace.pair : TEXT.replace.cpu(TEXT.names[kept.rival]);
-  $("replaceResume").onclick = () => resume(kept);
+  $("replaceResume").onclick = () => enter(kept);
   $("replaceStart").onclick = () => { dialog.close(); start(); };
   dialog.showModal();
 }
 
-function startMatch(rival, layout) {
-  show("match");
-  table.open(
-    createMatch({ mode: "cpu", rival, layout, seed: freshSeed() }),
-    { greet: true },
-  );
-}
-
-function startPair(layout, starter = 0) {
-  show("match");
-  table.open(createMatch({ mode: "pair", layout, starter, seed: 1 }));
-}
-
 const freshSeed = () => Math.floor(Math.random() * 4294967296);
+const startMatch = (rival, layout) =>
+  enter(createMatch({ mode: "cpu", rival, layout, seed: freshSeed() }), { greet: true });
+const startPair = (layout, starter = 0) => enter(createMatch({ mode: "pair", layout, starter, seed: 1 }));
 
 // ---- Rivals ---------------------------------------------------------------------
 
@@ -140,7 +149,10 @@ function rinkMap(layout) {
 }
 
 function openRivals() {
-  if (allBeaten(save.wins) && !save.crowned) return openEnding();
+  if (allBeaten(save.wins) && !save.crowned) openEnding();
+  else bring(() => inTime(portraits), drawRivals);
+}
+function drawRivals() {
   show("rivals");
   const { wins } = save;
   $("crystals").querySelector("b").textContent = TEXT.rivals.count(wins.size, CRYSTALS);
@@ -182,10 +194,14 @@ $("pairRinks").onclick = (event) => {
 
 let practiceFor = "play";
 let lessonIndex = 0;
+/** The partner is only there in the last lesson. */
+const lessonReady = (index) => arrivalOf(YOU, ...(LESSONS[index].rival ? [PARTNER] : []));
 function startPractice(purpose) {
-  practiceFor = purpose;
-  show("match");
-  openLesson(0);
+  bring(lessonReady(0), () => {
+    practiceFor = purpose;
+    show("match");
+    openLesson(0);
+  });
 }
 function openLesson(index) {
   lessonIndex = index;
@@ -203,7 +219,8 @@ function onLesson({ last }) {
   $("lessonNext").focus({ preventScroll: true });
 }
 $("lessonNext").onclick = () => {
-  if (lessonIndex + 1 < LESSONS.length) openLesson(lessonIndex + 1);
+  const next = lessonIndex + 1;
+  if (next < LESSONS.length) bring(lessonReady(next), () => openLesson(next));
   else endPractice();
 };
 $("skip").onclick = endPractice;
@@ -259,6 +276,8 @@ function showResult({ match, winner, fresh, draw }) {
   if (arrived) $("resultNews").textContent = TEXT.result.arrived(TEXT.names[following.id]);
 
   const crowning = fresh && (allBeaten(save.wins) && !save.crowned || save.wins.size === CRYSTALS);
+  // Whoever comes next arrives while this is being read.
+  if (!pair) pictures(crowning ? champions : players(rivalById(next.rival)));
   const buttons = pair ? [
     again(true),
     button(TEXT.result.rinks, () => { openTitle(); $("pairDialog").showModal(); }),
@@ -288,15 +307,19 @@ function showResult({ match, winner, fresh, draw }) {
 $("resultDialog").addEventListener("cancel", (event) => event.preventDefault());
 $("resultDialog").addEventListener("close", () => {
   if (document.body.dataset.screen !== "match" || !table.finished || $("resultDialog").open) return;
-  if (table.match.mode === "pair") openTitle();
-  else openRivals();
+  const { mode } = table.match;
+  openTitle(); // This is where you are if you do not want to wait for the rivals.
+  if (mode === "cpu") openRivals();
 });
 
 // ---- Ending --------------------------------------------------------------------------
 
-function openEnding() {
+const openEnding = () => bring(() => inTime(champions), drawEnding);
+function drawEnding() {
   save.markCrowned();
   show("ending");
+  $("podium").innerHTML = ["green", "blue", "orange", "purple", "black"].map((color) =>
+    `<img class="p-${color}" src="./assets/game/triken-${color}-win.webp" alt="" draggable="false">`).join("");
   const { size } = save.wins;
   $("endingCrystals").querySelector("b").textContent = TEXT.rivals.crystals(size, CRYSTALS);
   $("endingMore").textContent = size === CRYSTALS ? TEXT.ending.all : TEXT.ending.more(CRYSTALS - size);
@@ -428,7 +451,6 @@ document.addEventListener("keydown", (event) => {
 
 // ---- Start ------------------------------------------------------------------------------------
 
-const POSES = ["stand", "slide", "push", "stop", "win", "lose"];
 async function start() {
   drawSettings();
   const first = pictures([
@@ -444,9 +466,8 @@ async function start() {
   openTitle();
   // The rest arrives while the title is on the screen, soonest needed first.
   story.warm().catch(() => {}); // Without a connection it is asked for again when it is needed.
-  const { color } = rivalById(nextMatch(save.wins).rival);
-  await pictures(art(...RIVALS.map((rival) => `triken-${rival.color}-stand`)));
-  await pictures(art(...[...new Set([color, "blue"])].flatMap((tint) => POSES.map((pose) => `piece-${tint}-${pose}`))));
-  await pictures(art("triken-orange-win", "triken-orange-lose"));
+  await pictures(portraits);
+  await pictures(players(rivalById(nextMatch(save.wins).rival), SECOND));
+  await pictures(moods(YOU));
 }
 start();

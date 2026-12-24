@@ -1,6 +1,7 @@
 // What the browser tests of the finished game share: a page that fails its test as
 // soon as anything in it goes wrong, every size a screen has to fit, and the
 // measuring of whether it does.
+import { createServer, get } from "node:http";
 import { expect, test as base } from "@playwright/test";
 
 export { expect };
@@ -44,6 +45,43 @@ export const test = base.extend({
     expect(errors).toEqual([]);
   }, { auto: true }],
 });
+
+/**
+ * The game over a line of its own, on which some files take their time, get lost or are never answered.
+ * Not by page.route: that also tells the browser to forget whatever it has fetched, which no player's does.
+ */
+export const farAway = test.extend({
+  line: async ({ baseURL }, use) => {
+    const line = { address: "", slow: null, lost: null, held: null };
+    const server = createServer(({ url }, answer) => {
+      const pass = () => get(new URL(url, baseURL), (found) => {
+        answer.writeHead(found.statusCode, found.headers);
+        found.pipe(answer);
+      });
+      if (line.held?.test(url)) return;
+      if (line.lost?.test(url)) answer.destroy();
+      else if (line.slow?.test(url)) setTimeout(pass, 900);
+      else pass();
+    });
+    await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+    line.address = `http://127.0.0.1:${server.address().port}/`;
+    await use(line);
+    server.closeAllConnections();
+    server.close();
+  },
+});
+
+/** Which pictures are missing in the very first frame that shows this element, or shows it with these words. */
+export const firstSight = (page, selector, words = null) => page.evaluate(([selector, words]) => new Promise((seen) => {
+  const visible = (one) => one.getClientRects().length > 0 && getComputedStyle(one).visibility === "visible";
+  (function look() {
+    const found = [...document.querySelectorAll(selector)].find((one) => visible(one) && (words === null || one.textContent === words));
+    if (!found) return void requestAnimationFrame(look);
+    seen([...found.closest("dialog, .screen").querySelectorAll("img")]
+      .filter((image) => visible(image) && !(image.complete && image.naturalWidth))
+      .map((image) => (image.getAttribute("src") ?? image.className).split("/").pop()));
+  })();
+}), [selector, words]);
 
 export const titleShown = (page) => expect(page.locator("#title")).toBeVisible({ timeout: 20000 });
 /** Opens the title with the given records; a later reload keeps what was played. */

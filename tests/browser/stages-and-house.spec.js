@@ -2,7 +2,6 @@
 // docs/design/2026-12-24-stages-and-house.md. What a stage allows and what the house
 // costs is asked of the certified modules in src/puzzle, never of the game itself.
 import { readFileSync } from "node:fs";
-import { createServer, get } from "node:http";
 import { TEXT, phrases } from "../../src/game/text.js";
 import { STAGES, openStages, stageId, turnedAction } from "../../src/game/stages.js";
 import { ART_PLACEMENTS } from "../../src/house-layered-art.js";
@@ -12,7 +11,7 @@ import {
   nextRepairMission,
 } from "../../src/puzzle/house.js";
 import { balance } from "../../src/puzzle/progress.js";
-import { EVERY_SIZE, SIZES, expect, fits, open, resize, test, titleShown } from "./game-page.js";
+import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, open, resize, test, titleShown } from "./game-page.js";
 
 // Every test has a page of its own, so they may run side by side and be shared out.
 test.describe.configure({ mode: "parallel" });
@@ -1343,40 +1342,10 @@ test("without a connection a stage says so, and comes as soon as there is one", 
   await expect(page.locator("#brokenDialog")).toBeHidden();
 });
 
-/**
- * The game over a line of its own, on which the pictures of the rinks take their time or get lost. Not by
- * page.route: that also tells the browser to forget whatever it has fetched, which no player's browser does.
- */
-const farAway = test.extend({
-  line: async ({ baseURL }, use) => {
-    const line = { address: "", rinks: "slow" };
-    const server = createServer(({ url }, answer) => {
-      const pass = () => get(new URL(url, baseURL), (found) => {
-        answer.writeHead(found.statusCode, found.headers);
-        found.pipe(answer);
-      });
-      if (!url.includes("/game/rinks/")) pass();
-      else if (line.rinks === "lost") answer.destroy();
-      else setTimeout(pass, 900);
-    });
-    await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
-    line.address = `http://127.0.0.1:${server.address().port}/`;
-    await use(line);
-    server.closeAllConnections();
-    server.close();
-  },
-});
 farAway("a slow connection shows that something is on its way, and never a rink without its picture", async ({ page, browserName, line }) => {
+  line.slow = /game\/rinks/;
   await visit(page, played(30), {}, line.address);
-  /** What is missing on the rink in the very first frame that shows this stage. */
-  const firstSight = (number) => page.evaluate((name) => new Promise((seen) => {
-    const look = () => {
-      if (document.querySelector("#puzzle").hidden || document.querySelector("#puzzleTitle small").textContent !== name) requestAnimationFrame(look);
-      else seen([...document.querySelectorAll("#puzzleBoard img")]
-        .filter((image) => image.offsetWidth && !(image.complete && image.naturalWidth)).map(({ src }) => src));
-    };
-    look();
-  }), STAGE_WORDS.name(number));
+  const missingOn = (number) => firstSight(page, "#puzzleTitle small", STAGE_WORDS.name(number));
   await act(page, "list");
   await page.locator('[data-stage="14"]').click();
   await expect(page.locator("#waitDialog")).toBeVisible();
@@ -1388,7 +1357,7 @@ farAway("a slow connection shows that something is on its way, and never a rink 
   await expect(page.locator("#waitDialog")).toBeHidden();
   await page.waitForTimeout(1300);
   await expect(page.locator("#house")).toBeVisible();
-  let missing = firstSight(12);
+  let missing = missingOn(12);
   await act(page, "list");
   await page.locator('[data-stage="12"]').click();
   await expect(page.locator("#waitDialog")).toBeVisible();
@@ -1402,20 +1371,50 @@ farAway("a slow connection shows that something is on its way, and never a rink 
     const session = await page.context().newCDPSession(page);
     for (let round = 0; round < 3; round++) await session.send("HeapProfiler.collectGarbage");
   }
-  missing = firstSight(13);
+  missing = missingOn(13);
   await enter(page, 13);
   expect(await missing).toEqual([]);
   // The picture does not come at all: a word about it, and another try when you like.
-  line.rinks = "lost";
+  line.lost = line.slow;
   await page.locator("#puzzleMenu").click();
   await page.locator("#pauseList").click();
   await page.locator('[data-stage="23"]').click();
   await expect(page.locator("#brokenDialog")).toBeVisible();
   await expect(page.locator("#waitDialog")).toBeHidden();
-  line.rinks = "slow";
-  missing = firstSight(23);
+  line.lost = null;
+  missing = missingOn(23);
   await page.locator("#brokenRetry").click();
   await onStage(page, 23);
+  expect(await missing).toEqual([]);
+});
+
+farAway("on a slow connection the designs, Triken at work and the celebration are all there at once", async ({ page, line }) => {
+  line.slow = /assets\/house|triken-orange-(push|win)/;
+  await visit(page, played(5, { repairs: 1 }), {}, line.address);
+  // What has been repaired may be changed: its other two designs have never been shown.
+  await act(page, "redo");
+  await mode(page, "redo");
+  let missing = firstSight(page, '#house[data-mode="choose"] .design');
+  await page.locator(".spot.change").first().click();
+  await expect(page.locator("#waitDialog")).toBeVisible();
+  await expect(page.locator("#house")).toHaveAttribute("data-mode", "redo");
+  expect(await missing).toEqual([]);
+  await act(page, "cancel");
+  await act(page, "home");
+  missing = firstSight(page, '#house[data-mode="choose"] .design');
+  await act(page, "repair");
+  expect(await missing).toEqual([]);
+  missing = firstSight(page, '#house[data-mode="work"] .guide');
+  await act(page, "build");
+  expect(await missing).toEqual([]);
+  await mode(page, "built");
+  // Everything is repaired, and the end has not been seen yet.
+  await page.evaluate(([key, text]) => localStorage.setItem(key, text), Object.entries(record(played(STAGES)))[0]);
+  await page.reload();
+  await titleShown(page);
+  missing = firstSight(page, "#finale .host");
+  await page.locator("#storyButton").click();
+  await expect(page.locator("#finale")).toBeVisible();
   expect(await missing).toEqual([]);
 });
 

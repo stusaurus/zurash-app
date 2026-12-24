@@ -9,7 +9,7 @@ import {
 } from "../../src/game/match.js";
 import { RINKS, RIVALS } from "../../src/game/rivals.js";
 import { TEXT } from "../../src/game/text.js";
-import { EVERY_SIZE, SIZES, expect, fits, open, resize, test, titleShown } from "./game-page.js";
+import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, open, resize, test, titleShown } from "./game-page.js";
 
 // Every test has a page of its own, so they may run side by side and be shared out.
 test.describe.configure({ mode: "parallel" });
@@ -904,6 +904,73 @@ for (const [index, { id, level }] of RIVALS.entries())
   });
 
 // ---- Older browsers ------------------------------------------------------------------------------------------------
+
+farAway("on a slow connection nobody plays against a rival who is still on the way", async ({ page, line }) => {
+  line.slow = /(piece|triken)-(green|blue|purple|black)/;
+  await page.emulateMedia({ reducedMotion: "reduce" }); // The sign does not turn while it is measured.
+  await open(page, won(["melon-0", "soda-0", "grape-0"]), line.address);
+  let missing = firstSight(page, "#rivalList .rival");
+  await page.locator("#playButton").click();
+  await expect(page.locator("#rivals")).toBeVisible();
+  expect(await missing).toEqual([]);
+  const rink = (rival) => page.locator(`[data-rival="${rival}"] .rink-button`).first();
+  // The next rival is fetched ahead, an earlier one is not: a sign says that he is on his way.
+  await rink("melon").click();
+  await expect(page.locator("#waitDialog")).toBeVisible();
+  await fits(page, "waiting for a rival");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#waitDialog")).toBeHidden();
+  await page.waitForTimeout(1300);
+  await expect(page.locator("#rivals")).toBeVisible();
+  missing = firstSight(page, "#match .piece");
+  await rink("melon").click();
+  await yourTurn(page);
+  expect(await missing).toEqual([]);
+  await page.locator("#menuButton").click();
+  await page.locator("#quitButton").click();
+  // One who does not arrive at all: a word about it, and another try when you like.
+  await page.locator("#playButton").click();
+  line.lost = /piece-purple/;
+  await rink("grape").click();
+  await expect(page.locator("#brokenDialog")).toBeVisible();
+  for (const size of EVERY_SIZE) {
+    await resize(page, size);
+    await fits(page, `a rival who does not arrive ${size}`);
+  }
+  line.lost = null;
+  missing = firstSight(page, "#match .piece");
+  await page.locator("#brokenRetry").click();
+  await yourTurn(page);
+  expect(await missing).toEqual([]);
+  await expect(page.locator("#card1 .name")).toHaveText(TEXT.names.grape);
+});
+
+farAway("the ending begins with all five of them on the podium", async ({ page, line }) => {
+  line.slow = /triken-\w+-win/;
+  await open(page, won(RIVALS.map(({ id }) => `${id}-0`)), line.address);
+  const missing = firstSight(page, "#ending .podium");
+  await page.locator("#playButton").click();
+  await expect(page.locator("#ending")).toBeVisible();
+  expect(await missing).toEqual([]);
+  await expect(page.locator("#ending .podium img")).toHaveCount(1 + RIVALS.length);
+});
+
+farAway("whoever leaves a result by the browser's own way, and then does not wait for the rivals, is at the title", async ({ page, line }) => {
+  const { action, storage } = oneMoveBefore(0, { mode: "cpu", rival: "melon", layout: 0 });
+  line.lost = /triken-(blue|purple|black)-stand/;
+  await open(page, { ...won([]), ...storage }, line.address);
+  await page.locator("#playButton").click();
+  await yourTurn(page);
+  [line.held, line.lost] = [line.lost, null];
+  await act(page, action);
+  await expect(page.locator("#resultDialog")).toBeVisible({ timeout: 15000 });
+  // What a second Back gesture does, whatever the page says.
+  await page.evaluate(() => document.querySelector("#resultDialog").close());
+  await expect(page.locator("#waitDialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#waitDialog")).toBeHidden();
+  await titleShown(page);
+});
 
 test("a browser that lacks the newest units and functions draws the same screens", async ({ page, request }) => {
   const css = await (await request.get("/game.css")).text();

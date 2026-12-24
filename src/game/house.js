@@ -9,7 +9,7 @@ import {
 } from "../puzzle/house.js";
 import { balance } from "../puzzle/progress.js";
 import { flyStar, groundFlights } from "./flight.js";
-import { pictures } from "./pictures.js";
+import { art as pictureOf, inTime, pictures } from "./pictures.js";
 import { STAGES } from "./stages.js";
 import { TEXT, phrases } from "./text.js";
 
@@ -60,9 +60,11 @@ function drawing(state, scene) {
     .replace(/\s(?:xlink:)?href="#([^"]+)"/g, ` href="#${own}-$1"`)
     .replace(/ role="img" aria-label="[^"]*"/, ' aria-hidden="true"');
 }
+/** Triken at work, and pleased with it. */
+const HOST = pictureOf("triken-orange-push", "triken-orange-win");
 const filesOf = (markup) => [...new Set([...markup.matchAll(/<image href="([^"]+)"/g)].map(([, file]) => file))];
 
-export function createHouse({ $, save, sound, sky, calm, show, onStage, onList, onBack, onFinale }) {
+export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, onList, onBack, onFinale }) {
   const words = TEXT.house;
   const view = $("housePicture");
   const panel = $("housePanel");
@@ -287,17 +289,23 @@ export function createHouse({ $, save, sound, sky, calm, show, onStage, onList, 
 
   // ---- Repairing and changing -----------------------------------------------------------------
 
+  /** The house in each of the three designs. */
+  const designsIn = (state, task, place) => [0, 1, 2].map((style) => drawing(withDesign(state, task, style), place));
+
   function choose(task) {
     const { done, styles } = save.home.home;
-    epoch++;
+    const id = ++epoch;
     // The three things at the entrance are seen from outside and from the hall.
-    if (!tasksIn(scene).includes(task)) scene = sceneOf(task);
-    mode = "choose";
-    choice = { task, style: styles[task.id] ?? 0, free: done[task.id] === true };
-    pictures([0, 1, 2].flatMap((style) => filesOf(drawing(withDesign(save.home, task, style), scene))));
-    lookAt(task);
-    draw();
-    paint();
+    const place = tasksIn(scene).includes(task) ? scene : sceneOf(task);
+    bring(() => inTime([...HOST, ...designsIn(save.home, task, place).flatMap(filesOf)]), () => {
+      if (id !== epoch) return;
+      scene = place;
+      mode = "choose";
+      choice = { task, style: styles[task.id] ?? 0, free: done[task.id] === true };
+      lookAt(task);
+      draw();
+      paint();
+    });
   }
 
   function tryOn(style) {
@@ -504,7 +512,7 @@ export function createHouse({ $, save, sound, sky, calm, show, onStage, onList, 
     /** Resolves to the finished house from outside, for the celebration. */
     async portrait() {
       const markup = drawing(save.home, "exterior");
-      await pictures(filesOf(markup));
+      await pictures([...HOST, ...filesOf(markup)]);
       return markup;
     },
     stop() {
@@ -512,13 +520,12 @@ export function createHouse({ $, save, sound, sky, calm, show, onStage, onList, 
       sweeping++;
       groundFlights();
     },
-    /** Fetches the painting that the next visit begins with. */
+    /** Fetches what the next visit begins with. */
     preload() {
       const { state, mission, place } = plan();
       const markup = [drawing(state, place)];
-      if (mission.state === "ready")
-        markup.push(...[0, 1, 2].map((style) => drawing(withDesign(state, mission.task, style), place)));
-      return pictures(markup.flatMap(filesOf));
+      if (mission.state === "ready") markup.push(...designsIn(state, mission.task, place));
+      return pictures([...HOST, ...markup.flatMap(filesOf)]);
     },
   };
 }

@@ -3,6 +3,9 @@
 import { LAYOUTS } from "../engine.js";
 
 export const YOU = { color: "orange" };
+/** Who stands across from you if it is no rival: the second player, or the partner in practice. */
+export const SECOND = { color: "blue" };
+export const PARTNER = { color: "green" };
 
 export const RIVALS = [
   { id: "melon", color: "green", level: "random" },

@@ -11,7 +11,7 @@ import {
   playSlide, shiftWall, slideMoves, undo, wallMoves,
 } from "./match.js";
 import { createRivalBrain } from "./rival-brain.js";
-import { RINKS, YOU, rivalById } from "./rivals.js";
+import { PARTNER, RINKS, SECOND, YOU, rivalById } from "./rivals.js";
 import { TEXT } from "./text.js";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -55,7 +55,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     ? TEXT.names.pair[player]
     : player ? TEXT.names[match.rival] : TEXT.match.you;
   const colorOf = (player) => player === 0 ? YOU.color
-    : match.mode === "cpu" ? rivalById(match.rival).color : lesson ? "green" : "blue";
+    : (match.mode === "cpu" ? rivalById(match.rival) : lesson ? PARTNER : SECOND).color;
 
   function drawCards() {
     for (const [player, card] of cards.entries()) {
@@ -301,7 +301,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     lesson = LESSONS[index];
     match = createMatch({ mode: "pair", layout: lesson.board });
     screen.dataset.kind = "practice";
-    board.mount(match.base, { colors: [YOU.color, "green"], rival: lesson.rival });
+    board.mount(match.base, { colors: [YOU.color, PARTNER.color], rival: lesson.rival });
     drawTurn();
     $("undo").classList.remove("called");
     offerTurn();
