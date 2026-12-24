@@ -18,6 +18,16 @@ const SIZES = [[320, 568], [360, 640], [390, 664], [390, 844], [844, 390], [768,
 // Phones that lay something over the page: width, height, then what is covered
 // at the top, right, bottom and left. An app with its bar, and Safari sideways.
 const COVERED = [[390, 844, 103, 0, 34, 0], [844, 345, 0, 59, 21, 59]];
+const TABLETS = [[1024, 768], [1180, 820]];
+const EVERY_SIZE = [...SIZES, ...TABLETS, ...COVERED];
+/** Every piece of advice, as it reads for a finger and for a mouse. */
+const forBoth = (lines) => [...new Set(lines.flatMap((line) => [line, TEXT.match.forMouse(line)]))];
+const ADVICE = forBoth([
+  ...["start", "picked", "shifted", "thinking", "repeat", "noSlide", "trap", "pass", "wallStuck", "wallBlocked",
+    "wallDone", "stuck", "forgetful"].map((name) => TEXT.match[name]),
+  ...Object.values(TEXT.names).flat().map(TEXT.match.star),
+]);
+const LESSONS = forBoth([TEXT.practice.slide, TEXT.practice.wall, TEXT.practice.rival].flatMap(Object.values));
 const won = (wins, more = {}) =>
   ({ [PROGRESS]: JSON.stringify({ wins, practiced: true, crowned: false, ...more }) });
 
@@ -199,6 +209,7 @@ test("advice speaks of clicking to a mouse and of tapping to a finger", async ({
       dispatchEvent(new PointerEvent("pointerdown", { pointerType: type }));
     }, pointerType);
     await press("#howtoButton");
+    await expect(page.locator("#howtoDialog .note:visible")).toHaveText(new RegExp(`${word}すると滑る`));
     await press("#practiceButton");
     await expect(prompt).toContainText(`光る星を${word}！`);
     await press('.stop[data-dir="1"]');
@@ -392,8 +403,8 @@ test("no sound exists before the first touch, and one switch silences everything
 // ---- 6. Every screen size --------------------------------------------------------------------
 
 /** Nothing scrolls, nothing sticks out, and every target is large enough. */
-async function fits(page, name, least = 44) {
-  const report = await page.evaluate(() => {
+async function fits(page, name, least = 44, advice = []) {
+  const report = await page.evaluate((advice) => {
     const dialog = document.querySelector("dialog[open]");
     const root = dialog ?? document.querySelector(".screen:not([hidden])");
     const field = document.querySelector(".field");
@@ -410,6 +421,7 @@ async function fits(page, name, least = 44) {
     };
     const meet = (a, b) => a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
     const shown = (selector) => [...root.querySelectorAll(selector)].filter((one) => one.getClientRects().length);
+    const visible = (one) => getComputedStyle(one).visibility === "visible";
     /** A line may only end after punctuation, at a space or where the text allows it. */
     const torn = (one) => {
       const words = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
@@ -421,7 +433,7 @@ async function fits(page, name, least = 44) {
           range.setEnd(node, i + 1);
           const letter = [...range.getClientRects()].filter(({ width }) => width).pop();
           if (!letter) continue;
-          if (i && last && letter.top > last.bottom - 6 && !/[\s\u200b、。！？…]/.test(node.data[i - 1])) return true;
+          if (i && last && letter.top > (last.top + last.bottom) / 2 && !/[\s\u200b、。！？…]/.test(node.data[i - 1])) return true;
           last = letter;
         }
       return false;
@@ -449,9 +461,10 @@ async function fits(page, name, least = 44) {
       loose: dialog ? empty(dialog) : 0,
       crossed: [
         ...shown(".card").filter((card) => meet(words(card.querySelector(".name")), box(card.querySelector(".stars")))),
-        // A name between two buttons is there in full or not at all.
-        ...shown(".bar h2").filter((name) => words(name).top < box(name).bottom - 4 &&
-          (words(name).left < box(name).left - 1 || words(name).right > box(name).right + 1)),
+        // The heading of a screen stands clear of the buttons beside it.
+        ...shown(".bar h2").filter(visible).filter((title) => words(title).left < box(title).left - 1 ||
+          words(title).right > box(title).right + 1 || words(title).bottom > box(title).bottom + 8 ||
+          [...title.parentElement.querySelectorAll("button, .crystals")].some((one) => meet(box(one), words(title)))),
         ...shown(".say").filter((bubble) => meet(box(bubble), words(bubble.parentElement.querySelector(".name")))),
         ...shown(".flag").filter((flag) => meet(box(flag), words(flag.parentElement.querySelector(".who")))),
         ...shown(".rink-button span").filter((label) => words(label).width > label.parentElement.clientWidth),
@@ -462,6 +475,16 @@ async function fits(page, name, least = 44) {
         ...shown(".prize b").filter((prize) => words(prize).height > 30 || words(prize).right > box(prize.parentElement).right - 4),
       ].map((one) => `${one.id || one.getAttribute("class") || one.tagName} ${one.textContent}`),
     };
+    // Only a phone held sideways has no room for the name of the rink.
+    report.named = (innerWidth > innerHeight && innerHeight <= 480) || shown(".match .bar h2").every(visible);
+    const prompt = document.querySelector("#prompt");
+    const standing = prompt.textContent;
+    const neighbours = shown(".card, .rink, .takeback, .skip, .bar button");
+    report.clumsy = advice.filter((line) => {
+      prompt.textContent = line;
+      return torn(prompt) || root.scrollHeight > root.clientHeight || neighbours.some((one) => meet(box(one), words(prompt)));
+    });
+    prompt.textContent = standing;
     const inside = [...targets, ...shown("h2, p:not(#log), .card, .rink, .stars, .portrait, .podium img")];
     const leaves = (one) => {
       const { left, top, right, bottom, width, height } = box(one);
@@ -481,7 +504,7 @@ async function fits(page, name, least = 44) {
     // The result lets Triken rise above its panel, so only its buttons count.
     report.high = dialog?.matches(".result") ? 0 : Math.max(...moments.map(({ high }) => high));
     return report;
-  });
+  }, advice);
   expect(report.wide, `${name}: sideways scrolling`).toBeLessThanOrEqual(0);
   expect(report.high, `${name}: scrolling`).toBeLessThanOrEqual(0);
   expect(report.top, `${name}: cut off above`).toBeGreaterThanOrEqual(0);
@@ -491,6 +514,8 @@ async function fits(page, name, least = 44) {
   expect(report.small, `${name}: small targets`).toEqual([]);
   expect(report.loose, `${name}: taller than what it holds`).toBeLessThan(2);
   expect(report.crossed, `${name}: something covers something else`).toEqual([]);
+  expect(report.named, `${name}: the name of the rink`).toBe(true);
+  expect(report.clumsy, `${name}: advice that is torn or gets in the way`).toEqual([]);
   if (name === "match") expect(report.cell).toBeGreaterThanOrEqual(least);
 }
 
@@ -502,7 +527,7 @@ async function resize(page, [width, height, ...covered]) {
   }, covered);
 }
 
-for (const [width, height, ...covered] of [...SIZES, ...COVERED])
+for (const [width, height, ...covered] of EVERY_SIZE)
   test(`title, rivals, match and result fit ${width}×${height}${covered.length ? ` with ${covered} covered` : ""}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const { action, storage } = oneMoveBefore(0, { mode: "cpu", rival: "melon", layout: 1 });
@@ -517,7 +542,7 @@ for (const [width, height, ...covered] of [...SIZES, ...COVERED])
     await page.locator("#rivalsBack").click();
     await page.locator("#playButton").click();
     await yourTurn(page);
-    await fits(page, "match", least);
+    await fits(page, "match", least, ADVICE);
     await act(page, action);
     await expect(page.locator("#resultDialog")).toBeVisible({ timeout: 15000 });
     await expect(page.locator("#resultNews")).toBeVisible();
@@ -541,7 +566,7 @@ for (const [width, height, ...covered] of [...SIZES, ...COVERED])
     await page.waitForTimeout(350);
     await page.locator("#practiceButton").click();
     await yourTurn(page);
-    await fits(page, "match", least);
+    await fits(page, "match", least, LESSONS);
     await page.locator("#skip").click();
     await page.locator("#pairButton").click();
     await page.waitForTimeout(350);
@@ -554,7 +579,7 @@ test("the ending and everything a rival says fit every size", async ({ page }) =
   await open(page, { ...won(["melon-0", "soda-0", "grape-0"]), ...storage });
   await page.locator("#playButton").click();
   await yourTurn(page);
-  for (const size of [...SIZES, ...COVERED]) {
+  for (const size of EVERY_SIZE) {
     await resize(page, size);
     for (const { id } of RIVALS)
       for (const words of [TEXT.hello[id], TEXT.cheer[id], TEXT.sigh[id]]) {
@@ -569,7 +594,7 @@ test("the ending and everything a rival says fit every size", async ({ page }) =
   await act(page, action);
   await page.locator("#resultButtons .btn").first().click();
   await expect(page.locator("#ending")).toBeVisible();
-  for (const size of [...SIZES, ...COVERED]) {
+  for (const size of EVERY_SIZE) {
     await resize(page, size);
     await fits(page, `ending at ${size}`);
   }

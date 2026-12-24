@@ -34,8 +34,14 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
   const restTimers = [0, 0];
   // The title already says so when nothing can be stored from the start.
   let warned = !save.lasting;
-  let finger = matchMedia("(pointer: coarse)").matches;
-  addEventListener("pointerdown", (event) => { finger = event.pointerType !== "mouse"; }, true);
+  // All advice is worded for what was used last: a finger or a mouse.
+  let finger;
+  const use = (touch) => {
+    finger = touch;
+    document.body.dataset.pointer = touch ? "finger" : "mouse";
+  };
+  use(matchMedia("(pointer: coarse)").matches);
+  addEventListener("pointerdown", (event) => use(event.pointerType !== "mouse"), true);
 
   const board = createBoard($("board"), {
     calm,

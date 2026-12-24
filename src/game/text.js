@@ -90,7 +90,7 @@ export const TEXT = breakable({
     wallStuck: "この壁は、|いまは|動かせないよ",
     wallBlocked: "壁は、|そっちには|動かせないよ",
     wallDone: "壁をずらせるのは、|1回に1つだけ。|つぎは滑ろう",
-    stuck: "だれも動けなくなったので、引き分け！",
+    stuck: "だれも|動けなくなったので、|引き分け！",
     forgetful: "この端末に|記録を|残せなくなったよ",
     board: "氷の盤",
     slideTo: (dir, star) => `${SIDES[dir]}へ滑る${star ? "（星が取れる）" : ""}`,
