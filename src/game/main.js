@@ -1,7 +1,7 @@
 // The finished game: title, practice, rivals, match, result and ending.
 import { LAYOUTS } from "../engine.js";
 import { LESSONS } from "./lessons.js";
-import { createMatch } from "./match.js";
+import { createMatch, isUnderway } from "./match.js";
 import {
   CRYSTALS, RINKS, RIVALS, allBeaten, nextMatch, rivalById, unlocked, winKey,
 } from "./rivals.js";
@@ -51,24 +51,35 @@ function show(name) {
 
 function openTitle() {
   show("title");
-  const kept = save.loadMatch();
+  const kept = save.loadMatch("cpu");
   $("playButton").textContent = kept ? TEXT.title.resume : TEXT.title.play;
   $("rivalsButton").hidden = !kept;
   $("forgetful").hidden = save.lasting;
 }
 
 $("playButton").onclick = () => {
-  const kept = save.loadMatch();
+  const kept = save.loadMatch("cpu");
   if (kept) return resume(kept);
   if (!save.practiced) return startPractice("play");
   openRivals();
 };
 $("rivalsButton").onclick = () => (save.practiced ? openRivals() : startPractice("play"));
-$("pairButton").onclick = () => $("pairDialog").showModal();
+$("pairButton").onclick = () => startAnew("pair", () => $("pairDialog").showModal());
 
 function resume(match) {
   show("match");
   table.open(match);
+}
+
+/** A new match ends the unfinished one of the same mode, so offer that first. */
+function startAnew(mode, start) {
+  const kept = save.loadMatch(mode);
+  if (!kept) return start();
+  const dialog = $("replaceDialog");
+  $("replaceWhich").textContent = mode === "pair" ? TEXT.replace.pair : TEXT.replace.cpu(TEXT.names[kept.rival]);
+  $("replaceResume").onclick = () => resume(kept);
+  $("replaceStart").onclick = () => { dialog.close(); start(); };
+  dialog.showModal();
 }
 
 function startMatch(rival, layout) {
@@ -122,7 +133,9 @@ function openRivals() {
 }
 $("rivalList").onclick = (event) => {
   const button = event.target.closest(".rink-button");
-  if (button) startMatch(button.closest(".rival").dataset.rival, Number(button.dataset.layout));
+  if (!button) return;
+  const { rival } = button.closest(".rival").dataset;
+  startAnew("cpu", () => startMatch(rival, Number(button.dataset.layout)));
 };
 $("rivalsBack").onclick = openTitle;
 
@@ -191,7 +204,7 @@ function showResult({ match, winner, fresh, draw }) {
     `./assets/game/triken-${pair && winner === 1 ? "blue" : "orange"}-${draw ? "stand" : won ? "win" : "lose"}.webp`;
   const { scores } = match.base;
   $("resultScore").innerHTML = [0, 1].map((player) =>
-    `<span data-color="${player ? (rival?.color ?? "blue") : "orange"}">${pair ? TEXT.names.pair[player] : player ? TEXT.names[match.rival] : TEXT.names.you} <b>${scores[player]}</b></span>`).join("<i></i>");
+    `<span data-color="${player ? (rival?.color ?? "blue") : "orange"}">${pair ? TEXT.names.pair[player] : player ? TEXT.names[match.rival] : TEXT.match.you} <b>${scores[player]}</b></span>`).join("<i></i>");
   $("resultWords").hidden = pair || Boolean(draw);
   $("resultWords").dataset.color = rival?.color ?? "";
   if (rival && !draw)
@@ -314,13 +327,16 @@ $("eraseYes").onclick = () => {
 
 $("menuButton").onclick = openMenu;
 function openMenu() {
+  if (table.finished) return; // The result is about to open.
   const practice = $("match").dataset.kind === "practice";
-  $("menuKept").hidden = practice || !save.lasting;
+  $("menuKept").textContent = practice ? "" : !save.lasting ? TEXT.title.forgetful
+    : isUnderway(table.match) ? TEXT.menu.kept : "";
   $("restartButton").hidden = practice;
   $("menuDialog").showModal();
 }
 $("restartButton").onclick = () => {
   const { mode, rival, layout, starter } = table.match;
+  save.dropMatch(mode);
   if (mode === "pair") startPair(layout, starter);
   else startMatch(rival, layout);
 };

@@ -232,7 +232,7 @@ export function createBoard(root, { calm, on }) {
   field.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button > 0) return;
     pressedAt = performance.now();
-    if (!offer) return on.early();
+    if (!offer) return;
     const cell = cellAt(event);
     const wall = offer.state.walls.indexOf(cell);
     press = {
@@ -298,11 +298,12 @@ export function createBoard(root, { calm, on }) {
   field.addEventListener("pointercancel", drop);
   field.addEventListener("pointerleave", () => { if (!press) emphasize(-1); });
 
-  // Keyboard and assistive technology press the buttons themselves.
+  // Keyboard and assistive technology press the buttons themselves. The click
+  // that follows a finger or mouse press has been answered above already.
   field.addEventListener("click", (event) => {
     const button = event.target.closest("button");
-    if (!button || !offer || performance.now() - pressedAt < 600) return;
-    tap(Number(button.dataset.cell));
+    const echo = event.detail > 0 && performance.now() - pressedAt < 600;
+    if (button && offer && !echo) tap(Number(button.dataset.cell));
   });
 
   /** An arrow key or a swipe: moves the chosen wall, otherwise slides. */
@@ -342,6 +343,10 @@ export function createBoard(root, { calm, on }) {
     if (face) piece.dataset.face = face;
   }
   const faceFor = (dir) => (dir === RIGHT ? "right" : dir === LEFT ? "left" : undefined);
+  /** Ends the pose after a stop or a star, never one of a new movement. */
+  function relax(player) {
+    if (["stop", "win"].includes(pieces[player]?.dataset.pose)) pose(player, "stand");
+  }
 
   function nudge(player, dir) {
     const { dx, dy } = DIRS[dir];
@@ -389,6 +394,8 @@ export function createBoard(root, { calm, on }) {
     pose(player, "slide", faceFor(dir));
     clearTrail();
     await run(body, [{ scale: "1 1" }, { scale: "1.07 .9" }], { duration: 85, easing: "ease-out" });
+    // Another match may have been set up in the meantime.
+    if (!piece.isConnected) return;
     const pace = { duration: travel, easing: "cubic-bezier(.42,.06,.76,.92)" };
     for (const line of trail(player, from, to))
       run(line, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], pace);
@@ -398,7 +405,7 @@ export function createBoard(root, { calm, on }) {
       const started = performance.now();
       const puff = () => {
         const t = (performance.now() - started) / travel;
-        if (t >= 1 || piece.dataset.pose !== "slide") return;
+        if (t >= 1 || !piece.isConnected) return;
         spray.burst({
           x: column(from) + 0.5 + dx * cells * t - dx * 0.25,
           y: row(from) + 0.88 + dy * cells * t,
@@ -411,6 +418,7 @@ export function createBoard(root, { calm, on }) {
       body.animate([{ rotate: "0deg" }, { rotate: `${lean}deg`, offset: 0.3 }, { rotate: `${lean}deg` }], { duration: travel });
     }
     await run(piece, [{ transform: place(from) }, { transform: place(to) }], pace);
+    if (!piece.isConnected) return;
     put(piece, to, 2);
     pose(player, "stop");
     spray.burst({ x: column(to) + 0.5 + dx * 0.34, y: row(to) + 0.86 + dy * 0.1, count: 12,
@@ -476,10 +484,9 @@ export function createBoard(root, { calm, on }) {
   }
 
   return {
-    mount, sync, propose, steer, pick, pose, shift, slide, takeStar, point, clearTrail, nudge, drop,
+    mount, sync, propose, steer, pick, pose, relax, shift, slide, takeStar, point, clearTrail, drop,
     get picked() { return picked; },
     get offered() { return offer !== null; },
-    pieceBox: (player) => pieces[player].getBoundingClientRect(),
     spray,
   };
 }

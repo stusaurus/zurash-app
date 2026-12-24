@@ -222,15 +222,15 @@ test("progress lasts, never shrinks, and ignores what it does not know", () => {
 test("a match in progress is kept and dropped; settings survive a reset", () => {
   const storage = fakeStorage();
   const save = openSave(storage);
-  assert.equal(save.loadMatch(), null);
+  assert.equal(save.loadMatch("cpu"), null);
   const match = playOut(cpuMatch(), seeded(8), 3);
   save.keepMatch(match);
-  assert.deepEqual(openSave(storage).loadMatch(), match);
+  assert.deepEqual(openSave(storage).loadMatch("cpu"), match);
   save.changeSettings({ sound: false, motion: "calm" });
   save.addWin("melon", 0);
   save.reset();
   const fresh = openSave(storage);
-  assert.equal(fresh.loadMatch(), null);
+  assert.equal(fresh.loadMatch("cpu"), null);
   assert.equal(fresh.wins.size, 0);
   assert.deepEqual(fresh.settings, { sound: false, motion: "calm" });
   assert.ok([...storage.data.keys()].every((k) => k.startsWith("zurash-game-")));
@@ -240,15 +240,61 @@ test("a device without storage, or one that fills up, still plays on", () => {
   const save = openSave(null);
   assert.equal(save.lasting, false);
   save.addWin("melon", 0);
-  save.keepMatch(cpuMatch());
+  save.keepMatch(playOut(cpuMatch(), seeded(8), 1));
   assert.ok(save.wins.has("melon-0"));
-  assert.ok(save.loadMatch());
+  assert.ok(save.loadMatch("cpu"));
   const full = openSave(fakeStorage(1));
   full.addWin("melon", 0);
   assert.equal(full.lasting, true);
   full.addWin("soda", 0);
   assert.equal(full.lasting, false);
   assert.deepEqual([...full.wins].sort(), ["melon-0", "soda-0"]);
+});
+
+test("a device that fills up in the middle forgets neither the match nor the wins", () => {
+  const storage = fakeStorage();
+  const save = openSave(storage);
+  const early = playOut(cpuMatch(), seeded(8), 2);
+  save.addWin("melon", 0);
+  save.keepMatch(early);
+  const { setItem } = storage;
+  storage.setItem = () => { throw Error("full"); };
+  save.changeSettings({ sound: false });
+  assert.equal(save.lasting, false, "the player is told");
+  assert.deepEqual(save.loadMatch("cpu"), early, "what had been stored is still found");
+  const later = playOut(cpuMatch(), seeded(8), 3);
+  save.keepMatch(later);
+  save.addWin("soda", 0);
+  assert.deepEqual(save.loadMatch("cpu"), later);
+  assert.deepEqual([...save.wins].sort(), ["melon-0", "soda-0"]);
+  save.dropMatch("cpu");
+  assert.equal(openSave(storage).loadMatch("cpu"), null, "a finished match does not come back");
+  storage.setItem = setItem;
+  save.changeSettings({ sound: true });
+  save.addWin("soda", 0);
+  assert.equal(save.lasting, true, "once there is room again everything is stored");
+  assert.deepEqual([...openSave(storage).wins].sort(), ["melon-0", "soda-0"]);
+});
+
+test("a match against the CPU and a match for two are kept side by side", () => {
+  const storage = fakeStorage();
+  const save = openSave(storage);
+  const cpu = playOut(cpuMatch(), seeded(8), 3);
+  const pair = playOut(createMatch({ mode: "pair", layout: 2 }), seeded(9), 2);
+  save.keepMatch(cpu);
+  save.keepMatch(pair);
+  assert.deepEqual(openSave(storage).loadMatch("cpu"), cpu);
+  assert.deepEqual(openSave(storage).loadMatch("pair"), pair);
+  save.dropMatch("pair");
+  assert.equal(save.loadMatch("pair"), null);
+  assert.deepEqual(save.loadMatch("cpu"), cpu);
+  save.keepMatch(undo(undo(pair)));
+  assert.equal(save.loadMatch("pair"), null, "back at the start there is nothing to go on with");
+  save.keepMatch(shiftWall(createMatch({ mode: "pair", layout: 2 }), wallMoves(pair)[0]));
+  assert.ok(save.loadMatch("pair").shifted, "a shifted wall alone is worth keeping");
+  save.reset();
+  assert.equal(save.loadMatch("cpu"), null);
+  assert.equal(save.loadMatch("pair"), null);
 });
 
 const legal = (state, action) =>

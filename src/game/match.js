@@ -38,6 +38,8 @@ const setupOf = ({ mode, rival, layout, starter, seed }) => ({
 });
 
 export const isOver = (match) => match.base.winner !== null;
+/** Something has been done in this match that would be missed. */
+export const isUnderway = (match) => match.log.length > 0 || match.shifted !== null;
 /** Never seen in play, but a match without any legal action must still end. */
 export const isStuck = (match) => !isOver(match) && actions(match.base).length === 0;
 export const isRivalTurn = (match) =>

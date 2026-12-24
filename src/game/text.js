@@ -6,7 +6,6 @@ const t = ([words]) => words.replaceAll("|", "\u200b");
 
 export const TEXT = {
   names: {
-    you: "トリケン",
     melon: "メロン",
     soda: "ソーダ",
     grape: "グレープ",
@@ -67,10 +66,9 @@ export const TEXT = {
     soundOff: "音を出す",
     undo: "もどす",
     score: (name, n) => `${name}の星 ${n}こ`,
-    yourTurn: "あなたの番",
     theirTurn: (name) => `${name}の番`,
-    start: "滑る先をタップ！ 先に壁を1つ動かせるよ",
-    startKeys: "滑る先をクリック！ 先に壁を1つ動かせるよ",
+    start: t`丸い印をタップ！ 先に壁を1つ|動かせるよ`,
+    startKeys: t`丸い印をクリック！ 先に壁を1つ|動かせるよ`,
     picked: "矢印をタップして、壁をずらそう",
     pickedKeys: "矢印をクリックして、壁をずらそう",
     shifted: "壁をずらした！ つぎは滑ろう",
@@ -84,6 +82,7 @@ export const TEXT = {
     wallBlocked: t`壁は、|そっちには|動かせないよ`,
     wallDone: t`壁をずらせるのは、|1回に1つだけ。|つぎは滑ろう`,
     stuck: "だれも動けなくなったので、引き分け！",
+    forgetful: t`この端末に|記録を|残せなくなったよ`,
     board: "氷の盤",
     slideTo: (dir, star) => `${SIDES[dir]}へ滑る${star ? "（星が取れる）" : ""}`,
     wallAt: (row, column) => `上から${row}、左から${column}の壁`,
@@ -95,7 +94,6 @@ export const TEXT = {
   },
 
   practice: {
-    title: "れんしゅう",
     skip: "とばす",
     count: (n, all) => `れんしゅう ${n}／${all}`,
     slide: {
@@ -157,6 +155,15 @@ export const TEXT = {
     kept: t`この対戦は、|あとで|続きから遊べます。`,
   },
 
+  replace: {
+    title: "つづきから遊ぶ？",
+    cpu: (name) => `${name}との対戦が、\u200b途中です。`,
+    pair: t`ふたりの対戦が、|途中です。`,
+    lost: t`新しく始めると、|そのつづきは|消えます。`,
+    resume: "つづきから",
+    start: "新しく始める",
+  },
+
   howto: {
     title: "あそびかた",
     rules: [
@@ -183,7 +190,6 @@ export const TEXT = {
     eraseAsk: t`勝った記録と|雪の結晶が、|ぜんぶ消えます。|本当に消しますか？`,
     eraseYes: "消す",
     eraseNo: "やめる",
-    erased: "記録を消しました。",
     close: "とじる",
   },
 };

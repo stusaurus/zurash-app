@@ -114,7 +114,7 @@
       <button id="menuSettings" class="btn ice" type="button" data-text="title.settings"></button>
       <button id="quitButton" class="btn ice" type="button" data-text="menu.quit"></button>
     </div>
-    <p id="menuKept" class="note" data-text="menu.kept"></p>
+    <p id="menuKept" class="note"></p>
   </dialog>
 
   <dialog id="pairDialog" class="panel" aria-labelledby="pairTitle">
@@ -122,6 +122,16 @@
     <p data-text="pair.lead"></p>
     <div id="pairRinks" class="rinks wide"></div>
     <div class="buttons"><button class="btn ice" type="button" data-close data-text="rivals.back"></button></div>
+  </dialog>
+
+  <dialog id="replaceDialog" class="panel" aria-labelledby="replaceTitle">
+    <h2 id="replaceTitle" data-text="replace.title"></h2>
+    <p id="replaceWhich"></p>
+    <p class="note" data-text="replace.lost"></p>
+    <div class="buttons">
+      <button id="replaceResume" class="btn" type="button" data-text="replace.resume"></button>
+      <button id="replaceStart" class="btn ice" type="button" data-text="replace.start"></button>
+    </div>
   </dialog>
 
   <dialog id="howtoDialog" class="panel howto" aria-labelledby="howtoTitle">

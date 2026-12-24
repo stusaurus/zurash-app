@@ -1,10 +1,11 @@
 // Everything the finished game remembers, kept apart from the adventure's keys.
 // A device that refuses storage still plays; it only forgets on closing.
 import { RINKS, RIVALS, winKey } from "./rivals.js";
-import { restore, serialize } from "./match.js";
+import { isUnderway, restore, serialize } from "./match.js";
 
 const PROGRESS = "zurash-game-progress-v1";
-const MATCH = "zurash-game-match-v1";
+/** A match against a rival and a match for two do not replace each other. */
+const MATCHES = { cpu: "zurash-game-match-v1", pair: "zurash-game-pair-v1" };
 const SETTINGS = "zurash-game-settings-v1";
 const KNOWN_WINS = new Set(
   RIVALS.flatMap((rival) => RINKS.map(({ layout }) => winKey(rival.id, layout))),
@@ -23,31 +24,27 @@ export function browserStorage() {
 }
 
 export function openSave(storage = browserStorage()) {
-  const memory = new Map();
-  let lasting = storage !== null;
+  // What the device did not take. It counts until the page closes and is
+  // offered again with every later change, in case there is room by then.
+  const refused = new Map();
 
   function read(name) {
     try {
-      const text = lasting ? storage.getItem(name) : memory.get(name);
+      const text = refused.has(name) ? refused.get(name) : storage.getItem(name);
       return text ? JSON.parse(text) : null;
     } catch {
       return null;
     }
   }
   function write(name, value) {
-    const text = value === null ? null : JSON.stringify(value);
-    if (lasting) {
+    refused.set(name, value === null ? null : JSON.stringify(value));
+    for (const [waiting, text] of refused) {
       try {
-        if (text === null) storage.removeItem(name);
-        else storage.setItem(name, text);
-        return;
-      } catch {
-        // The device filled up or withdrew storage mid-game: carry on in memory.
-        lasting = false;
-      }
+        if (text === null) storage.removeItem(waiting);
+        else storage.setItem(waiting, text);
+        refused.delete(waiting);
+      } catch { /* Full, withdrawn or never there: the game goes on. */ }
     }
-    if (text === null) memory.delete(name);
-    else memory.set(name, text);
   }
 
   function readProgress() {
@@ -81,7 +78,8 @@ export function openSave(storage = browserStorage()) {
   };
 
   return {
-    get lasting() { return lasting; },
+    /** False as long as something would be forgotten on closing. */
+    get lasting() { return storage !== null && refused.size === 0; },
     get wins() { return progress.wins; },
     get practiced() { return progress.practiced; },
     get crowned() { return progress.crowned; },
@@ -99,12 +97,18 @@ export function openSave(storage = browserStorage()) {
       Object.assign(settings, change);
       write(SETTINGS, settings);
     },
-    loadMatch: () => restore(read(MATCH)),
-    keepMatch(match) { write(MATCH, serialize(match)); },
-    dropMatch() { write(MATCH, null); },
+    /** The unfinished match of a mode ("cpu" or "pair"), or null. */
+    loadMatch(mode) {
+      const match = restore(read(MATCHES[mode]));
+      return match?.mode === mode && isUnderway(match) ? match : null;
+    },
+    /** Taking back the very first action leaves nothing to go on with. */
+    keepMatch(match) {
+      write(MATCHES[match.mode], isUnderway(match) ? serialize(match) : null);
+    },
+    dropMatch(mode) { write(MATCHES[mode], null); },
     reset() {
-      write(MATCH, null);
-      write(PROGRESS, null);
+      for (const name of [...Object.values(MATCHES), PROGRESS]) write(name, null);
       progress = readProgress();
     },
   };

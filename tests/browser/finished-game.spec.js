@@ -3,12 +3,15 @@
 // position the engine itself arrives at.
 import { expect, test } from "@playwright/test";
 import { choose, seeded } from "../../src/ai.js";
+import { turnSeed } from "../../src/cpu-seed.js";
 import { DIRS, slideOptions } from "../../src/engine.js";
 import {
-  createMatch, isOver, playAction, restore, seenPositions, serialize, wallMoves,
+  canUndo, createMatch, isOver, playAction, restore, seenPositions, serialize, wallMoves,
 } from "../../src/game/match.js";
+import { RINKS, RIVALS } from "../../src/game/rivals.js";
+import { TEXT } from "../../src/game/text.js";
 
-const MATCH = "zurash-game-match-v1";
+const MATCH = { cpu: "zurash-game-match-v1", pair: "zurash-game-pair-v1" };
 const PROGRESS = "zurash-game-progress-v1";
 const ARROWS = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"];
 const SIZES = [[320, 568], [360, 640], [390, 664], [390, 844], [844, 390], [768, 1024], [1280, 720]];
@@ -34,22 +37,46 @@ async function open(page, storage = {}) {
 }
 const titleShown = (page) => expect(page.locator("#title")).toBeVisible({ timeout: 20000 });
 const yourTurn = (page) => expect(page.locator("#match")).toHaveAttribute("data-busy", "false", { timeout: 15000 });
-const saved = async (page) =>
-  restore(JSON.parse(await page.evaluate((name) => localStorage.getItem(name), MATCH)));
+/** The match as the device remembers it; before its first action, the rink as it begins. */
+async function saved(page) {
+  const { mode, name, rink, starter, text } = await page.evaluate((names) => {
+    const { kind } = document.querySelector("#match").dataset;
+    const card = document.querySelector("#card1");
+    return {
+      mode: kind, name: card.querySelector(".name").textContent, starter: Number(card.classList.contains("active")),
+      rink: document.querySelector("#rinkName").textContent, text: localStorage.getItem(names[kind]),
+    };
+  }, MATCH);
+  return restore(JSON.parse(text)) ?? createMatch({
+    mode, starter, layout: RINKS.find((one) => one.name === rink).layout,
+    rival: mode === "cpu" ? RIVALS.find(({ id }) => TEXT.names[id] === name).id : null,
+  });
+}
 const wins = (page) =>
   page.evaluate((name) => JSON.parse(localStorage.getItem(name) ?? "{}").wins ?? [], PROGRESS);
 
 /** Whatever the rink shows must be the position the rules arrived at. */
 async function agrees(page) {
-  const { state } = await saved(page);
-  const cells = (selector) => page.locator(selector).evaluateAll((all) => all.map((one) => Number(one.dataset.cell)));
-  expect(await cells(".wall")).toEqual(state.walls);
-  expect(await cells(".piece")).toEqual(state.players);
-  expect((await cells(".star")).sort((a, b) => a - b)).toEqual([...state.stars].sort((a, b) => a - b));
-  const stops = await page.locator(".stop").evaluateAll((all) =>
-    all.map((one) => `${one.dataset.dir}:${one.dataset.cell}`).sort());
-  expect(stops).toEqual(slideOptions(state).filter(({ dir }) => stops.some((stop) => stop.startsWith(`${dir}:`)))
-    .map(({ dir, to }) => `${dir}:${to}`).sort());
+  const match = await saved(page);
+  const { state } = match;
+  const shown = await page.evaluate(() => {
+    const all = (selector) => [...document.querySelectorAll(selector)];
+    const cells = (selector) => all(selector).map((one) => Number(one.dataset.cell));
+    return {
+      walls: cells(".wall"), players: cells(".piece"), stars: cells(".star").sort((a, b) => a - b),
+      stops: all(".stop").map((one) => `${one.dataset.dir}:${one.dataset.cell}`).sort(),
+      movable: all(".wall.movable").map((one) => Number(one.dataset.wall)),
+      scores: [0, 1].map((player) => all(`#card${player} .stars .won`).length),
+      turn: [0, 1].filter((player) => all(`#card${player}.active`).length),
+      undo: !document.querySelector("#undo").disabled,
+    };
+  });
+  expect(shown).toEqual({
+    walls: state.walls, players: state.players, stars: [...state.stars].sort((a, b) => a - b),
+    stops: slideOptions(state).map(({ dir, to }) => `${dir}:${to}`).sort(),
+    movable: [...new Set(wallMoves(match).map(({ wall }) => wall))].sort((a, b) => a - b),
+    scores: state.scores, turn: [state.turn], undo: canUndo(match),
+  });
   return state;
 }
 async function act(page, action) {
@@ -98,7 +125,7 @@ function oneMoveBefore(winner, options, levels = ["search", "random"]) {
       });
       const next = playAction(match, action);
       if (isOver(next) && next.base.winner === winner)
-        return { match, action, storage: { [MATCH]: JSON.stringify(serialize(match)) } };
+        return { match, action, storage: { [MATCH[options.mode]]: JSON.stringify(serialize(match)) } };
       match = next;
     }
   }
@@ -151,7 +178,7 @@ test("practice explains a wrong slide, starts over, and can be skipped", async (
   // Skipping counts: the next visit does not ask again.
   await page.locator("#menuButton").click();
   await page.locator("#quitButton").click();
-  await page.locator("#rivalsButton").click();
+  await page.locator("#playButton").click();
   await expect(page.locator("#rivals")).toBeVisible();
 });
 
@@ -220,20 +247,32 @@ test("the same rink gives its crystal only once", async ({ page }) => {
 // ---- 3. Two players -------------------------------------------------------------------
 
 for (const layout of [0, 1, 2])
-  test(`two players finish a match on rink ${layout} and swap who starts`, async ({ page }) => {
+  test(`two players play rink ${layout} from the first move to the last and swap who starts`, async ({ page }) => {
+    test.setTimeout(120000);
     await page.setViewportSize({ width: 390, height: 664 });
-    const { action, storage } = oneMoveBefore(1, { mode: "pair", layout }, ["search", "random"]);
-    await open(page, { ...won([]), ...storage });
-    await page.locator("#playButton").click();
-    await yourTurn(page);
-    await expect(page.locator("#card1")).toHaveClass(/active/);
-    await act(page, action);
-    await expect(page.locator("#resultTitle")).toContainText("あお", { timeout: 15000 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, won([]));
+    await page.locator("#pairButton").click();
+    await page.locator(`#pairRinks [data-layout="${layout}"]`).click();
+    let match = createMatch({ mode: "pair", layout });
+    // One side plays well and the other at random, so that it ends soon.
+    while (!isOver(match)) {
+      await yourTurn(page);
+      const { turn, ply } = await agrees(page);
+      expect(ply).toBe(match.base.ply);
+      const action = think(match, turn === layout % 2 ? "search" : "random");
+      await act(page, action);
+      match = playAction(match, action);
+    }
+    const { winner, scores } = match.base;
+    await expect(page.locator("#resultTitle")).toContainText(TEXT.names.pair[winner], { timeout: 15000 });
+    await expect(page.locator("#resultScore b")).toHaveText(scores.map(String));
     expect(await wins(page)).toEqual([]);
+    expect(await page.evaluate((name) => localStorage.getItem(name), MATCH.pair)).toBeNull();
     await page.locator("#resultButtons .btn").first().click();
     await yourTurn(page);
     await expect(page.locator("#card1")).toHaveClass(/active/);
-    await agrees(page);
+    expect((await agrees(page)).ply).toBe(0);
   });
 
 // ---- 4. Poses ----------------------------------------------------------------------------
@@ -330,6 +369,7 @@ async function fits(page, name, least = 44) {
         ...shown(".rink-button span").filter((label) => words(label).width > label.parentElement.clientWidth),
         ...shown(".rival .rink-button").filter((one) => box(one).bottom > box(one.closest(".rival")).bottom - 2),
         ...shown("#forgetful").filter((note) => box(note).height > 60 || shown(".btn").some((one) => meet(box(note), box(one)))),
+        ...shown(".prize b").filter((prize) => words(prize).height > 30 || words(prize).right > box(prize.parentElement).right - 4),
       ].map((one) => one.id || one.className || one.textContent),
     };
   });
@@ -360,6 +400,8 @@ for (const [width, height] of SIZES)
     await act(page, action);
     await expect(page.locator("#resultDialog")).toBeVisible({ timeout: 15000 });
     await expect(page.locator("#resultNews")).toBeVisible();
+    await expect(page.locator("#resultPrize b")).toHaveText(TEXT.result.crystal(1, 12));
+    await page.locator("#resultPrize b").evaluate((element, longest) => { element.textContent = longest; }, TEXT.result.crystal(12, 12));
     await page.waitForTimeout(350);
     await fits(page, "result");
     await page.locator("#resultButtons .btn").last().click();
@@ -368,46 +410,64 @@ for (const [width, height] of SIZES)
     await page.locator('#pairRinks [data-layout="2"]').click();
     await yourTurn(page);
     await fits(page, "match", width === 320 ? 40 : 44);
+    await page.locator(".stop").first().click();
+    await yourTurn(page);
     await page.locator("#menuButton").click();
     await page.waitForTimeout(350);
+    await expect(page.locator("#menuKept")).toBeVisible();
     await fits(page, "menu");
     await page.locator("#menuHowto").click();
     await page.waitForTimeout(350);
     await page.locator("#practiceButton").click();
     await yourTurn(page);
     await fits(page, "match", width === 320 ? 40 : 44);
+    await page.locator("#skip").click();
+    await page.locator("#pairButton").click();
+    await page.waitForTimeout(350);
+    await expect(page.locator("#replaceDialog")).toBeVisible();
+    await fits(page, "question");
   });
 
 // ---- 7. Speed ---------------------------------------------------------------------------------
 
-test("a tap is answered within 100 ms on a processor four times slower", async ({ page, browserName }) => {
-  test.skip(browserName !== "chromium", "Only Chromium can slow its processor down");
-  await page.setViewportSize({ width: 390, height: 664 });
-  await open(page, won([]));
-  await page.locator("#pairButton").click();
-  await page.locator('#pairRinks [data-layout="0"]').click();
-  await yourTurn(page);
-  const session = await page.context().newCDPSession(page);
-  await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-  await page.evaluate(() => {
-    window.answers = [];
-    let pressed = 0;
-    addEventListener("pointerup", () => { pressed = performance.now(); }, true);
-    new MutationObserver((changes) => {
-      if (!pressed || !changes.length) return;
-      const since = pressed;
-      pressed = 0;
-      requestAnimationFrame(() => window.answers.push(performance.now() - since));
-    }).observe(document.querySelector("#board"), { attributes: true, subtree: true, childList: true });
+for (const [width, height] of [[390, 664], [1280, 720]])
+  test(`every action shows within 100 ms on a processor four times slower (${width}×${height})`, async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "Only Chromium can slow its processor down");
+    await page.setViewportSize({ width, height });
+    await open(page, won([]));
+    await page.locator("#pairButton").click();
+    await page.locator('#pairRinks [data-layout="0"]').click();
+    await yourTurn(page);
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    const answers = {};
+    /** From letting go until the frame with the expected change has been drawn. */
+    const measure = async (name, target, change) => {
+      await page.evaluate((selector) => {
+        window.answer = new Promise((resolve) => addEventListener("pointerup", () => {
+          const since = performance.now();
+          const look = () => requestAnimationFrame(() => (document.querySelector(selector)
+            ? requestAnimationFrame(() => resolve(performance.now() - since)) : look()));
+          look();
+        }, { capture: true, once: true }));
+      }, change);
+      await page.locator(target).first().click();
+      (answers[name] ??= []).push(Math.round(await page.evaluate(() => window.answer)));
+      await yourTurn(page);
+    };
+    for (let round = 0; round < 3; round++) {
+      const match = await saved(page);
+      const [{ wall, to }] = wallMoves(match);
+      const { walls, turn } = match.state;
+      await measure("choose", `.wall[data-wall="${wall}"]`, `.wall.picked[data-wall="${wall}"]`);
+      await measure("shift", `.shift[data-cell="${to}"]`, `.wall[data-wall="${wall}"][data-cell="${to}"]`);
+      await measure("take back", "#undo", `.wall[data-wall="${wall}"][data-cell="${walls[wall]}"]`);
+      await measure("slide", ".stop", `.piece[data-player="${turn}"][data-pose="slide"]`);
+    }
+    // Other tests share the processor, so the middle one of three counts.
+    for (const [name, times] of Object.entries(answers))
+      expect(times.toSorted((a, b) => a - b)[1], `${name}: ${times.join(", ")}`).toBeLessThan(100);
   });
-  const [move] = wallMoves(await saved(page));
-  await act(page, { wall: move, dir: 1 });
-  await yourTurn(page);
-  await page.locator(".stop").first().click();
-  await expect.poll(() => page.evaluate(() => window.answers.length)).toBeGreaterThanOrEqual(3);
-  const answers = await page.evaluate(() => window.answers);
-  expect(Math.max(...answers), answers.map(Math.round).join(", ")).toBeLessThan(100);
-});
 
 // ---- 8. Every way to play, on every rink --------------------------------------------------------
 
@@ -487,6 +547,12 @@ for (const layout of [0, 1, 2])
     await page.mouse.click(...middle(bare));
     expect((await saved(page)).log).toHaveLength(3);
     expect((await agrees(page)).walls).toEqual(state.walls);
+
+    // A key pressed right after that touch still counts.
+    await page.mouse.click(...middle(bare));
+    await page.locator(".stop").first().focus();
+    await page.keyboard.press("Enter");
+    await next(4);
   });
 
 // ---- 9. Closing and coming back ----------------------------------------------------------------------
@@ -520,6 +586,144 @@ test("closing after a shift, in the rival's turn or right after the end loses no
   await agrees(page);
 });
 
+test("an unfinished match is offered again and only a played one takes its place", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, won(["melon-0"]));
+  const leave = async () => {
+    await yourTurn(page);
+    await page.locator("#menuButton").click();
+    await page.locator("#quitButton").click();
+    await expect(page.locator("#title")).toBeVisible();
+  };
+  const move = async (log) => {
+    await yourTurn(page);
+    await page.locator(".stop").first().click();
+    await expect.poll(async () => (await saved(page)).log.length).toBe(log);
+  };
+  const opened = async (name, ply) => {
+    await yourTurn(page);
+    await expect(page.locator("#card1 .name")).toHaveText(name);
+    expect((await agrees(page)).ply).toBe(ply);
+  };
+  await page.locator("#playButton").click();
+  await page.locator('[data-rival="soda"] [data-layout="0"]').click();
+  await move(2);
+  await leave();
+  // Looked into another rink, but left again without a move.
+  await page.locator("#rivalsButton").click();
+  await page.locator('[data-rival="melon"] [data-layout="1"]').click();
+  await expect(page.locator("#replaceWhich")).toContainText("ソーダ");
+  await page.locator("#replaceStart").click();
+  await leave();
+  // A game for two, really played, is kept beside it.
+  await page.locator("#pairButton").click();
+  await page.locator('#pairRinks [data-layout="2"]').click();
+  await move(1);
+  await leave();
+  await page.reload();
+  await titleShown(page);
+  await expect(page.locator("#playButton")).toHaveText("つづきから");
+  await page.locator("#playButton").click();
+  await opened("ソーダ", 2);
+  await leave();
+  await page.locator("#pairButton").click();
+  await page.locator("#replaceResume").click();
+  await opened("あお", 1);
+  await expect(page.locator("#rinkName")).toHaveText("こおりの回廊");
+  await leave();
+  await page.locator("#rivalsButton").click();
+  await page.locator('[data-rival="soda"] [data-layout="1"]').click();
+  await page.locator("#replaceResume").click();
+  await opened("ソーダ", 2);
+  await leave();
+  // Told so, and then really played: now the new match is the one to continue.
+  await page.locator("#rivalsButton").click();
+  await page.locator('[data-rival="melon"] [data-layout="1"]').click();
+  await page.locator("#replaceStart").click();
+  await expect(page.locator("#card1 .name")).toHaveText("メロン");
+  await yourTurn(page);
+  await page.locator(".stop").first().click();
+  await expect.poll(async () => (await saved(page)).rival).toBe("melon");
+  await expect.poll(async () => (await saved(page)).log.length).toBe(2);
+  await leave();
+  await page.locator("#playButton").click();
+  await opened("メロン", 2);
+  // Starting over from the menu forgets it at once.
+  await page.locator("#menuButton").click();
+  await expect(page.locator("#menuKept")).toBeVisible();
+  await page.locator("#restartButton").click();
+  await yourTurn(page);
+  await page.locator("#menuButton").click();
+  await expect(page.locator("#menuKept")).toBeHidden();
+  await page.locator("#quitButton").click();
+  await expect(page.locator("#playButton")).toHaveText("あそぶ");
+});
+
+test("the match waits while a panel covers it, and an ended match goes straight to its result", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const { action, storage } = oneMoveBefore(1, { mode: "cpu", rival: "cola", layout: 0 });
+  await page.addInitScript((answer) => {
+    window.Worker = class {
+      postMessage({ id }) { setTimeout(() => this.onmessage?.({ data: { id, action: answer } }), 20); }
+      terminate() {}
+    };
+  }, action);
+  await open(page, { ...won(["melon-0", "soda-0", "grape-0"]), ...storage });
+  await page.locator("#playButton").click();
+  await page.locator("#menuButton").click();
+  await page.locator("#menuSettings").click();
+  await page.waitForTimeout(2500);
+  await expect(page.locator("#resultDialog")).toBeHidden();
+  expect((await saved(page)).base.winner).toBeNull();
+  await page.locator("#settingsDialog .btn[data-close]").click();
+  await page.waitForTimeout(400);
+  await expect(page.locator("#resultDialog")).toBeHidden();
+  await page.locator("#menuDialog [data-close]").click();
+  // The deciding slide runs: the menu stays shut and the result follows.
+  await page.waitForFunction(() => {
+    if (document.querySelector("#match").dataset.turn !== "over") return false;
+    document.querySelector("#menuButton").click();
+    return true;
+  }, null, { timeout: 15000 });
+  await expect(page.locator("#menuDialog")).toBeHidden();
+  await expect(page.locator("#resultDialog")).toHaveAttribute("data-outcome", "lose", { timeout: 15000 });
+});
+
+test("starting over in the middle of a movement leaves nothing of the old match behind", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await open(page, won([]));
+  await page.locator("#pairButton").click();
+  await page.locator('#pairRinks [data-layout="0"]').click();
+  await yourTurn(page);
+  // Everything at once: slide, menu, start over, within one movement.
+  const clean = () => page.evaluate(async () => {
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    document.querySelector("#menuButton").click();
+    document.querySelector("#restartButton").click();
+    await pause(1700);
+    return {
+      poses: [...document.querySelectorAll(".piece")].map((piece) => piece.dataset.pose),
+      stars: document.querySelectorAll(".stars i.won").length,
+      flying: document.querySelectorAll(".flying").length,
+      faces: [...document.querySelectorAll(".face img")].map((image) => image.src.split("-").pop()),
+    };
+  });
+  const fresh = { poses: ["stand", "stand"], stars: 0, flying: 0, faces: ["stand.webp", "stand.webp"] };
+  await page.locator(".stop").first().click();
+  await expect(page.locator('.piece[data-pose="slide"]')).toBeAttached();
+  expect(await clean()).toEqual(fresh);
+  // Now with a star in flight: play on until one can be taken.
+  for (let turn = 0; turn < 40; turn++) {
+    await yourTurn(page);
+    const match = await saved(page);
+    await act(page, think(match, "search"));
+    if ((await saved(page)).base.scores.some((score, player) => score > match.base.scores[player])) break;
+  }
+  await expect(page.locator(".flying")).toBeAttached();
+  expect(await clean()).toEqual(fresh);
+});
+
 test("closing during the winning slide still counts the win once", async ({ page }) => {
   const { action, storage } = oneMoveBefore(0, { mode: "cpu", rival: "melon", layout: 0 });
   await open(page, { ...won([]), ...storage });
@@ -529,7 +733,7 @@ test("closing during the winning slide still counts the win once", async ({ page
   await expect.poll(() => wins(page)).toEqual(["melon-0"]);
   await page.reload();
   await titleShown(page);
-  expect(await page.evaluate((name) => localStorage.getItem(name), MATCH)).toBeNull();
+  expect(await page.evaluate((name) => localStorage.getItem(name), MATCH.cpu)).toBeNull();
   await page.locator("#playButton").click();
   await expect(page.locator('[data-rival="soda"]')).not.toHaveClass(/locked/);
 });
@@ -559,8 +763,43 @@ test("a device without storage plays on and says that it will forget", async ({ 
   }
 });
 
+test("a device that fills up during a match says so and loses nothing until it is closed", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await open(page, won([]));
+  await page.locator("#pairButton").click();
+  await page.locator('#pairRinks [data-layout="0"]').click();
+  for (let turn = 0; turn < 2; turn++) {
+    await yourTurn(page);
+    await page.locator(".stop").first().click();
+    await expect.poll(async () => (await saved(page)).log.length).toBe(turn + 1);
+  }
+  await yourTurn(page);
+  await expect(page.locator("#prompt")).not.toHaveText(TEXT.match.forgetful);
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };
+  });
+  await page.locator(".stop").first().click();
+  await yourTurn(page);
+  await expect(page.locator("#prompt")).toHaveText(TEXT.match.forgetful);
+  for (const [width, height] of SIZES.toReversed()) {
+    await page.setViewportSize({ width, height });
+    await fits(page, "match", 40);
+  }
+  const pieces = () => page.locator(".piece").evaluateAll((all) => all.map((one) => one.dataset.cell));
+  const now = await pieces();
+  await page.locator("#menuButton").click();
+  await expect(page.locator("#menuKept")).toContainText("残せません");
+  await fits(page, "menu");
+  await page.locator("#quitButton").click();
+  await expect(page.locator("#forgetful")).toBeVisible();
+  await page.locator("#pairButton").click();
+  await page.locator("#replaceResume").click();
+  await yourTurn(page);
+  expect(await pieces()).toEqual(now);
+});
+
 test("a damaged save starts cleanly", async ({ page }) => {
-  await open(page, { [PROGRESS]: '{"wins":["melon-0","nobody-9",7],"practiced":true}', [MATCH]: '{"v":1,"log":[{"dir":9}]}' });
+  await open(page, { [PROGRESS]: '{"wins":["melon-0","nobody-9",7],"practiced":true}', [MATCH.cpu]: '{"v":1,"log":[{"dir":9}]}' });
   await expect(page.locator("#rivalsButton")).toBeHidden();
   await page.locator("#playButton").click();
   await expect(page.locator("#rivalList .rink-button.won")).toHaveCount(1);
@@ -588,6 +827,80 @@ for (const [name, fake] of [
     if (name === "never answers") expect(await page.evaluate(() => window.stopped)).toBe(1);
   });
 
+// ---- The real rivals --------------------------------------------------------------------------------------------
+
+for (const [index, { id, level }] of RIVALS.entries())
+  test(`${id} plays a whole match in its worker exactly as the official CPU (${level})`, async ({ page }) => {
+    test.setTimeout(240000);
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript(() => {
+      // The match seed comes from here; a known one makes every move known.
+      Math.random = () => 0.25;
+      window.replies = [];
+      const Real = window.Worker;
+      window.Worker = class extends Real {
+        constructor(...options) {
+          super(...options);
+          this.addEventListener("message", ({ data }) => window.replies.push(data.error ?? "ok"));
+        }
+      };
+    });
+    const seed = 2 ** 30, layout = index % 3;
+    await open(page, won(RIVALS.slice(0, index).map((rival) => `${rival.id}-0`)));
+    await page.locator("#playButton").click();
+    await page.locator(`[data-rival="${id}"] [data-layout="${layout}"]`).click();
+    let match = createMatch({ mode: "cpu", rival: id, layout, seed });
+    let asked = 0;
+    while (!isOver(match)) {
+      await yourTurn(page);
+      expect((await saved(page)).log).toEqual(match.log);
+      await agrees(page);
+      const mine = think(match, "search");
+      await act(page, mine);
+      match = playAction(match, mine);
+      if (isOver(match)) break;
+      asked++;
+      match = playAction(match, choose(match.base, {
+        level, seen: seenPositions(match), rng: seeded(turnSeed(seed, match.base.ply)),
+      }));
+    }
+    const { winner, scores } = match.base;
+    await expect(page.locator("#resultDialog")).toHaveAttribute("data-outcome", winner ? "lose" : "win", { timeout: 30000 });
+    await expect(page.locator("#resultScore b")).toHaveText(scores.map(String));
+    expect(await wins(page)).toHaveLength(index + (winner ? 0 : 1));
+    expect(await page.evaluate(() => window.replies)).toEqual(Array(asked).fill("ok"));
+  });
+
+// ---- Older browsers ------------------------------------------------------------------------------------------------
+
+test("a browser that lacks the newest units and functions draws the same screens", async ({ page, request }) => {
+  const css = await (await request.get("/game.css")).text();
+  // Younger than devices still in use; without them whole rules would be dropped.
+  expect(css).not.toMatch(/color-mix\(|:has\(|@container|@layer/);
+  expect(css.match(/\d[dls]v[hw]/g), "used only after asking for it").toEqual(["0dvh", "0dvh"]);
+  const sizes = async () => {
+    const seen = [];
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height });
+      seen.push(await page.locator(".field").evaluate((field) => Math.round(field.offsetWidth)));
+    }
+    return seen;
+  };
+  const measure = async () => {
+    await page.locator("#pairButton").click();
+    await page.locator('#pairRinks [data-layout="0"]').click();
+    await yourTurn(page);
+    return sizes();
+  };
+  await open(page, won([]));
+  const normal = await measure();
+  await page.route("**/game.css", (route) => route.fulfill({ contentType: "text/css", body: css.replaceAll("dvh", "nonsense") }));
+  await page.reload();
+  await titleShown(page);
+  expect(await measure()).toEqual(normal);
+});
+
 // ---- Calm motion, dialogs and settings -----------------------------------------------------------------------
 
 test("calm motion shows the same game without anything moving on its own", async ({ page }) => {
@@ -609,6 +922,8 @@ test("menus open and close, leaving keeps the match, and erasing asks first", as
   await open(page, won(["melon-0"]));
   await page.locator("#playButton").click();
   await page.locator('[data-rival="soda"] [data-layout="2"]').click();
+  await yourTurn(page);
+  await page.locator(".stop").first().click();
   await yourTurn(page);
   await page.keyboard.press("Escape");
   await expect(page.locator("#menuDialog")).toBeVisible();
