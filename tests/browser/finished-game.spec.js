@@ -3,20 +3,19 @@
 // position the engine itself arrives at.
 import { choose, seeded } from "../../src/ai.js";
 import { turnSeed } from "../../src/cpu-seed.js";
-import { DIRS, actions, apply, slideOptions } from "../../src/engine.js";
-import {
-  canUndo, createMatch, isOver, playAction, restore, seenPositions, serialize, wallMoves,
-} from "../../src/game/match.js";
-import { RINKS, RIVALS } from "../../src/game/rivals.js";
+import { DIRS, slideOptions } from "../../src/engine.js";
+import { createMatch, isOver, playAction, seenPositions, wallMoves } from "../../src/game/match.js";
+import { RIVALS } from "../../src/game/rivals.js";
 import { TEXT } from "../../src/game/text.js";
 import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, open, resize, test, titleShown } from "./game-page.js";
+import {
+  MATCH, PROGRESS, act, agrees, gentleRival, oneMoveBefore, playToTheEnd, saved, skipPractice, think, wins, won, yourTurn,
+} from "./match-page.js";
 
 // Every test has a page of its own, so they may run side by side and be shared out.
 // The longest ones take a minute on GitHub, and up to four on a machine that has too much to do.
 test.describe.configure({ mode: "parallel", timeout: 300000 });
 
-const MATCH = { cpu: "zurash-game-match-v1", pair: "zurash-game-pair-v1" };
-const PROGRESS = "zurash-game-progress-v1";
 const ARROWS = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"];
 /** Every piece of advice, as it reads for a finger and for a mouse. */
 const forBoth = (lines) => [...new Set(lines.flatMap((line) => [line, TEXT.match.forMouse(line)]))];
@@ -28,134 +27,11 @@ const ADVICE = forBoth([
 const LESSONS = forBoth([TEXT.practice.slide, TEXT.practice.wall, TEXT.practice.rival].flatMap(Object.values));
 const LESSONS_DONE = [TEXT.practice.slide, TEXT.practice.wall, TEXT.practice.rival].map(({ done }) => done);
 const LONGEST_WAY_ON = TEXT.practice.begin(TEXT.names.grape);
-const won = (wins, more = {}) =>
-  ({ [PROGRESS]: JSON.stringify({ wins, practiced: true, crowned: false, ...more }) });
-
-/** Your turn in the match on the screen; the one before it may have been left in your turn as well. */
-const yourTurn = (page) => expect(page.locator('#match[data-busy="false"]')).toBeVisible({ timeout: 15000 });
-/** From the practice into the first match; the practice stays until the rival is there. */
-async function skipPractice(page) {
-  await page.locator("#skip").click();
-  await expect(page.locator("#match")).toHaveAttribute("data-kind", "cpu");
-}
-/** The match as the device remembers it; before its first action, the rink as it begins. */
-async function saved(page) {
-  const { mode, name, rink, starter, text } = await page.evaluate((names) => {
-    const { kind } = document.querySelector("#match").dataset;
-    const card = document.querySelector("#card1");
-    return {
-      mode: kind, name: card.querySelector(".name").textContent, starter: Number(card.classList.contains("active")),
-      rink: document.querySelector("#rinkName").textContent, text: localStorage.getItem(names[kind]),
-    };
-  }, MATCH);
-  return restore(JSON.parse(text)) ?? createMatch({
-    mode, starter, layout: RINKS.find((one) => one.name === rink).layout,
-    rival: mode === "cpu" ? RIVALS.find(({ id }) => TEXT.names[id] === name).id : null,
-  });
-}
-const wins = (page) =>
-  page.evaluate((name) => JSON.parse(localStorage.getItem(name) ?? "{}").wins ?? [], PROGRESS);
-
-/** Whatever the rink shows must be the position the rules arrived at. */
-async function agrees(page) {
-  const match = await saved(page);
-  const { state } = match;
-  const shown = await page.evaluate(async () => {
-    const all = (selector) => [...document.querySelectorAll(selector)];
-    const things = all(".wall, .piece, .star, .stop");
-    // A refused wall may still be shaking its head.
-    await Promise.all(things.flatMap((one) => one.getAnimations()).map((one) => one.finished));
-    const cells = (selector) => all(selector).map((one) => Number(one.dataset.cell));
-    const field = document.querySelector(".field").getBoundingClientRect();
-    const size = field.width / 7;
-    return {
-      misplaced: things.filter((one) => {
-        const { left, top } = one.getBoundingClientRect();
-        const { cell } = one.dataset;
-        return Math.hypot(left - field.left - (cell % 7) * size, top - field.top - Math.floor(cell / 7) * size) > 0.5;
-      }).map((one) => `${one.className} ${one.dataset.cell}`),
-      walls: cells(".wall"), players: cells(".piece"), stars: cells(".star").sort((a, b) => a - b),
-      stops: all(".stop").map((one) => `${one.dataset.dir}:${one.dataset.cell}`).sort(),
-      movable: all(".wall.movable").map((one) => Number(one.dataset.wall)),
-      scores: [0, 1].map((player) => all(`#card${player} .stars .won`).length),
-      turn: [0, 1].filter((player) => all(`#card${player}.active`).length),
-      undo: !document.querySelector("#undo").disabled,
-    };
-  });
-  expect(shown).toEqual({
-    misplaced: [], walls: state.walls, players: state.players, stars: [...state.stars].sort((a, b) => a - b),
-    stops: slideOptions(state).map(({ dir, to }) => `${dir}:${to}`).sort(),
-    movable: [...new Set(wallMoves(match).map(({ wall }) => wall))].sort((a, b) => a - b),
-    scores: state.scores, turn: [state.turn], undo: canUndo(match),
-  });
-  return state;
-}
-async function act(page, action) {
-  if (action.wall) {
-    await page.locator(`.wall[data-wall="${action.wall.wall}"]`).click();
-    await page.locator(`.shift[data-cell="${action.wall.to}"]`).click();
-    await yourTurn(page);
-  }
-  await page.locator(`.stop[data-dir="${action.dir}"]`).click();
-}
-const think = (match, level) =>
-  choose(match.base, { level, seen: seenPositions(match), rng: seeded(match.base.ply + 11) });
-
-/** A rival that answers at once and never takes a star if it can avoid it. */
-async function gentleRival(page) {
-  // It thinks out here: in WebKit a script put into the page cannot import modules.
-  await page.exposeFunction("gentleAction", (state) => {
-    const options = actions(state);
-    return options.find((action) => apply(state, action).scores[state.turn] === state.scores[state.turn]) ?? options[0];
-  });
-  await page.addInitScript(() => {
-    window.Worker = class {
-      async postMessage({ id, state }) {
-        const action = await window.gentleAction(state);
-        this.onmessage?.({ data: { id, action } });
-      }
-      terminate() {}
-    };
-  });
-}
-
-/** Plays the match on the screen until the result opens. */
-async function playToTheEnd(page, level = "search") {
-  for (let turn = 0; turn < 60; turn++) {
-    await expect(page.locator('#match[data-busy="false"], #resultDialog[open]').first()).toBeVisible({ timeout: 15000 });
-    if (await page.locator("#resultDialog").isVisible()) return;
-    const match = await saved(page);
-    await act(page, think(match, level));
-    // The game writes every slide down at once and drops the match with the last one. That the rink is
-    // busy can be over before a slow machine has looked.
-    await expect.poll(async () => (await saved(page)).log.length).not.toBe(match.log.length);
-  }
-  throw new Error("The match did not end");
-}
 
 /** Takes the first way on from a result, which stays until the next screen is ready to be shown. */
 async function goOn(page) {
   await page.locator("#resultButtons .btn").first().click();
   await expect(page.locator("#resultDialog")).toBeHidden();
-}
-
-const isWonBy = (winner) => (match) => isOver(match) && match.base.winner === winner;
-/** A saved match in which the next action of `player` wins it, or reaches something else. */
-function oneMoveBefore(player, options, levels = ["search", "random"], reached = isWonBy(player)) {
-  for (let seed = 1; seed < 60; seed++) {
-    let match = createMatch({ seed, ...options });
-    for (let ply = 0; ply < 80 && !isOver(match); ply++) {
-      const { turn } = match.base;
-      const action = choose(match.base, {
-        level: turn === player ? levels[0] : levels[1], seen: seenPositions(match), rng: seeded(seed * 97 + ply),
-      });
-      const next = playAction(match, action);
-      if (reached(next))
-        return { match, action, storage: { [MATCH[options.mode]]: JSON.stringify(serialize(match)) } };
-      match = next;
-    }
-  }
-  throw new Error("No such match found");
 }
 
 // ---- 1. From the first tap to the first match ----------------------------------

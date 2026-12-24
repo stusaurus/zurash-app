@@ -1,0 +1,128 @@
+// What the browser tests need to play the stages and to look into the house: records of
+// how far somebody came, the known solutions, and hands that play on the screen alone.
+import { readFileSync } from "node:fs";
+import { STAGES, openStages, stageId, turnedAction } from "../../src/game/stages.js";
+import { TEXT } from "../../src/game/text.js";
+import { HOME_KEY, TASKS, available, beginRepair, finishRepair, newHome } from "../../src/puzzle/house.js";
+import { balance } from "../../src/puzzle/progress.js";
+import { expect, open } from "./game-page.js";
+
+const file = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+/** The recorded shortest solution of every stage: number → actions. */
+export const SOLUTIONS = Object.fromEntries(JSON.parse(file("reports/chapter-01/solutions.json")).stages
+  .map(({ id, actions }) => [Number(id.slice(3)) - 100000, actions]));
+const library = await openStages(async (path) => file(`data/${path}`));
+export const STAGE = {};
+for (let number = 1; number <= STAGES; number++) STAGE[number] = await library.get(number);
+export const TENS = [[1, 10], [11, 20], [21, 30], [31, 40], [41, 50]];
+export const numbers = ([from, to]) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+export const calmly = { "zurash-game-settings-v1": JSON.stringify({ sound: true, motion: "calm" }) };
+export const { stage: STAGE_WORDS, house: HOUSE_WORDS, match: MATCH_WORDS } = TEXT;
+
+/** The state of someone who cleared the first n stages and repaired what was possible on the way. */
+export function played(n, { repairs = Infinity, style = 0 } = {}) {
+  let state = newHome();
+  let done = 0;
+  for (let number = 1; number <= n; number++) {
+    state.progress.completed[stageId(number)] = { reward: 1, bestTurns: STAGE[number].moves, revision: 1 };
+    for (const task of TASKS)
+      if (done < repairs && !state.home.done[task.id] && available(state, task) && balance(state.progress) >= task.cost) {
+        state = finishRepair(beginRepair(state, task.id, (style + done) % 3));
+        done++;
+      }
+  }
+  state.home.reached = Math.max(1, Math.min(STAGES, n + 1));
+  return state;
+}
+/** All stages cleared, the whole house repaired, and its party over. */
+export function finished() {
+  const state = played(STAGES);
+  state.home.completionSeen = true;
+  return state;
+}
+export const record = (state) => ({ [HOME_KEY]: JSON.stringify(state) });
+export const saved = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), HOME_KEY);
+
+export const houseShown = (page) => expect(page.locator("#house .layer")).toHaveCount(1);
+export const mode = (page, name) => expect(page.locator("#house")).toHaveAttribute("data-mode", name);
+export const main = (page) => page.locator("#housePanel .btn:not(.ice)");
+/** From the house to the three designs; the house stays until all of them are there. */
+export async function choose(page) {
+  await main(page).click();
+  await mode(page, "choose");
+}
+export const act = (page, name) => page.locator(`#housePanel [data-act="${name}"]`).click();
+
+/** Opens the house of this record, without anything moving on its own. */
+export async function visit(page, state, more = {}, address = "/") {
+  await open(page, { ...calmly, ...(state ? record(state) : {}), ...more }, address);
+  await page.locator("#storyButton").click();
+  await houseShown(page);
+}
+/** Opens a stage from the list, as one would by hand. */
+export async function enter(page, number) {
+  if (await page.locator("#puzzle").isVisible()) {
+    await page.locator("#puzzleMenu").click();
+    await page.locator("#pauseList").click();
+  } else await act(page, "list");
+  await page.locator(`[data-stage="${number}"]`).click();
+  await onStage(page, number);
+  if (await page.locator("#toolDialog").isVisible()) await page.locator("#toolDialog [data-close]").click();
+}
+export async function onStage(page, number) {
+  await expect(page.locator("#puzzleTitle small")).toHaveText(STAGE_WORDS.name(number));
+  await expect(page.locator("#puzzle")).toBeVisible();
+  await yourTurn(page);
+}
+export const yourTurn = (page) => expect(page.locator("#puzzle")).toHaveAttribute("data-busy", "false");
+/** Your turn again, or the stage is cleared. */
+export const settled = (page) => page.waitForFunction(() => document.querySelector("#clearDialog").open ||
+  !document.querySelector("#puzzle").hidden && document.querySelector("#puzzle").dataset.busy === "false", null, { timeout: 15000 });
+
+/** Plays with a finger or a mouse, whichever this browser has, and only on what lies on the screen. */
+export function player(page, hasTouch) {
+  const press = (x, y) => (hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+  const rink = () => page.evaluate(() => {
+    const root = document.querySelector("#puzzleBoard");
+    const { left, top, width } = root.querySelector(".field").getBoundingClientRect();
+    const columns = Number(root.style.getPropertyValue("--columns"));
+    return { left, top, columns, size: width / columns, flipped: root.classList.contains("flipped") };
+  });
+  async function middle(cell) {
+    const { left, top, columns, size } = await rink();
+    return [left + (cell % columns + 0.5) * size, top + (Math.floor(cell / columns) + 0.5) * size];
+  }
+  const tap = async (cell) => press(...await middle(cell));
+  async function hit(selector) {
+    const { x, y, width, height } = await page.locator(selector).boundingBox();
+    await press(x + width / 2, y + height / 2);
+  }
+  const tool = (name) => hit(`.tool[data-tool="${name}"]`);
+  /** One recorded action: the preparation first, then the slide. */
+  async function play(action, board) {
+    await settled(page);
+    const { prep, dir } = (await rink()).flipped ? turnedAction(action, board) : action;
+    if (["glove", "ice", "warp"].includes(prep.type)) await tool(prep.type);
+    if ("from" in prep) await tap(prep.from);
+    if (prep.type !== "warp" && "to" in prep) await tap(prep.to);
+    if (prep.type !== "none") await settled(page);
+    await tap(Number(await page.locator(`#puzzleBoard .stop[data-dir="${dir}"]`).getAttribute("data-cell")));
+    await settled(page);
+  }
+  async function solve(number) {
+    for (const action of SOLUTIONS[number]) await play(action, STAGE[number].stage.board);
+  }
+  /** Goes where the hand points until the stage is cleared, and asks for it when it is gone. */
+  async function follow() {
+    for (let step = 0; step < 40; step++) {
+      await settled(page);
+      if (await page.locator("#clearDialog").isVisible()) return;
+      const pointing = page.locator("#puzzleBoard .hand");
+      if (!(await pointing.isVisible())) await hit("#hintButton");
+      await expect(pointing).toBeVisible();
+      await tap(Number(await pointing.getAttribute("data-cell")));
+    }
+    throw Error("the hand never led to the last star");
+  }
+  return { press, rink, middle, tap, hit, tool, play, solve, follow };
+}
