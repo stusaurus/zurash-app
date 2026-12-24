@@ -780,7 +780,6 @@ for (const size of EVERY_SIZE) {
       await fits(page, `the title with ${what}`);
       await page.locator("#storyButton").click();
       await houseShown(page);
-      await page.waitForTimeout(120);
       await fits(page, what);
     }
     // Choosing, with the longest names, and changing what is done, room by room.

@@ -26,9 +26,11 @@ jobs:
     # On a Mac it draws the way Safari does, so this comes closest to an iPhone.
     # An Intel Mac, because GitHub often has none of the newer ones (macos-latest) left
     # and gives up on a job that has waited for a quarter of an hour. Both are free here.
-    # Shared out, because one of them once stood still in the middle of all the tests.
+    # Shared out, because one of them once stood still in the middle of all the tests, and two
+    # at a time, because the third one waited for a Mac until GitHub gave up on it.
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - project: webkit

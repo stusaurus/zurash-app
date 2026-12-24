@@ -135,11 +135,25 @@ export async function resize(page, [width, height, ...covered]) {
 }
 
 /**
+ * Whatever has just opened, grown or turned has come to its end. A slow machine may take longer to draw the
+ * first moment of a movement than the whole of it lasts, so ask the page instead of waiting for a while.
+ */
+const atRest = (page) => page.evaluate(async () => {
+  const frame = () => new Promise(requestAnimationFrame);
+  const moves = (one) => one.playState === "running" && one.effect.getTiming().iterations !== Infinity;
+  do {
+    await frame();
+    await frame();
+  } while (document.getAnimations().some(moves));
+});
+
+/**
  * Nothing scrolls, nothing sticks out, and every target is large enough. A cell of the
  * rink has at least "least" pixels, and every line of "advice" finds its place under it
  * without moving anything around it.
  */
 export async function fits(page, name, least = 44, advice = []) {
+  await atRest(page);
   const report = await page.evaluate((advice) => {
     const dialog = document.activeElement?.closest("dialog[open]") ?? document.querySelector("dialog[open]");
     const root = dialog ?? document.querySelector(".screen:not([hidden])");

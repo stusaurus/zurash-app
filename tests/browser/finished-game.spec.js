@@ -419,7 +419,6 @@ for (const [width, height, ...covered] of EVERY_SIZE)
     await expect(page.locator("#resultNews")).toBeVisible();
     await expect(page.locator("#resultPrize b")).toHaveText(TEXT.result.crystal(1, 12));
     await page.locator("#resultPrize b").evaluate((element, longest) => { element.textContent = longest; }, TEXT.result.crystal(12, 12));
-    await page.waitForTimeout(350);
     await fits(page, "result");
     await page.locator("#resultButtons .btn").last().click();
     await page.locator("#rivalsBack").click();
@@ -430,11 +429,9 @@ for (const [width, height, ...covered] of EVERY_SIZE)
     await page.locator(".stop").first().click();
     await yourTurn(page);
     await page.locator("#menuButton").click();
-    await page.waitForTimeout(350);
     await expect(page.locator("#menuKept")).toBeVisible();
     await fits(page, "menu");
     await page.locator("#menuHowto").click();
-    await page.waitForTimeout(350);
     await page.locator("#practiceButton").click();
     await yourTurn(page);
     await fits(page, "match", least, LESSONS);
@@ -445,7 +442,6 @@ for (const [width, height, ...covered] of EVERY_SIZE)
     await fits(page, "the end of a lesson", least, LESSONS_DONE);
     await page.locator("#skip").click();
     await page.locator("#pairButton").click();
-    await page.waitForTimeout(350);
     await expect(page.locator("#replaceDialog")).toBeVisible();
     await fits(page, "question");
   });
