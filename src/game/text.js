@@ -9,9 +9,17 @@ const SIDES = ["上", "右", "下", "左"];
 const breakable = (words) =>
   typeof words === "string" ? words.replaceAll("|", "\u200b")
     .replace(/[、。！？…](?![\s\u200b、。！？…」）]|$)/g, "$&\u200b")
+    // What follows a closing bracket belongs to it.
+    .replace(/」(?![\s\u200b\ufeff、。！？…]|$)/g, "$&\ufeff")
   : typeof words === "function" ? (...given) => breakable(words(...given))
   : Array.isArray(words) ? words.map(breakable)
   : Object.fromEntries(Object.entries(words).map(([name, one]) => [name, breakable(one)]));
+
+/** The same for words from the data: a line may also end after a particle or a first word. */
+export const phrases = (words) => breakable(words
+  .replace(/(から|まで|なら|ない|[はがにでともへてくの])(?=[一-龠ァ-ヶ0-9])|を(?=.)|が(?=きれい|できた)|の(?=まとめ|おさらい|そり)|する(?=[ァ-ヶ])/g, "$&|")
+  .replace(/(ナチュラル|クリスタル|クラシック|アイス|結晶|星あかりの)(?=[ァ-ヶ一-龠])/g, "$1|")
+  .replace("ひと|休み", "|ひと休み").replace("木の|実", "木の実"));
 
 export const TEXT = breakable({
   names: {
@@ -46,7 +54,13 @@ export const TEXT = breakable({
     resume: "つづきから",
     fresh: "ライバルをえらぶ",
     pair: "ふたりで対戦",
-    adventure: "ぼうけん",
+    house: "家づくり",
+    match: "対戦",
+    begin: "はじめる",
+    /** One short line on each card: what is in it, and later how far it went. */
+    stages: (n, all) => (n ? `ステージ ${n}／${all}` : `全${all}ステージ`),
+    whole: "家が完成！",
+    crystals: (n, all, rivals) => (n ? `雪の結晶 ${n}／${all}` : `ライバル${rivals}人`),
     howto: "あそびかた",
     settings: "せってい",
     forgetful: "この端末では|記録を残せません。|閉じると|最初からになります。",
@@ -95,7 +109,7 @@ export const TEXT = breakable({
     board: "氷の盤",
     slideTo: (dir, star) => `${SIDES[dir]}へ滑る${star ? "（星が取れる）" : ""}`,
     wallAt: (row, column) => `上から${row}、左から${column}の壁`,
-    shiftTo: (dir) => `壁を${SIDES[dir]}へずらす`,
+    shiftTo: (dir, far) => `壁を${SIDES[dir]}へ${far ? "2マス" : ""}ずらす`,
     told: (name, wall, dir, star) =>
       `${name}は${wall ? "壁をずらして、" : ""}${SIDES[dir]}へ滑った${star ? "。星を取った！" : "。"}`,
     you: "あなた",
@@ -126,6 +140,140 @@ export const TEXT = breakable({
     next: "つぎへ",
     begin: (name) => `${name}と対戦する`,
     finish: "おわる",
+  },
+
+  stage: {
+    name: (n) => `ステージ ${n}`,
+    left: ["あと", "手"],
+    leftAll: (n) => `あと${n}手`,
+    stars: (got, all) => `星 ${got}／${all}`,
+    /** Said first, together with the stage's own line. */
+    goal: (moves, stars) => `${moves}手で、|星を${stars > 1 ? `${stars}つ` : ""}取ろう。`,
+    hint: "ヒント",
+    again: "最初から",
+    tools: { ice: "氷", glove: "グローブ", warp: "ワープ" },
+    toolLeft: (name, n) => `${name}（あと${n}回）`,
+
+    pickedFar: "矢印は1マス、|手ぶくろは|2マス動くよ",
+    armed: { ice: "光る場所を|タップして、|氷を置こう", glove: "光る壁をタップ！ |2マス|動かせるよ" },
+    done: { wall: "壁をずらした！ つぎは滑ろう", glove: "2マス動いた！ つぎは滑ろう", ice: "氷を置いた！ つぎは滑ろう", warp: "ワープした！ つぎは滑ろう" },
+    used: "その道具は、|もう使ったよ",
+    onlyOne: "滑る前に|できるのは、|1つだけ。|つぎは滑ろう",
+    noIce: "いまは、|氷を置ける|場所がないよ",
+    noGlove: "いまは、|2マス動かせる|壁がないよ",
+    noWarp: "ポータルの上で|止まると、|ワープできるよ",
+    portalFull: "向こうの|ポータルが、|ふさがっているよ",
+    trap: "そこで止まると、|動けなく|なっちゃうよ",
+    pass: "通りすぎちゃう！ 星の上で|止まれるように|しよう",
+    spent: (stars) => `おしい！ 星が|あと${stars}つ。|「もどす」で|やりなおせるよ`,
+    placeAt: (row, column) => `上から${row}、左から${column}に氷を置く`,
+    warpTo: "もう一つのポータルへワープする",
+    told: { wall: "壁をずらした。", glove: "壁を2マス動かした。", ice: "氷を置いた。", warp: "ワープした。" },
+    slid: (dir, star, left) => `${SIDES[dir]}へ滑った。${star ? "星を取った！" : ""}あと${left}手。`,
+
+    /** The hand on the rink, on demand. */
+    show: {
+      wall: "この壁を|ずらそう",
+      glove: "この壁を、|グローブで|動かそう",
+      there: "印のほうへ|ずらそう",
+      far: "手ぶくろの|印のほうへ！",
+      ice: "ここに|氷を置こう",
+      warp: "もう一つの|ポータルへ|ワープしよう",
+      slide: "こっちへ滑ろう",
+      star: "滑って|星を取ろう！",
+      back: (n) => `この形からは、|もう解けないよ。|あと${n}回もどそう`,
+    },
+    /** The hand on the rink where something is new. */
+    first: {
+      1: { star: "光る星を|タップ！ |星の上まで|滑るよ" },
+      2: {
+        wall: "滑る前に、|壁を1つ|ずらせるよ。|光る壁をタップ！",
+        there: "矢印のほうへ、|1マス|ずらそう",
+        slide: "壁では、|手はへらないよ。|滑ると|1手へる",
+      },
+      10: { ice: "光る場所を|タップして、|氷を置こう", star: "氷に当たって、|星の上で|止まれる！" },
+      20: { glove: "光る壁をタップ！", far: "手ぶくろの|印をタップ！ |2マス動くよ", star: "壁に当たって、|星の上で|止まれる！" },
+      30: { slide: "まず、|ポータルの上で|止まろう", warp: "もう一つの|ポータルを|タップ！", star: "星へ滑ろう！" },
+    },
+    meet: {
+      title: "新しい道具！",
+      ice: ["氷", "光る場所に置くと、|壁のかわりに|なるよ。"],
+      glove: ["グローブ", "壁を、|いちどに|2マス|動かせるよ。"],
+      warp: ["ワープ", "ポータルの上で|止まると、|もう一つの|ポータルへ|飛べるよ。"],
+      close: "つかってみる",
+    },
+
+    menu: { list: "ステージ一覧", house: "家へもどる" },
+    list: {
+      title: "ステージ一覧",
+      count: (n, all) => `${n}／${all}`,
+      play: (n, done) => `ステージ${n}${done ? "（クリアずみ）" : ""}`,
+      locked: (n) => `ステージ${n}（まだひらいていない）`,
+      beyond: "つづきの冒険へ",
+    },
+    clear: {
+      title: "クリア！",
+      star: "星を1つ|手に入れた！",
+      had: "この星は、|もう持っているよ",
+      ready: (what) => `「${what}」が|できるようになった！`,
+      until: (n) => `ステージ${n}を|クリアすると、|つぎの場所を|直せるよ`,
+      repair: "家を直す",
+      next: "つぎのステージへ",
+      again: "もう1回",
+      house: "家を見る",
+      end: "家へかえる",
+    },
+    wait: "読み込み中",
+    broken: "ステージを|読み込めませんでした。|通信を|確かめてね。",
+    retry: "もう1回ためす",
+  },
+
+  house: {
+    names: { exterior: "家の外", entry: "玄関", living: "リビング", kitchen: "キッチン", bedroom: "寝室", garden: "庭" },
+    rooms: "部屋をえらぶ",
+    lockedRoom: "いまの場所を|ぜんぶ直すと、|つぎの部屋が|ひらくよ",
+    purse: (n) => `使える星 ${n}こ`,
+    hello: "この家、|いっしょに|直してくれる？",
+    helloHow: "ステージを|クリアすると、|星が1つもらえるよ。",
+    next: "つぎは、ここ",
+    opened: (name) => `「${name}」が|ひらいた！`,
+    hidden: "つぎの部屋を|見つけよう",
+    hiddenUntil: (n) => `ステージ${n}を|クリアすると、|新しい部屋が|ひらくよ`,
+    until: (n) => `ステージ${n}を|クリアすると、|直せるよ`,
+    ready: "星が集まった！ さあ、|直そう",
+    need: (have, all) => `集めた星 ${have}／${all}`,
+    count: (n, all) => `${all}か所のうち|${n}か所|直した`,
+    play: (n) => `ステージ ${n} へ`,
+    repair: "直す",
+    list: "ステージ一覧",
+    redo: "もようがえ",
+    compare: "前とくらべる",
+    choose: "すきな形を|えらんでね",
+    design: (name, material) => `${name}（${material}）`,
+    cancel: "やめる",
+    build: "これで直す",
+    keep: "これにする",
+    building: "トントン、|直しているよ…",
+    built: "できた！",
+    builtNote: "すてきになったね。|つぎも|いっしょに直そう",
+    roomBuilt: (name) => `${name}が完成！`,
+    before: "まえ",
+    after: "いま",
+    slide: "絵を|なぞると、|前と見くらべられるよ",
+    slider: "前と今の境目",
+    onward: "つぎへ",
+    redoHow: "変えたい所を|えらんでね。|星は|いらないよ",
+    redoAt: (what) => `${what}の、もようを変える`,
+    redoEnd: "おわる",
+    all: "家が、|ぜんぶ直ったよ！",
+    allMore: "すきな形に、|何度でも|変えられるよ。",
+    unreadable: "前の記録を|読めなかったので、|最初から|始めるね。",
+    finale: {
+      title: "トリケンの家、完成！",
+      lead: "50のステージと|15か所の修理を、|ぜんぶ|やりとげたよ！",
+      thanks: "あそんでくれて、|ありがとう！",
+      look: "家をながめる",
+    },
   },
 
   result: {
@@ -175,12 +323,21 @@ export const TEXT = breakable({
 
   howto: {
     title: "あそびかた",
-    rules: [
-      "先に|星を3つ|取ったら勝ち。",
-      "滑ると、|壁・相手・はしに|当たるまで|止まらない。",
-      "星の上で|止まると取れる。|通りすぎると|取れない。",
-      "滑る前に、|壁を1つだけ、|1マスずらせる。",
-    ],
+    rules: {
+      house: [
+        "決まった手数で、|星をぜんぶ|取るとクリア。",
+        "滑ると、|壁やはしに|当たるまで|止まらない。",
+        "星の上で|止まると取れる。|通りすぎると|取れない。",
+        "滑る前に、|壁を1つだけ、|1マスずらせる。",
+        "クリアして|もらった星で、|家を直そう。",
+      ],
+      match: [
+        "先に|星を3つ|取ったら勝ち。",
+        "滑ると、|壁・相手・|はしに|当たるまで|止まらない。",
+        "星の上で|止まると取れる。|通りすぎると|取れない。",
+        "滑る前に、|壁を1つだけ、|1マスずらせる。",
+      ],
+    },
     touch: "止まる場所を|タップすると滑る。|盤をスワイプしても|滑れる。|壁は、|指でずらせる。",
     keys: "止まる場所を|クリックすると滑る。|矢印キーでも滑れる。|壁は、|ドラッグでもずらせる。|Zキーで|1手もどす。",
     practice: "れんしゅうする",
@@ -196,7 +353,7 @@ export const TEXT = breakable({
     full: "ふつう",
     calm: "ひかえめ",
     erase: "記録を消す",
-    eraseAsk: "勝った記録と|雪の結晶が、|ぜんぶ消えます。|本当に消しますか？",
+    eraseAsk: "家とステージ、|勝った記録と|雪の結晶が、|ぜんぶ消えます。|本当に消しますか？",
     eraseYes: "消す",
     eraseNo: "やめる",
     close: "とじる",

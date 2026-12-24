@@ -1,10 +1,25 @@
-// The 7x7 rink from straight above: snow bank, deep-blue rim, glossy ice.
-// One unit is one cell; the picture is 7.84 cells wide.
-const float SPAN=7.84;
+// A rink from straight above: snow bank, deep-blue rim, glossy ice. One unit is
+// one cell; the picture reaches .42 cells beyond the ice on every side. Without
+// SHAPED it is the 7x7 rink, with it any set of cells: "field" then holds the
+// distance to the edge of the ice (r) and of the bank (g), see shape.cjs.
+#ifdef SHAPED
+uniform sampler2D field;
+uniform vec2 cells;
+vec2 edges(vec2 p){
+  vec2 at=(p/(cells+.84)+.5)*vec2(textureSize(field,0))-.5,f=fract(at);ivec2 i=ivec2(floor(at)),top=textureSize(field,0)-1;
+#define AT(x,y) texelFetch(field,clamp(i+ivec2(x,y),ivec2(0),top),0).rg
+  return mix(mix(AT(0,0),AT(1,0),f.x),mix(AT(0,1),AT(1,1),f.x),f.y);
+}
+float inner(vec2 p){return edges(p).r;}
+float bankAt(vec2 p){return edges(p).g;}
+#else
+const vec2 cells=vec2(7.);
 float inner(vec2 p){return box2(p,vec2(3.5),.20);}
+float bankAt(vec2 p){return box2(p,vec2(3.872),.46);}
+#endif
 float bank(vec2 p){
   vec2 w=vec2(noise(p*1.7+3.),noise(p*1.7+19.))-.5;
-  return box2(p+w*.045,vec2(3.872),.46);
+  return bankAt(p+w*.045);
 }
 float snowHeight(vec2 p){
   float outside=-bank(p),inside=inner(p)-.055;
@@ -14,12 +29,12 @@ float snowHeight(vec2 p){
   return h;
 }
 vec4 image(vec2 uv){
-  vec2 p=(uv-.5)*SPAN;
+  vec2 p=(uv-.5)*(cells+.84);
   float out_=bank(p),in_=inner(p);
   vec3 l=normalize(vec3(-.55,.62,.66));
   // Ice.
-  vec2 cell=fract(p+.5),id=floor(p+.5);
-  float r=length(p/3.5);
+  vec2 cell=fract(p+cells*.5),id=floor(p+cells*.5);
+  float r=length(p/(cells*.5));
   vec3 c=mix(vec3(.590,.850,.985),vec3(.330,.665,.930),smoothstep(.05,1.35,r+.45*(fbm(p*.42+2.)-.5)));
   c=mix(c,vec3(.255,.585,.900),smoothstep(.48,.74,fbm(p*.55+31.))*.36);
   c=mix(c,vec3(.760,.940,1.),smoothstep(.50,.80,fbm(p*.62+11.))*.40);

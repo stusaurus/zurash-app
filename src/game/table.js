@@ -2,7 +2,9 @@
 // lesson. It asks match.js what is possible, lets board.js show it, and hands
 // the outcome to whoever opened the table.
 import { slideOptions } from "../engine.js";
+import { createAdvice } from "./advice.js";
 import { createBoard } from "./board.js";
+import { flyStar, groundFlights } from "./flight.js";
 import { LESSONS } from "./lessons.js";
 import {
   canUndo, createMatch, isOver, isRepeating, isRivalTurn, isStuck, isUnderway,
@@ -28,20 +30,11 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
   let match = null;
   let lesson = null;
   let epoch = 0;
-  let standing = ["", ""];
-  let promptTimer = 0;
   let faceTimer = 0;
   const restTimers = [0, 0];
   // The title already says so when nothing can be stored from the start.
   let warned = !save.lasting;
-  // All advice is worded for what was used last: a finger or a mouse.
-  let finger;
-  const use = (touch) => {
-    finger = touch;
-    document.body.dataset.pointer = touch ? "finger" : "mouse";
-  };
-  use(matchMedia("(pointer: coarse)").matches);
-  addEventListener("pointerdown", (event) => use(event.pointerType !== "mouse"), true);
+  const advice = createAdvice($("prompt"), { calm });
 
   const board = createBoard($("board"), {
     calm,
@@ -51,7 +44,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
       pick: onPick,
       refuse: (reason) => {
         sound.play("refuse");
-        flash(TEXT.match[reason]);
+        advice.flash(TEXT.match[reason]);
       },
     },
   });
@@ -98,23 +91,6 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     if (words) bubble.timer = setTimeout(speak, ms, false);
   }
 
-  function prompt(words, tone = "") {
-    standing = [words, tone];
-    clearTimeout(promptTimer);
-    show(words, tone);
-  }
-  function show(words, tone) {
-    $("prompt").textContent = finger ? words : TEXT.match.forMouse(words);
-    $("prompt").dataset.tone = tone;
-  }
-  /** A short remark that gives way to the standing advice again. */
-  function flash(words, ms = 2400) {
-    clearTimeout(promptTimer);
-    show(words, "warn");
-    if (!calm()) $("prompt").animate([{ translate: "0" }, { translate: "6px" }, { translate: "-6px" }, { translate: "0" }], { duration: 180 });
-    promptTimer = setTimeout(() => show(...standing), ms);
-  }
-
   // ---- Turns -------------------------------------------------------------------
 
   function setBusy(busy) {
@@ -132,20 +108,19 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
       shifted: match.shifted !== null,
     });
     if (lesson) return guide();
-    prompt(match.shifted ? TEXT.match.shifted
+    advice.say(match.shifted ? TEXT.match.shifted
       : isRepeating(match) ? TEXT.match.repeat
       : TEXT.match.start);
     if (save.lasting || warned) return;
     warned = true;
-    flash(TEXT.match.forgetful, 5000);
+    advice.flash(TEXT.match.forgetful, 5000);
   }
 
   function onPick(index) {
     if (index !== null) sound.play("pick");
     if (lesson) return guide();
-    if (index === null) return show(...standing);
-    clearTimeout(promptTimer);
-    show(TEXT.match.picked, "");
+    if (index === null) return advice.again();
+    advice.aside(TEXT.match.picked);
   }
 
   async function onShift(move, pulled) {
@@ -177,14 +152,14 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     const scored = match.base.scores[player] > before.scores[player];
     // Remember the outcome before showing it: closing the page loses nothing.
     const outcome = lesson ? null : record();
-    prompt(match.mode === "cpu" && player === 1 ? TEXT.match.theirTurn(nameOf(1)) : "");
+    advice.say(match.mode === "cpu" && player === 1 ? TEXT.match.theirTurn(nameOf(1)) : "");
     sound.play("slide", 0.12 + Math.abs(to - before.players[player]) / (dir % 2 ? 1 : 7) * 0.062);
     await board.slide(player, dir, to);
     if (id !== epoch) return;
     sound.play("stop");
     if (!lesson) $("log").textContent = TEXT.match.told(nameOf(player), shifted, dir, scored);
     if (scored) {
-      if (!lesson) prompt(TEXT.match.star(nameOf(player)), "star");
+      if (!lesson) advice.say(TEXT.match.star(nameOf(player)), "star");
       await award(player, to, id);
       if (id !== epoch) return;
     }
@@ -208,23 +183,8 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     const slots = cards[player].querySelectorAll(".stars i");
     const slot = slots[Math.max(0, match.base.scores[player] - 1)];
     const target = slot?.getBoundingClientRect();
-    if (from && target?.width && !calm()) {
-      const star = new Image();
-      star.src = "./assets/game/star.webp";
-      star.alt = "";
-      star.className = "flying";
-      star.style.cssText = `left:${from.left}px;top:${from.top}px;width:${from.width}px`;
-      document.body.append(star);
-      const x = target.left + target.width / 2 - from.left - from.width / 2;
-      const y = target.top + target.height / 2 - from.top - from.height / 2;
-      const flight = star.animate([
-        { transform: "translate(0,0) scale(1)" },
-        { transform: "translate(0,-34%) scale(1.55) rotate(-12deg)", offset: 0.32, easing: "cubic-bezier(.5,0,.8,.5)" },
-        { transform: `translate(${x}px,${y}px) scale(${target.width / from.width}) rotate(360deg)` },
-      ], { duration: 640, easing: "ease-out", fill: "forwards" });
-      await Promise.race([flight.finished.catch(() => {}), wait(900)]);
-      star.remove();
-    } else await wait(calm() ? 350 : 0);
+    if (from && target?.width && !calm()) await flyStar(from, target);
+    else await wait(calm() ? 350 : 0);
     if (id !== epoch) return;
     if (!lesson) drawCards();
     slot?.classList.add("won");
@@ -242,11 +202,11 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
   async function rivalTurn(id) {
     setBusy(true);
     board.propose(null);
-    prompt(`${TEXT.match.theirTurn(nameOf(1))} ${TEXT.match.thinking}`);
+    advice.say(`${TEXT.match.theirTurn(nameOf(1))} ${TEXT.match.thinking}`);
     const [action] = await Promise.all([brain.think(match), wait(700)]);
     await uncovered();
     if (id !== epoch || !action) return;
-    prompt(TEXT.match.theirTurn(nameOf(1)));
+    advice.say(TEXT.match.theirTurn(nameOf(1)));
     if (action.wall) {
       match = shiftWall(match, action.wall);
       sound.play("wall");
@@ -280,7 +240,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     board.propose(null);
     drawCards();
     drawTurn();
-    prompt(outcome.draw ? TEXT.match.stuck : "");
+    advice.say(outcome.draw ? TEXT.match.stuck : "");
     if (outcome.draw) save.dropMatch(match.mode);
     else {
       const { winner } = outcome;
@@ -305,33 +265,33 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
       const wall = match.base.walls[answer.wall.wall];
       if (board.picked === answer.wall.wall) {
         board.point(answer.wall.to);
-        prompt(words.picked);
+        advice.say(words.picked);
       } else {
         board.point(wall);
-        prompt(words.ask);
+        advice.say(words.ask);
       }
       return;
     }
     if (answer.wall && match.shifted.to !== answer.wall.to) {
       board.point(null);
       $("undo").classList.add("called");
-      return prompt(words.wrong, "warn");
+      return advice.say(words.wrong, "warn");
     }
     const { to } = slideMoves(match).find((option) => option.dir === answer.dir);
     board.point(to, answer.dir);
-    prompt(answer.wall ? words.shifted : words.ask);
+    advice.say(answer.wall ? words.shifted : words.ask);
   }
 
   async function endLesson(scored, id) {
     const words = TEXT.practice[lesson.id];
     if (scored) {
       board.pose(0, "win");
-      prompt(words.done, "star");
+      advice.say(words.done, "star");
       onLesson({ index: LESSONS.indexOf(lesson), last: lesson === LESSONS.at(-1) });
       return;
     }
     sound.play("refuse");
-    prompt(words.miss, "warn");
+    advice.say(words.miss, "warn");
     await wait(1700);
     if (id === epoch) startLesson(LESSONS.indexOf(lesson));
   }
@@ -392,13 +352,13 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     epoch++;
     brain.cancel();
     clearDecoration();
-    clearTimeout(promptTimer);
+    advice.stop();
     board.drop();
     board.propose(null);
     board.point(null);
     board.spray.clear();
     [0, 1].forEach((player) => say(player, ""));
-    document.querySelectorAll(".flying").forEach((star) => star.remove());
+    groundFlights();
   }
 
   return {

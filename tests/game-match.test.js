@@ -13,6 +13,7 @@ import {
 import { LESSONS } from "../src/game/lessons.js";
 import { openSave } from "../src/game/save.js";
 import { createRivalBrain } from "../src/game/rival-brain.js";
+import { HOME_KEY, newHome } from "../src/puzzle/house.js";
 
 const cpuMatch = (options = {}) =>
   createMatch({ mode: "cpu", rival: "soda", layout: 0, seed: 7, ...options });
@@ -228,12 +229,27 @@ test("a match in progress is kept and dropped; settings survive a reset", () => 
   assert.deepEqual(openSave(storage).loadMatch("cpu"), match);
   save.changeSettings({ sound: false, motion: "calm" });
   save.addWin("melon", 0);
+  save.changeHome((state) => ({ ...state, home: { ...state.home, reached: 7 } }));
   save.reset();
   const fresh = openSave(storage);
   assert.equal(fresh.loadMatch("cpu"), null);
   assert.equal(fresh.wins.size, 0);
+  assert.deepEqual(fresh.home, newHome());
   assert.deepEqual(fresh.settings, { sound: false, motion: "calm" });
-  assert.ok([...storage.data.keys()].every((k) => k.startsWith("zurash-game-")));
+  // Of what the older pages keep, only the house is shared with them.
+  assert.deepEqual([...storage.data.keys()].filter((name) => !name.startsWith("zurash-game-")), [HOME_KEY]);
+});
+
+test("a house that cannot be read is kept aside until everything is erased", () => {
+  const storage = fakeStorage();
+  storage.setItem(HOME_KEY, '{"version":2');
+  const save = openSave(storage);
+  assert.equal(save.unreadable, true);
+  save.changeHome((state) => state);
+  assert.equal(storage.getItem(`${HOME_KEY}:unreadable`), '{"version":2');
+  save.reset();
+  assert.deepEqual([...storage.data.keys()], [HOME_KEY]);
+  assert.deepEqual(openSave(storage).home, newHome());
 });
 
 test("a device without storage, or one that fills up, still plays on", () => {

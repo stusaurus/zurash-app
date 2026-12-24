@@ -1,12 +1,14 @@
 """Build the game's two small font files from Rounded M+ 1c (SIL OFL 1.1).
 
 Only the characters the finished game shows are kept. Run it again after
-changing src/game/text.js, src/engine.js rink names or index.html:
+changing src/game/text.js, index.html, the names of rinks, repairs or designs,
+or the words of a stage:
 
     npm pack @fontsource/m-plus-rounded-1c@5 && tar xzf fontsource-*.tgz
     pip install fonttools brotli
     python3 scripts/game-art/font.py package
 """
+import json
 import re
 import sys
 import tempfile
@@ -24,6 +26,12 @@ def characters():
     text = (ROOT / "src/game/text.js").read_text()
     text += re.sub(r"<[^>]+>", "", (ROOT / "index.html").read_text())
     text += "".join(re.findall(r'name: "([^"]+)"', (ROOT / "src/engine.js").read_text()))
+    house = (ROOT / "src/puzzle/house.js").read_text()
+    text += "".join(re.findall(r"(?:name|finish):'([^']*)'", house)) + re.search(r"const labels=(.*?);", house, re.S)[1]
+    text += "".join(re.findall(r"\['([^']+)','", (ROOT / "src/puzzle/house-designs.js").read_text()))
+    for chunk in sorted((ROOT / "data/chapters/chapter-01/chunks").glob("*.json")):
+        for stage in json.loads(chunk.read_text()):
+            text += stage["chapter"]["title"] + stage["chapter"]["focus"]
     text += "".join(map(chr, range(32, 127)))
     return "".join(sorted({c for c in text if c >= " "}))
 

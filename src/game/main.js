@@ -1,13 +1,18 @@
-// The finished game: title, practice, rivals, match, result and ending.
+// The finished game: title, practice, rivals, match, result and ending. The
+// other half, the stages and the house, is started from here and lives in story.js.
 import { LAYOUTS } from "../engine.js";
+import { watchPointer } from "./advice.js";
 import { LESSONS } from "./lessons.js";
 import { createMatch, isUnderway } from "./match.js";
+import { art, pictures } from "./pictures.js";
 import {
   CRYSTALS, RINKS, RIVALS, allBeaten, nextMatch, rivalById, unlocked, winKey,
 } from "./rivals.js";
 import { openSave } from "./save.js";
 import { createSnow } from "./snow.js";
 import { createSound } from "./sound.js";
+import { STAGES } from "./stages.js";
+import { createStory } from "./story.js";
 import { createTable } from "./table.js";
 import { TEXT } from "./text.js";
 
@@ -27,8 +32,24 @@ const sky = {
         colors: ["#ffc233", "#fff", "#7fd3ff", "#f2701d", "#ff9fb6"],
       });
   },
+  /** Glitter around a point of the screen, in its pixels. */
+  sparkle({ x, y }) {
+    const unit = innerWidth / 10;
+    const near = Math.max(1, 600 / innerWidth);
+    snow.burst({ x: x / unit, y: y / unit, count: 26, spread: Math.PI * 2, speed: 4.2 * near, shape: "spark",
+      size: 0.14 * near, drag: 2.6, spin: 5, life: 0.95, colors: ["#fff", "#ffe27a", "#ffc233", "#bfefff"] });
+  },
+  /** Splinters from a stroke of the hammer. */
+  chips({ x, y }) {
+    const unit = innerWidth / 10;
+    const near = Math.max(1, 600 / innerWidth);
+    snow.burst({ x: x / unit, y: y / unit, count: 9, angle: -Math.PI / 2, spread: 2.2, speed: 4.4 * near, shape: "chip",
+      size: 0.09 * near, pull: 14, spin: 6, life: 0.6, colors: ["#f1cb8a", "#c79a59", "#fff"] });
+  },
 };
+watchPointer();
 const table = createTable({ $, save, sound, sky, calm, onResult: showResult, onLesson });
+const story = createStory({ $, save, sound, sky, calm, show, openTitle, openHowto, openSettings });
 
 // ---- Words -----------------------------------------------------------------
 
@@ -45,14 +66,21 @@ function show(name) {
   for (const screen of document.querySelectorAll(".screen")) screen.hidden = screen.id !== name;
   for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
   snow.clear();
-  if (name === "title" || name === "ending") snow.snowfall(name === "ending" ? 9 : 5);
+  const fall = { title: 5, ending: 9, finale: 9 }[name];
+  if (fall) snow.snowfall(fall);
   if (name !== "match") table.stop();
+  if (name !== "puzzle") story.leaveStage();
+  if (name !== "house") story.leaveHouse();
 }
 
 function openTitle() {
   show("title");
   const kept = save.loadMatch("cpu");
   $("playButton").textContent = kept ? TEXT.title.resume : TEXT.title.play;
+  $("matchNews").textContent = TEXT.title.crystals(save.wins.size, CRYSTALS, RIVALS.length);
+  const { cleared, whole, begun } = story.progress();
+  $("storyButton").textContent = begun ? TEXT.title.resume : TEXT.title.begin;
+  $("houseNews").textContent = whole ? TEXT.title.whole : TEXT.title.stages(cleared, STAGES);
   $("rivalsButton").hidden = !kept;
   $("forgetful").hidden = save.lasting;
 }
@@ -64,6 +92,10 @@ $("playButton").onclick = () => {
   openRivals();
 };
 $("rivalsButton").onclick = () => (save.practiced ? openRivals() : startPractice("play"));
+$("storyButton").onclick = () => story.open();
+// The whole card is there to be tapped, not only the button on it.
+for (const card of document.querySelectorAll(".mode"))
+  card.onclick = (event) => { if (!event.target.closest("button")) card.querySelector("button").click(); };
 $("pairButton").onclick = () => startAnew("pair", () => $("pairDialog").showModal());
 
 function resume(match) {
@@ -281,11 +313,22 @@ const HOWTO_PICTURES = [
   '<img class="t" src="./assets/game/piece-orange-slide.webp" alt=""><i class="dots"></i><img src="./assets/game/wall.webp" alt="">',
   '<img class="t" src="./assets/game/piece-orange-stop.webp" alt=""><img src="./assets/game/star.webp" alt=""><i class="ok"></i>',
   '<img src="./assets/game/wall.webp" alt=""><i class="arrow"></i><img class="faint" src="./assets/game/wall.webp" alt="">',
+  '<img src="./assets/game/star.webp" alt=""><i class="arrow"></i><img class="home" src="./assets/game/mode-house.webp" alt="">',
 ];
-$("howtoRules").innerHTML = TEXT.howto.rules.map((rule, i) =>
-  `<li><span class="sketch" aria-hidden="true">${HOWTO_PICTURES[i]}</span><span>${rule}</span></li>`).join("");
+function drawHowto(mode) {
+  $("howtoDialog").dataset.mode = mode;
+  $("howtoRules").innerHTML = TEXT.howto.rules[mode].map((rule, i) =>
+    `<li><span class="sketch" aria-hidden="true">${HOWTO_PICTURES[i]}</span><span>${rule}</span></li>`).join("");
+  for (const tab of document.querySelectorAll("[data-howto]"))
+    tab.setAttribute("aria-pressed", String(tab.dataset.howto === mode));
+  $("practiceButton").hidden = mode === "house";
+}
+for (const tab of document.querySelectorAll("[data-howto]")) tab.onclick = () => drawHowto(tab.dataset.howto);
 
-const openHowto = () => $("howtoDialog").showModal();
+function openHowto() {
+  drawHowto(document.body.dataset.screen === "match" ? "match" : "house");
+  $("howtoDialog").showModal();
+}
 $("howtoButton").onclick = $("menuHowto").onclick = openHowto;
 $("practiceButton").onclick = () => {
   // From a match, practice must not swallow the game that is still open.
@@ -303,8 +346,11 @@ function drawSettings() {
     option.setAttribute("aria-pressed", String(now[name] === value));
   }
   document.documentElement.dataset.motion = now.motion;
-  $("soundButton").setAttribute("aria-label", save.settings.sound ? TEXT.match.soundOn : TEXT.match.soundOff);
-  $("soundButton").dataset.on = now.sound;
+  for (const button of document.querySelectorAll("[data-sound]")) {
+    button.setAttribute("aria-label", save.settings.sound ? TEXT.match.soundOn : TEXT.match.soundOff);
+    button.dataset.on = now.sound;
+    button.onclick = toggleSound;
+  }
 }
 $("settingsDialog").addEventListener("click", (event) => {
   const option = event.target.closest("[data-set]");
@@ -315,7 +361,6 @@ $("settingsDialog").addEventListener("click", (event) => {
   drawSettings();
 });
 quiet.addEventListener?.("change", drawSettings);
-$("soundButton").onclick = toggleSound;
 function toggleSound() {
   save.changeSettings({ sound: !save.settings.sound });
   sound.unlock();
@@ -348,13 +393,14 @@ $("undo").onclick = table.takeBack;
 document.addEventListener("click", (event) => {
   const close = event.target.closest("[data-close]");
   if (close) close.closest("dialog").close();
-  else if (event.target.matches("dialog[open]:not(.result)")) {
+  else if (event.target.matches("dialog[open]:not(.result):not(.wait)")) {
     // A tap outside the panel closes it, a tap on its edge does not.
     const box = event.target.getBoundingClientRect();
     if (event.clientX < box.left || event.clientX > box.right ||
       event.clientY < box.top || event.clientY > box.bottom) event.target.close();
   }
-  if (event.target.closest(".btn, .round, .rink-button, .choice button, .link") && !event.target.closest("#undo"))
+  if (event.target.closest(".btn, .round, .rink-button, .choice button, .tabs button, .link, .stage-list button, .room, .spot") &&
+    !event.target.closest("#undo, .controls"))
     sound.play("button");
 }, true);
 
@@ -363,36 +409,33 @@ document.addEventListener("click", (event) => {
 const ARROWS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 };
 document.addEventListener("keydown", (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
-  if (document.querySelector("dialog[open]") || document.body.dataset.screen !== "match") return;
+  if (document.querySelector("dialog[open]")) return;
+  const rink = { match: table, puzzle: story.puzzle }[document.body.dataset.screen];
+  if (event.key === "Escape" && document.body.dataset.screen === "house") story.back();
+  if (!rink) return;
   if (event.key in ARROWS) {
     event.preventDefault();
-    if (!event.repeat) table.steer(ARROWS[event.key]);
+    if (!event.repeat) rink.steer(ARROWS[event.key]);
   } else if (event.key === "z" || event.key === "Z" || event.key === "Backspace") {
     event.preventDefault();
-    if (!event.repeat) table.takeBack();
+    if (!event.repeat) rink.takeBack();
   } else if (event.key === "Escape") {
     event.preventDefault(); // Otherwise the same key press closes the menu again.
-    if (!table.unpick()) openMenu();
+    if (!rink.unpick()) (rink === table ? openMenu : story.openPause)();
   } else if (event.key === "m" || event.key === "M") toggleSound();
+  else if (event.key === "h" || event.key === "H") rink.askForHelp?.();
 });
 
 // ---- Start ------------------------------------------------------------------------------------
 
-function preload(files) {
-  return Promise.allSettled(files.map((file) => {
-    const image = new Image();
-    image.src = `./assets/${file}`;
-    return image.decode();
-  }));
-}
 const POSES = ["stand", "slide", "push", "stop", "win", "lose"];
 async function start() {
   drawSettings();
-  const first = preload([
-    "zurash-approved-logo.webp", "game/triken-orange-stand.webp", "game/rink.webp",
-    "game/wall.webp", "game/star.webp", "game/crystal.webp",
-    ...POSES.map((pose) => `game/piece-orange-${pose}.webp`),
-  ]);
+  const first = pictures([
+    "./assets/zurash-approved-logo.webp",
+    ...art("triken-orange-stand", "mode-house", "mode-match", "rink", "wall", "star", "crystal",
+      ...POSES.map((pose) => `piece-orange-${pose}`)),
+  ], 6000);
   const letters = document.fonts?.load('900 1em "Zurash Rounded"', "あ") ?? null;
   await Promise.race([
     Promise.allSettled([first, letters]),
@@ -400,9 +443,10 @@ async function start() {
   ]);
   openTitle();
   // The rest arrives while the title is on the screen, soonest needed first.
+  story.warm().catch(() => {}); // Without a connection it is asked for again when it is needed.
   const { color } = rivalById(nextMatch(save.wins).rival);
-  await preload(RIVALS.map((rival) => `game/triken-${rival.color}-stand.webp`));
-  await preload([...new Set([color, "blue"])].flatMap((tint) => POSES.map((pose) => `game/piece-${tint}-${pose}.webp`)));
-  await preload(["win", "lose"].map((pose) => `game/triken-orange-${pose}.webp`));
+  await pictures(art(...RIVALS.map((rival) => `triken-${rival.color}-stand`)));
+  await pictures(art(...[...new Set([color, "blue"])].flatMap((tint) => POSES.map((pose) => `piece-${tint}-${pose}`))));
+  await pictures(art("triken-orange-win", "triken-orange-lose"));
 }
 start();

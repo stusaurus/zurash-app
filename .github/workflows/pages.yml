@@ -74,8 +74,12 @@ jobs:
           for asset in \
             index.html \
             game.css \
+            house.css \
             src/game/main.js \
+            src/game/story.js \
+            src/puzzle/house.js \
             assets/game/rink.webp \
+            assets/game/rinks/rink-4x4.webp \
             match-lab.html \
             adventure.html \
             chapter-two.html \

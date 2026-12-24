@@ -107,6 +107,44 @@ export const RECIPES = {
     [[A5 / 2, 0], [G5 / 2, 0.24], [E5 / 2, 0.48]].forEach(([hz, d], i) =>
       tone(c, out, t + d, { from: hz, to: hz * 0.97, glide: 0.2, type: "triangle", peak: 0.24, attack: 0.02, hold: 0.08, fall: i === 2 ? 0.6 : 0.16 }));
   },
+  glove(c, out, t) {
+    hiss(c, out, t, { sweep: [520, 980, 700, 430], q: 1.4, attack: 0.03, hold: 0.2, fall: 0.15, peak: 0.52 });
+    tone(c, out, t, { from: 96, to: 150, glide: 0.24, type: "triangle", peak: 0.2, attack: 0.04, hold: 0.14, fall: 0.1 });
+    tone(c, out, t + 0.33, { from: 190, to: 74, glide: 0.09, peak: 0.55, fall: 0.17 });
+    bell(c, out, t + 0.335, 2100, 0.05, 0.14);
+  },
+  ice(c, out, t) {
+    hiss(c, out, t, { filter: "highpass", sweep: [3000, 5200], attack: 0.05, hold: 0.05, fall: 0.08, peak: 0.05 });
+    tone(c, out, t + 0.18, { from: 240, to: 96, glide: 0.07, peak: 0.55, fall: 0.15 });
+    [2350, 3136, 3951].forEach((hz, i) => bell(c, out, t + 0.19 + i * 0.045, hz, 0.075, 0.24));
+  },
+  warp(c, out, t) {
+    tone(c, out, t, { from: 330, to: 1320, glide: 0.3, peak: 0.24, attack: 0.03, hold: 0.16, fall: 0.14 });
+    tone(c, out, t + 0.02, { from: 495, to: 1980, glide: 0.3, peak: 0.09, attack: 0.04, hold: 0.14, fall: 0.14 });
+    [G6, D6 * 2, E7].forEach((hz, i) => bell(c, out, t + 0.3 + i * 0.06, hz, 0.1, 0.4));
+  },
+  clear(c, out, t) {
+    [[G5, 0], [C6, 0.11], [E6, 0.22], [G6, 0.33]].forEach(([hz, d]) => {
+      tone(c, out, t + d, { from: hz / 2, type: "triangle", peak: 0.2, attack: 0.01, hold: 0.04, fall: 0.18 });
+      bell(c, out, t + d, hz, 0.1, 0.35);
+    });
+    [C5, E5, G5].forEach((hz) =>
+      tone(c, out, t + 0.46, { from: hz, type: "triangle", peak: 0.12, attack: 0.02, hold: 0.18, fall: 0.5 }));
+    bell(c, out, t + 0.48, C7, 0.12, 0.6);
+  },
+  /** Two strokes of the hammer. */
+  build(c, out, t) {
+    for (const d of [0, 0.3]) {
+      tone(c, out, t + d, { from: 420, to: 190, glide: 0.05, type: "triangle", peak: 0.5, fall: 0.09 });
+      hiss(c, out, t + d, { sweep: [1900, 900], q: 2.2, peak: 0.34, fall: 0.07 });
+    }
+  },
+  /** Something in the house is as good as new. */
+  built(c, out, t) {
+    [C5, E5, G5, C6].forEach((hz, i) =>
+      tone(c, out, t + i * 0.05, { from: hz, type: "triangle", peak: 0.13, attack: 0.02, hold: 0.24, fall: 0.6 }));
+    [G6, C7, E7, D6 * 2, C7 * 2].forEach((hz, i) => bell(c, out, t + 0.16 + i * 0.08, hz, 0.085, 0.55));
+  },
   crystal(c, out, t) {
     [G6, C7, D6 * 2, E7].forEach((hz, i) => bell(c, out, t + i * 0.085, hz, 0.12, 0.7));
     hiss(c, out, t, { filter: "highpass", sweep: [6000, 9000], attack: 0.08, hold: 0.1, fall: 0.4, peak: 0.03 });

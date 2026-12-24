@@ -45,7 +45,7 @@ const DRAW = {
 };
 
 /**
- * columns: how many units the canvas is wide (7 cells for the rink), so sizes
+ * columns: how many units the canvas is wide (the cells of a rink), so sizes
  * and speeds are independent of the screen.
  */
 export function createSnow(canvas, { columns = 7, calm = () => false } = {}) {
@@ -55,6 +55,7 @@ export function createSnow(canvas, { columns = 7, calm = () => false } = {}) {
   let last = 0;
   let fall = null;
   let scale = 1;
+  let fitted = false;
 
   function fit() {
     const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
@@ -65,7 +66,10 @@ export function createSnow(canvas, { columns = 7, calm = () => false } = {}) {
       canvas.height = height;
     }
     scale = width / columns;
+    fitted = true;
   }
+  // A new canvas takes time, so it is there before the first particle flies.
+  new ResizeObserver(fit).observe(canvas);
 
   function add(particle) {
     if (particles.length > 260) return;
@@ -75,7 +79,7 @@ export function createSnow(canvas, { columns = 7, calm = () => false } = {}) {
       ...particle,
     });
     if (!frame) {
-      fit();
+      fitted = false; // Asked for in the frame, where the page has been laid out anyway.
       last = performance.now();
       frame = requestAnimationFrame(tick);
     }
@@ -84,6 +88,7 @@ export function createSnow(canvas, { columns = 7, calm = () => false } = {}) {
   function tick(now) {
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
+    if (!fitted) fit();
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, canvas.width, canvas.height);
     if (fall && Math.random() < dt * fall) drift(-0.05);
@@ -146,6 +151,8 @@ export function createSnow(canvas, { columns = 7, calm = () => false } = {}) {
       particles = [];
       fall = null;
     },
+    /** Another rink has another number of cells across. */
+    span(units) { columns = units; },
     fit,
   };
 }

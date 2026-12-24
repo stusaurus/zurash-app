@@ -1,4 +1,4 @@
-"""Turn the rendered PNG files into assets/game/*.webp and derive the wide
+"""Turn the PNG files of render.cjs and modes.cjs into assets/game/*.webp and derive the wide
 backdrop and the icons. The approved pictures are only read.
 
     python3 scripts/game-art/pack.py <outDir of render.cjs>
@@ -21,10 +21,21 @@ def save(image, name, quality=88):
 def main(source):
     for name, width, quality in [
         ("wall", 256, 90), ("star", 224, 90), ("rink", 1400, 84), ("crystal", 160, 90),
+        ("block", 256, 90), ("socket", 192, 88), ("portal", 224, 90), ("mitten", 224, 90),
     ]:
         image = Image.open(source / f"{name}.png").convert("RGBA")
         height = round(image.height * width / image.width)
         save(image.resize((width, height), Image.LANCZOS), f"{name}.webp", quality)
+
+    # The cards of the title, from modes.cjs.
+    for name in ["mode-house", "mode-match"]:
+        image = Image.open(source / f"{name}.png").convert("RGB")
+        save(image.resize((600, 400), Image.LANCZOS), f"{name}.webp", 82)
+
+    # One rink for every shape among the stages, as large as it was painted.
+    (GAME / "rinks").mkdir(exist_ok=True)
+    for path in sorted(source.glob("rink-*.png")):
+        save(Image.open(path).convert("RGBA"), f"rinks/{path.stem}.webp", 82)
 
     # A soft, wide view of the approved ice world for landscape screens.
     world = Image.open(ROOT / "assets" / "ice-world-mobile.webp").convert("RGB")

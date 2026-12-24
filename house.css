@@ -1,0 +1,424 @@
+/* The house mode of the finished game: the stages, the house and its rooms.
+   The rink, the buttons and the panels are those of game.css. */
+
+/* ---- A stage ---------------------------------------------------------------------- */
+
+.puzzle {
+  --side: 100%;
+  grid-template: "bar" auto "goal" auto "board" auto "prompt" auto "tools" auto "controls" auto / minmax(0, 1fr);
+  gap: 6px; align-content: space-between;
+  background: linear-gradient(#0c3a7a66, #0c3a7a14 22%, #0c3a7a14 74%, #0c3a7a66);
+}
+.puzzle[data-tools="none"] { grid-template: "bar" auto "goal" auto "board" auto "prompt" auto "controls" auto / minmax(0, 1fr); }
+.puzzle[data-tools="none"] .tools { display: none; }
+.puzzle[data-tools="side"] { grid-template: "bar bar" auto "goal goal" auto "board tools" auto "prompt prompt" auto "controls controls" auto / minmax(0, 1fr) auto; }
+/* While the largest rink is looked for, it gets all the room there is. */
+.puzzle.measuring { align-content: stretch; grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; }
+.puzzle.measuring[data-tools="none"], .puzzle.measuring[data-tools="side"] { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+.puzzle.measuring .board { display: none; }
+.wing { display: contents; }
+.puzzle .bar { grid-area: bar; }
+.puzzle .stage { min-width: 0; min-height: 0; }
+.puzzle .bar h2 small { display: block; font-size: 13px; line-height: 1.15; }
+.puzzle .bar h2 span { display: block; font-size: clamp(16px, 5vw, 21px); line-height: 1.15; }
+
+.puzzle .board { --cell: var(--size); width: calc(var(--cell) * (var(--columns) + .84)); height: calc(var(--cell) * (var(--rows) + .84)); }
+.puzzle .field { --cell: var(--size); inset: calc(var(--cell) * .42); }
+/* The same picture, turned over the diagonal; the light still comes from the upper left. */
+.flipped .rink { inset: 0 auto auto 0; width: calc(var(--cell) * (var(--rows) + .84)); height: calc(var(--cell) * (var(--columns) + .84)); transform: matrix(0, 1, 1, 0, 0, 0); transform-origin: 0 0; }
+
+.floor { inset: 0; pointer-events: none; }
+.floor img { width: 100%; height: 100%; }
+.socket img { opacity: .82; }
+.socket.ready img, .portal.ready img { opacity: 1; filter: drop-shadow(0 0 3px #fff); animation: glow 1.6s ease-in-out infinite; }
+@keyframes glow { 50% { filter: brightness(1.12) drop-shadow(0 0 5px #fff); scale: 1.05; } }
+.portal img { scale: 1.06; }
+.block img { position: absolute; left: 0; bottom: 1.5%; width: 100%; }
+
+.place, .leap { display: grid; place-items: center; }
+.place i, .leap i {
+  display: block; width: 86%; height: 86%; border-radius: 24%; border: max(3px, .5vmin) solid #fff;
+  background: #59e6ff66 url("./assets/game/block.webp") center / 78% no-repeat; box-shadow: 0 0 0 max(2px, .3vmin) var(--line), 0 0 14px 3px #b9f6ff; animation: beckon .9s ease-in-out infinite;
+}
+.leap i { border-radius: 50%; background: radial-gradient(closest-side, #fff9, #b06cf055); box-shadow: 0 0 0 max(2px, .3vmin) #5c2a9c, 0 0 14px 4px #ecc9ff; }
+.place.held i, .leap.held i { scale: 1.12; animation: none; }
+.place:focus-visible, .leap:focus-visible { outline-offset: -3px; border-radius: 30%; }
+.shift.far i { background: linear-gradient(#fff, #d9efff); }
+.shift.far i::before { width: 92%; height: 92%; background: url("./assets/game/mitten.webp") center / contain no-repeat; -webkit-mask: none; mask: none; rotate: none; }
+[data-armed="ice"] .wall.movable, [data-armed="warp"] .wall.movable { cursor: default; }
+[data-armed="ice"] .wall img, [data-armed="warp"] .wall img { animation: none; }
+
+.goal { grid-area: goal; width: min(100%, 460px); justify-self: center; padding-right: 8px; }
+.goal .stars { flex: 1; }
+.moves { display: flex; align-items: baseline; gap: 3px; padding: 0 12px 2px; min-height: 38px; border-radius: 19px; background: #d3eaff; font-weight: 900; white-space: nowrap; }
+.moves small { font-size: 14px; }
+.moves b { min-width: 24px; font-size: 27px; line-height: 38px; text-align: center; color: var(--deep); }
+.moves[data-left="1"] { background: #ffe6a6; }
+.moves[data-left="0"] { background: #ffd5c4; }
+.moves[data-left="0"] b { color: #c22a10; }
+.puzzle .prompt { grid-area: prompt; white-space: pre-line; }
+
+.tools { grid-area: tools; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 150px); justify-content: center; gap: 8px; }
+.tool {
+  --gap: 3px; --count: 22px;
+  position: relative; display: flex; align-items: center; justify-content: center; gap: var(--gap); min-height: 50px; padding: 2px 8px 4px 2px;
+  border-radius: 16px; border: 3px solid var(--line); background: linear-gradient(#fff, #dff1ff 60%, #c9e7fd); box-shadow: 0 3px 0 #0d2c5c;
+  font-weight: 900; font-size: 14px; white-space: nowrap; touch-action: none;
+}
+.tool img { width: 38px; height: 38px; }
+/* How many are left stands on the picture and takes no room of its own. */
+.tool b { position: relative; z-index: 1; order: 1; flex: none; align-self: flex-start; margin: -9px 0 0 calc(0px - var(--gap) - var(--count)); display: grid; place-items: center; width: var(--count); height: var(--count); padding-bottom: 1px; border-radius: 50%; background: var(--line); color: #fff; font-size: 14px; line-height: 1; }
+.tool span { order: 2; }
+.tool:active, .tool[aria-pressed="true"] { transform: translateY(3px); box-shadow: 0 0 0 #0d2c5c; }
+.tool[aria-pressed="true"] { background: linear-gradient(#fff6d8, #ffd873); box-shadow: 0 0 0 3px var(--gold), 0 0 14px 4px #fff8; }
+.tool:not(.usable) { filter: saturate(.5) brightness(.93); }
+.tool:not(.usable) img { opacity: .62; }
+.tool.spent b { background: #7f93af; }
+.tool[data-tool="warp"].usable { animation: call .9s ease-in-out infinite; }
+[data-tools="side"] .tools { grid-auto-flow: row; grid-auto-columns: auto; align-content: center; }
+[data-tools="side"] .tool b { position: absolute; right: -4px; top: -7px; margin: 0; }
+[data-tools="side"] .tool { flex-direction: column; gap: 0; width: 62px; padding: 4px 0 5px; font-size: 11px; line-height: 1.1; letter-spacing: -.02em; }
+.carried { position: fixed; left: 0; top: 0; z-index: 60; width: 76px; margin: -46px 0 0 -38px; pointer-events: none; filter: drop-shadow(0 8px 6px #0b2f6666); }
+
+.controls { grid-area: controls; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 460px); justify-self: center; }
+.controls .btn { padding-inline: 4px; font-size: clamp(13px, 4vw, 16px); white-space: nowrap; gap: 5px; }
+.controls .btn .icon { width: 19px; height: 19px; flex: none; }
+.controls .called { animation: call .9s ease-in-out infinite; }
+.controls .btn.called:not(:disabled) { background: linear-gradient(#fff3c4, #ffd45a); }
+.icon.hint { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.900' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17.500c0-2.500-3.500-4-3.500-8a6.500 6.500 0 0 1 13 0c0 4-3.500 5.500-3.500 8zM9.700 21.500h4.600'/%3E%3C/svg%3E"); }
+
+/* ---- The house -------------------------------------------------------------------------- */
+
+.house {
+  /* What the panel needs. The painting gets the rest, up to its own shape. */
+  --sheet: 308px;
+  --tall: min(var(--wide) * 1.19, var(--full) - var(--safe-b) - var(--sheet));
+  --across: 100vw;
+  padding: 0; grid-template: auto minmax(0, 1fr) auto calc(var(--full) - var(--tall)) / minmax(0, 1fr);
+}
+.house[data-mode="redo"] { --sheet: 136px; }
+.house[data-mode="built"], .house[data-mode="work"] { --sheet: 212px; }
+.house[data-mode="choose"], .house[data-mode="compare"] { --sheet: 272px; }
+.picture { grid-area: 1 / 1 / 4 / 2; position: relative; display: grid; place-items: start; min-height: 0; overflow: hidden; background: #2b5b94; box-shadow: 0 3px 0 var(--line), 0 8px 18px #0b2f6699; }
+.canvas { position: relative; left: var(--left, 0); top: var(--top, 0); width: max(var(--across) + var(--safe-l), var(--tall) * .88889); aspect-ratio: 8 / 9; transition: transform .45s cubic-bezier(.3, .1, .2, 1); }
+.art:empty::before { content: ""; position: absolute; inset: 0; width: 84px; height: 84px; margin: auto; background: url("./assets/game/crystal.webp") center / contain no-repeat; animation: spin 2.4s linear infinite; }
+.layer, .art, .canvas > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.layer svg { display: block; width: 100%; height: 100%; }
+.house .bar { grid-area: 1 / 1; z-index: 2; padding: calc(6px + var(--safe-t)) calc(8px + var(--safe-r)) 0 calc(8px + var(--safe-l)); }
+.purse { display: inline-flex; align-items: center; gap: 3px; min-width: 44px; min-height: 42px; padding: 0 13px 0 6px; border-radius: 21px; border: 3px solid var(--line); background: linear-gradient(#fff, #dcefff); font-weight: 900; font-size: 19px; }
+.purse img { width: 29px; height: 29px; }
+.rooms { grid-area: 3 / 1; z-index: 2; display: flex; justify-content: center; gap: 6px; padding: 0 4px 9px; }
+.room {
+  display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 15px; border: 3px solid var(--line);
+  background: linear-gradient(#fff, #cfe9fd); box-shadow: inset 0 2px 0 #fff, 0 3px 0 #0d2c5c; font-weight: 900; font-size: 21px;
+}
+.room .icon { width: 26px; height: 26px; }
+.room[aria-pressed="true"] { background: linear-gradient(#ffc65a, #f2741d); color: #fff; box-shadow: inset 0 2px 0 #fff6, 0 3px 0 #0d2c5c; }
+.room:active { transform: translateY(3px); box-shadow: none; }
+.room.locked { background: #d3e1ee; color: #6f88a8; box-shadow: 0 3px 0 #0d2c5c; }
+.room:disabled { opacity: .5; cursor: default; }
+[data-mode="choose"] .rooms, [data-mode="work"] .rooms, [data-mode="built"] .rooms, [data-mode="compare"] .rooms { visibility: hidden; }
+
+.spot { position: absolute; display: grid; place-items: center; width: 48px; height: 48px; margin: -24px; border-radius: 50%; border: 3px solid #fff; background: linear-gradient(#fff, #cfe9fd); box-shadow: 0 0 0 3px var(--line), 0 5px 8px #0b2f6699; color: var(--ink); animation: beckon 1.5s ease-in-out infinite; }
+.spot.ready { background: linear-gradient(#ffc65a, #f2741d); color: #fff; animation: call .9s ease-in-out infinite; box-shadow: 0 0 0 3px var(--line), 0 0 18px 8px #fff9; }
+.spot:active { scale: .92; }
+
+.past { position: absolute; inset: 0; pointer-events: none; display: grid; place-items: start; overflow: hidden; -webkit-clip-path: inset(0 calc(100% - var(--cut, 50%)) 0 0); clip-path: inset(0 calc(100% - var(--cut, 50%)) 0 0); }
+.divider { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); display: grid; place-items: center; width: 48px; margin-left: -24px; cursor: ew-resize; }
+.divider::before { content: ""; position: absolute; top: 0; bottom: 0; left: 21px; width: 6px; background: #fff; box-shadow: 0 0 0 2px var(--line); }
+.divider i { position: relative; width: 48px; height: 48px; border-radius: 50%; border: 3px solid var(--line); background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23123a75' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 6-6 6 6 6M16 6l6 6-6 6'/%3E%3C/svg%3E") center / 68% no-repeat; }
+.divider:focus-visible { outline: none; box-shadow: none; }
+.divider:focus-visible i { outline: 4px solid #fff; box-shadow: 0 0 0 7px var(--line); }
+.when { position: absolute; bottom: 12px; padding: 3px 13px 5px; border-radius: 15px; border: 3px solid var(--line); background: #fff; font-weight: 900; font-size: 16px; line-height: 1.2; }
+.when.then { left: 10px; color: var(--soft); }
+.when.now { right: 10px; background: linear-gradient(#fff6d8, #ffdf8b); }
+.house:not([data-mode="compare"]) .when { display: none; }
+[data-mode="compare"] .picture { touch-action: none; cursor: ew-resize; }
+
+.sheet {
+  grid-area: 4 / 1; display: grid; align-content: space-evenly; gap: 9px; min-height: 0; overflow: hidden auto;
+  margin: 9px calc(6px + var(--safe-r)) calc(8px + var(--safe-b)) calc(6px + var(--safe-l)); padding: 8px 12px 13px;
+  border: 3px solid var(--line); border-radius: 24px; background: linear-gradient(#fff, #e4f3ff); box-shadow: 0 4px 0 #0d2c5c55; text-align: center;
+}
+.sheet h3 { margin: 0; font-size: 20px; font-weight: 900; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
+.sheet .hint { font-size: 15px; line-height: 1.35; }
+.sheet .note { margin: 0; font-size: 13px; }
+.kicker { color: #c4500b; font-weight: 900; font-size: 14px; line-height: 1.3; }
+.guide { display: grid; grid-template-columns: 86px minmax(0, 1fr); align-items: center; gap: 10px; text-align: left; }
+.sheet .tutor { display: block; width: 106px; margin: -4px 0 -4px -12px; }
+.sheet .need { margin: 3px 0 1px; }
+.sheet .need i { width: 26px; height: 26px; }
+.progress { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 900; }
+.progress span { flex: 1; height: 13px; border-radius: 7px; border: 2px solid var(--line); background: #cfe3f5; overflow: hidden; }
+.progress span i { display: block; height: 100%; border-radius: 0 6px 6px 0; background: linear-gradient(#ffd45a, #f58a2c); transition: width .5s; }
+.sheet .buttons { grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
+.sheet .btn:not(.ice) { grid-column: 1 / -1; min-height: 54px; font-size: 21px; }
+.sheet .btn.ice { min-height: 46px; font-size: 16px; padding-inline: 6px; }
+.sheet .btn.ice:last-child:nth-child(even) { grid-column: 1 / -1; }
+.cost { display: inline-flex; align-items: center; gap: 1px; padding: 0 9px 1px 4px; border-radius: 14px; background: #0003; font-size: 18px; }
+.cost img { width: 25px; height: 25px; }
+.designs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.design { display: grid; justify-items: center; align-content: start; gap: 3px; min-height: 96px; padding: 5px 3px 6px; border-radius: 16px; border: 3px solid var(--line); background: #fff; font-weight: 900; font-size: 13px; line-height: 1.2; word-break: keep-all; }
+.design img { width: 100%; height: 58px; object-fit: contain; }
+.design[aria-checked="true"] { background: linear-gradient(#fff6d8, #ffe39a); box-shadow: 0 0 0 4px var(--gold); }
+.sheet .btn { white-space: nowrap; }
+[data-mode="choose"] .sheet .buttons { grid-template-columns: auto minmax(0, 1fr); }
+[data-mode="choose"] .sheet .btn.ice { padding-inline: 18px; }
+[data-mode="choose"] .sheet .btn:not(.ice), [data-mode="redo"] .sheet .btn:not(.ice) { grid-column: auto; padding-inline: 6px; }
+[data-mode="redo"] .sheet .btn:only-child { grid-column: 1 / -1; }
+
+.icon.exterior { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11.500 12 4l9 7.500M5.500 10v10h13V10M10 20v-5.500h4V20'/%3E%3C/svg%3E"); }
+.icon.entry { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6.500 20.500V9a5.500 5.500 0 0 1 11 0v11.500M3.500 20.500h17M14 13v1.200'/%3E%3C/svg%3E"); }
+.icon.living { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.500 10V8a3 3 0 0 1 3-3h7a3 3 0 0 1 3 3v2M6.500 14.500H17.500V12a2 2 0 0 1 4 0v6.500h-19V12a2 2 0 0 1 4 0zM5.500 18.500v1.800M18.500 18.500v1.800'/%3E%3C/svg%3E"); }
+.icon.kitchen { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 11h14v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3zM2.500 13H5M19 13h2.500M4.500 7.800h15M12 7.800V5'/%3E%3C/svg%3E"); }
+.icon.bedroom { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 5.500v14M3 16h18M21 19.500V13a3 3 0 0 0-3-3h-7.500v6M6.800 11.800v.1'/%3E%3C/svg%3E"); }
+.icon.garden { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 3.500 2 2 2-2.500 2 2.500 2-2V8a4 4 0 0 1-8 0zM12 12v9M12 18.500c-3.500 0-5.500-1.500-6-4.500 3.500 0 5.500 1.500 6 4.500zM12 18.500c3.500 0 5.500-1.500 6-4.500-3.500 0-5.500 1.500-6 4.500z'/%3E%3C/svg%3E"); }
+.icon.hammer { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13.500 9.500 5 18.500a1.700 1.700 0 0 0 2.500 2.300l8.300-9'/%3E%3Cpath d='m9.500 7.500 3.700-3.700c2.500-.8 5 .2 6.500 2.200l1.800 3-3.500 3.500z' fill='%23000'/%3E%3C/svg%3E"); }
+.icon.brush { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.800' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.500 3.500c-4.500 2-8 5.500-10 9l2.500 2.500c3.500-2 6.500-6.500 7.500-11.500z'/%3E%3Cpath d='M9 14c-3 0-3.500 2-3.700 3.500-.2 1.500-1 2.300-2.300 2.700 3.500 1.500 8 .5 8.500-3.700z' fill='%23000'/%3E%3C/svg%3E"); }
+.spot .icon { width: 27px; height: 27px; }
+
+.finale .frame { position: relative; align-self: end; width: min(100% - 40px, 460px, var(--high) * .5); aspect-ratio: 8 / 9; margin-bottom: -22px; }
+#finalePicture { position: absolute; inset: 0; border: 5px solid #fff; border-radius: 26px; box-shadow: 0 0 0 4px var(--line), 0 12px 26px #061c4088; overflow: hidden; }
+#finalePicture svg { display: block; width: 100%; height: 100%; }
+.finale .host { position: absolute; left: -9%; bottom: 3%; width: 42%; animation: hop .7s ease-in-out infinite; }
+
+/* ---- Panels of the stages ------------------------------------------------------------- */
+
+.which { color: var(--soft); font-weight: 900; font-size: 15px; }
+.which img { display: inline-block; width: 1.6em; height: 1.6em; margin: 0 .2em .2em 0; vertical-align: middle; }
+.tool-panel { width: min(var(--wide) - 24px, 340px); }
+.tool-panel > img { width: 124px; height: 124px; margin: 2px auto 0; animation: pop .4s cubic-bezier(.2, 1.6, .4, 1); }
+.stages-panel { display: none; }
+.stages-panel[open] { display: flex; flex-direction: column; }
+.stage-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 10px -4px 0; padding: 4px; overflow: auto; overscroll-behavior: contain; }
+.stage-list button {
+  position: relative; display: grid; place-items: center; width: 100%; min-height: 48px; border-radius: 14px; border: 3px solid var(--line);
+  background: linear-gradient(#fff, #cfe9fd); box-shadow: 0 3px 0 #0d2c5c; font-weight: 900; font-size: 18px;
+}
+.stage-list button:active { transform: translateY(3px); box-shadow: none; }
+.stage-list .done { background: linear-gradient(#fff6d8, #ffdf8b); }
+.stage-list .done::after { content: ""; position: absolute; right: -6px; top: -7px; width: 24px; height: 24px; background: url("./assets/game/star.webp") center / contain no-repeat; }
+.stage-list .now { background: linear-gradient(#ffc65a, #f2741d); color: #fff; text-shadow: 0 2px 0 #9c3f08; }
+.stage-list button:disabled { border-color: #9db4cf; background: #dbe7f2; box-shadow: none; color: #8aa0bc; cursor: default; }
+
+/* ---- Sizes ---------------------------------------------------------------------------------- */
+
+@media (orientation: portrait) and (max-height: 620px) {
+  .house { --sheet: 281px; }
+  .house[data-mode="choose"], .house[data-mode="compare"] { --sheet: 252px; }
+  .house[data-mode="built"], .house[data-mode="work"] { --sheet: 180px; }
+  .house[data-mode="redo"] { --sheet: 122px; }
+  .sheet { gap: 6px; margin-top: 7px; padding: 5px 10px 11px; }
+  .sheet h3 { font-size: 18px; }
+  .sheet .hint { font-size: 14px; }
+  .sheet .btn:not(.ice) { min-height: 48px; font-size: 19px; }
+  .sheet .btn.ice { min-height: 44px; font-size: 15px; }
+  [data-mode="choose"] .sheet .btn:not(.ice) { font-size: 17px; }
+  [data-mode="choose"] .sheet .btn.ice { padding-inline: 13px; }
+  .guide { grid-template-columns: 74px minmax(0, 1fr); }
+  .sheet .tutor { width: 92px; }
+  .room { width: 44px; height: 44px; }
+  .rooms { padding-bottom: 7px; }
+}
+@media (max-width: 340px) {
+  .design { font-size: 12px; }
+}
+@media (orientation: portrait) and (min-height: 740px) {
+  .sheet h3 { font-size: 23px; }
+  .sheet .hint { font-size: 16px; }
+  .kicker { font-size: 16px; }
+  .guide { grid-template-columns: 112px minmax(0, 1fr); }
+  .sheet .tutor { width: 134px; }
+  .sheet .need i { width: 34px; height: 34px; }
+  .sheet .btn:not(.ice) { min-height: 62px; font-size: 24px; }
+  .design { min-height: 116px; font-size: 14px; }
+  .design img { height: 72px; }
+}
+
+@media (orientation: portrait) and (min-height: 740px) {
+  .goal .stars i { width: 34px; height: 34px; }
+  .moves { min-height: 46px; padding-inline: 16px; border-radius: 23px; }
+  .moves b { font-size: 33px; line-height: 46px; min-width: 28px; }
+  .moves small { font-size: 16px; }
+  .controls .btn { min-height: 54px; }
+  .tool { min-height: 56px; }
+}
+/* On the smallest phones one row holds the bar and the goal; only the stage's name gives way. */
+@media (orientation: portrait) and (max-height: 620px) {
+  .puzzle { gap: 4px; grid-template: "bar" auto "board" auto "prompt" auto "tools" auto "controls" auto / minmax(0, 1fr); }
+  .puzzle[data-tools="none"] { grid-template: "bar" auto "board" auto "prompt" auto "controls" auto / minmax(0, 1fr); }
+  .puzzle[data-tools="side"] { grid-template: "bar bar" auto "board tools" auto "prompt prompt" auto "controls controls" auto / minmax(0, 1fr) auto; }
+  .puzzle.measuring { grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
+  .puzzle.measuring[data-tools="none"], .puzzle.measuring[data-tools="side"] { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .puzzle .bar { min-height: 46px; justify-content: space-between; }
+  .puzzle .bar h2 { flex: none; position: absolute; left: calc(63px + var(--safe-l)); z-index: 1; width: 46px; white-space: normal; color: var(--ink); text-shadow: none; }
+  .puzzle .bar h2 small { font-size: 11px; line-height: 1.2; }
+  .puzzle .bar h2 span { display: none; }
+  .goal { grid-area: bar; justify-self: center; align-self: center; width: calc(100% - 100px); height: 42px; padding: 0 5px 0 56px; gap: 2px; }
+  .goal .face { display: none; }
+  .goal .stars { gap: 1px; }
+  .goal .stars i { width: 23px; height: 23px; }
+  .moves { min-height: 30px; padding-inline: 8px; }
+  .moves small { font-size: 12px; }
+  .moves b { min-width: 19px; font-size: 22px; line-height: 30px; }
+  .controls .btn { min-height: 44px; }
+  .tool { min-height: 46px; font-size: 13px; letter-spacing: -.03em; }
+  .tool img { width: 32px; height: 32px; }
+}
+@media (orientation: portrait) and (min-width: 700px) {
+  .puzzle { gap: 12px; }
+  .puzzle .bar h2 small { font-size: 18px; }
+  .puzzle .bar h2 span { font-size: 28px; }
+  .goal { width: 620px; }
+  .goal .stars i { width: 50px; height: 50px; }
+  .moves { min-height: 60px; padding-inline: 26px; border-radius: 30px; gap: 8px; }
+  .moves b { font-size: 44px; line-height: 60px; }
+  .moves small { font-size: 22px; }
+  .controls { width: 660px; gap: 14px; }
+  .controls .btn { min-height: 68px; font-size: 22px; }
+  .controls .btn .icon { width: 26px; height: 26px; }
+  .tools { grid-auto-columns: 200px; gap: 14px; }
+  .tool { --count: 30px; min-height: 74px; font-size: 21px; border-radius: 22px; }
+  .tool img { width: 54px; height: 54px; }
+  .tool b { font-size: 19px; }
+  .which { font-size: 20px; }
+  /* Words on the left, buttons on the right; what is as wide as the panel goes below. */
+  .house, .house[data-mode] { --sheet: 276px; }
+  .house[data-mode="choose"] { --sheet: 318px; }
+  .house[data-mode="redo"], .house[data-mode="work"] { --sheet: 190px; }
+  .sheet { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; padding: 12px 30px 18px; gap: 16px 24px; }
+  [data-mode="choose"] .sheet { grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); }
+  .sheet > .guide, .sheet > .told, .sheet > .hint { grid-area: 1 / 1; }
+  .sheet > .buttons { grid-area: 1 / 2; }
+  .sheet > .progress, .sheet > .designs, .sheet > .note { grid-column: 1 / -1; }
+  .house[data-mode="work"] .guide { grid-column: 1 / -1; justify-self: center; }
+  .sheet h3 { font-size: 27px; }
+  .sheet .hint { font-size: 19px; }
+  .sheet .note { font-size: 18px; }
+  .kicker { font-size: 18px; }
+  .guide { grid-template-columns: 124px minmax(0, 1fr); }
+  .sheet .tutor { width: 148px; }
+  .sheet .need i { width: 38px; height: 38px; }
+  .sheet .btn:not(.ice) { min-height: 72px; font-size: 27px; }
+  .sheet .btn.ice { min-height: 58px; font-size: 19px; }
+  .progress { font-size: 18px; }
+  .progress span { height: 17px; }
+  .design { min-height: 132px; font-size: 17px; }
+  .design img { height: 88px; }
+  .room { width: 62px; height: 62px; border-radius: 20px; }
+  .room .icon { width: 36px; height: 36px; }
+  .purse { min-height: 56px; font-size: 27px; border-radius: 28px; }
+  .purse img { width: 40px; height: 40px; }
+  .spot { width: 66px; height: 66px; margin: -33px; }
+  .spot .icon { width: 38px; height: 38px; }
+  .stage-list button { min-height: 62px; font-size: 24px; }
+}
+
+@media (orientation: landscape) {
+  /* The rink in the middle, what to know on its left, what to press on its right. */
+  .puzzle, .puzzle[data-tools] {
+    --wings: 440px;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto minmax(0, 1fr); gap: 0 16px; align-content: stretch;
+    padding-block: calc(5px + var(--safe-t)) calc(8px + var(--safe-b));
+    background: linear-gradient(90deg, #0c3a7a55, #0c3a7a11 30%, #0c3a7a11 70%, #0c3a7a55);
+  }
+  .puzzle.measuring, .puzzle.measuring[data-tools] { grid-template: minmax(0, 1fr) / calc(var(--wings) / 2 - 16px) minmax(0, 1fr) calc(var(--wings) / 2 - 16px); }
+  .puzzle .stage, .puzzle .goal, .puzzle .prompt, .puzzle .bar, .puzzle .tools, .puzzle .controls { grid-area: auto; }
+  .wing { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; min-width: 0; min-height: 0; }
+  .wing > * { width: min(100%, 290px); }
+  .wing:last-of-type { align-items: flex-start; justify-content: center; }
+  .wing:last-of-type > * { width: min(100%, 230px); }
+  .puzzle .bar { flex: none; justify-content: space-between; flex-wrap: wrap; row-gap: 4px; margin-bottom: auto; }
+  .puzzle .bar h2 { order: 1; flex: 1 0 100%; white-space: normal; word-break: keep-all; }
+  .puzzle .bar h2 span { font-size: clamp(16px, 1.9vw, 26px); }
+  .puzzle .bar h2 small { font-size: clamp(12px, 1.3vw, 17px); }
+  .puzzle .goal { flex: 0 1 auto; align-self: auto; }
+  .puzzle .goal .stars { flex: none; }
+  .puzzle .goal .stars i { width: clamp(28px, 7.5vh, 52px); height: clamp(28px, 7.5vh, 52px); }
+  .puzzle .moves { padding-inline: 18px; }
+  .puzzle .prompt { margin-bottom: auto; font-size: clamp(13px, 1.55vw, 21px); }
+  .puzzle .tools { grid-auto-flow: row; grid-auto-columns: minmax(0, 1fr); }
+  .puzzle .tool { --gap: 8px; justify-content: flex-start; padding-inline: 8px 10px; font-size: clamp(14px, 1.45vw, 19px); }
+  .puzzle .controls { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .puzzle .controls .btn { font-size: clamp(14px, 1.45vw, 19px); }
+  .controls #puzzleUndo { order: -1; }
+
+  /* The whole painting on the left, everything else on the right. */
+  .house {
+    --tall: var(--full);
+    --across: min(var(--full) * .88889, var(--wide) * .58);
+    grid-template: auto minmax(0, 1fr) auto / calc(var(--across) + var(--safe-l)) minmax(0, 1fr); column-gap: 8px;
+    background: linear-gradient(90deg, #0c3a7a11 40%, #0c3a7a55);
+  }
+  .picture { box-shadow: 3px 0 0 var(--line), 8px 0 18px #0b2f6699; }
+  .house .bar { grid-area: 1 / 2; padding-left: 8px; }
+  .rooms { padding: 0 4px max(10px, var(--safe-b)) calc(4px + var(--safe-l)); }
+  .when { bottom: max(12px, var(--safe-b)); }
+  .when.then { left: calc(10px + var(--safe-l)); }
+  .sheet { grid-area: 2 / 2 / 4 / 3; align-self: center; justify-self: center; width: min(100% - 16px - var(--safe-r), 540px); max-height: calc(100% - 14px); margin: 0 calc(8px + var(--safe-r)) var(--safe-b) 8px; padding: 14px 18px 20px; gap: 12px; }
+  .finale .frame { align-self: center; justify-self: center; width: min(100% - 40px, var(--high) * .8); margin: 0; }
+
+  #clearDialog .pose { align-self: stretch; height: auto; }
+  .panel.stages-panel { width: min(var(--wide) - 24px, 760px); }
+  .stage-list { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+}
+@media (orientation: landscape) and (max-height: 480px), (orientation: landscape) and (max-width: 900px) {
+  .puzzle, .puzzle[data-tools] { --wings: 336px; column-gap: 10px; }
+  .wing { gap: 6px; }
+  .puzzle .controls { gap: 7px; }
+  .puzzle .controls .btn { min-height: 44px; }
+  .puzzle .tools { gap: 6px; }
+  .puzzle .tool { min-height: 44px; }
+  .puzzle .tool img { width: 32px; height: 32px; }
+  .puzzle .prompt { min-height: 54px; }
+  .rooms { gap: 4px; padding-bottom: max(7px, var(--safe-b)); }
+  .sheet { padding: 6px 14px 13px; gap: 7px; }
+  .sheet h3 { font-size: 18px; }
+  .sheet .hint { font-size: 14px; }
+  .sheet .btn:not(.ice) { min-height: 48px; }
+  .sheet .btn.ice { min-height: 44px; }
+  .design { min-height: 88px; }
+  .design img { height: 48px; }
+}
+@media (orientation: landscape) and (max-height: 360px) {
+  .puzzle, .puzzle[data-tools] { --wings: 328px; padding-block: calc(4px + var(--safe-t)) calc(4px + var(--safe-b)); }
+}
+@media (orientation: landscape) and (min-width: 1200px) {
+  .puzzle, .puzzle[data-tools] { --wings: 540px; }
+}
+@media (orientation: landscape) and (min-height: 600px) {
+  .puzzle .moves { min-height: 58px; padding-inline: 26px; border-radius: 29px; gap: 7px; }
+  .puzzle .moves b { font-size: 42px; line-height: 58px; }
+  .puzzle .moves small { font-size: 20px; }
+  .puzzle .tools { gap: 12px; margin-bottom: 14px; }
+  .puzzle .tool { --count: 27px; min-height: 62px; border-radius: 20px; }
+  .puzzle .tool img { width: 48px; height: 48px; }
+  .puzzle .tool b { font-size: 17px; }
+  .puzzle .controls .btn { min-height: 56px; }
+  .sheet { padding: 20px 26px 28px; gap: 18px; }
+  .sheet h3 { font-size: 28px; }
+  .sheet .hint { font-size: 19px; }
+  .kicker { font-size: 18px; }
+  .guide { grid-template-columns: 138px minmax(0, 1fr); }
+  .sheet .tutor { width: 164px; }
+  .sheet .need i { width: 38px; height: 38px; }
+  .sheet .note { font-size: 16px; }
+  .progress { font-size: 17px; }
+  .sheet .btn:not(.ice) { min-height: 68px; font-size: 27px; }
+  .sheet .btn.ice { min-height: 54px; font-size: 19px; }
+  .design { min-height: 130px; font-size: 16px; }
+  .design img { height: 86px; }
+  .room { width: 54px; height: 54px; border-radius: 18px; }
+  .purse { min-height: 50px; font-size: 23px; border-radius: 25px; }
+}
+@media (orientation: landscape) and (min-height: 600px) and (max-width: 1150px) {
+  .sheet { padding: 16px 18px 22px; gap: 14px; }
+  .sheet h3 { font-size: 23px; }
+  .sheet .hint { font-size: 17px; }
+  .kicker { font-size: 16px; }
+  .guide { grid-template-columns: 112px minmax(0, 1fr); }
+  .sheet .tutor { width: 136px; }
+  .sheet .btn:not(.ice) { min-height: 62px; font-size: 22px; }
+  .sheet .btn.ice { min-height: 50px; font-size: 17px; }
+  .design { font-size: 14px; }
+}

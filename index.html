@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ズラッシュ！</title>
-  <meta name="description" content="氷の上を滑って、先に星を3つ取ったら勝ち。壁を1つずらすだけで勝負が変わる、トリケンの対戦パズル。">
+  <meta name="description" content="壁を1つずらして、氷の上を滑って、星を取る。50のステージで家を直し、4人のライバルと対戦する、トリケンのパズル。">
   <meta name="theme-color" content="#2f86dd">
   <link rel="icon" href="./assets/game/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/game/icon-192.png">
   <link rel="preload" href="./assets/game/zurash-rounded-900.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./game.css">
+  <link rel="stylesheet" href="./house.css">
   <script type="module" src="./src/game/main.js"></script>
 </head>
 <body data-screen="boot">
@@ -17,7 +18,7 @@
 
   <main id="boot" class="screen boot">
     <img src="./assets/game/crystal.webp" alt="" width="80" height="80">
-    <p>よみこみ中…</p>
+    <p>読み込み中…</p>
     <noscript>このゲームで遊ぶには、JavaScript をオンにしてください。</noscript>
   </main>
 
@@ -27,12 +28,22 @@
       <img class="hero" src="./assets/game/triken-orange-stand.webp" alt="" draggable="false">
     </div>
     <nav class="menu">
-      <button id="playButton" class="btn big" type="button"></button>
+      <section class="mode">
+        <img src="./assets/game/mode-house.webp" alt="" draggable="false">
+        <h2 id="houseMode" data-text="title.house"></h2>
+        <p id="houseNews"></p>
+        <button id="storyButton" class="btn" type="button" aria-labelledby="houseMode storyButton"></button>
+      </section>
+      <section class="mode">
+        <img src="./assets/game/mode-match.webp" alt="" draggable="false">
+        <h2 id="matchMode" data-text="title.match"></h2>
+        <p id="matchNews"></p>
+        <button id="playButton" class="btn" type="button" aria-labelledby="matchMode playButton"></button>
+      </section>
       <button id="rivalsButton" class="btn ice" type="button" data-text="title.fresh"></button>
       <button id="pairButton" class="btn ice" type="button" data-text="title.pair"></button>
-      <a id="campaign-entry" href="./adventure.html" class="btn ice" data-text="title.adventure"></a>
-      <button id="howtoButton" class="btn ice small" type="button" data-text="title.howto"></button>
-      <button id="settingsButton" class="btn ice small" type="button" data-text="title.settings"></button>
+      <button id="howtoButton" class="btn ice" type="button" data-text="title.howto"></button>
+      <button id="settingsButton" class="btn ice" type="button" data-text="title.settings"></button>
     </nav>
     <p id="forgetful" class="forgetful" data-text="title.forgetful" hidden></p>
   </main>
@@ -50,7 +61,7 @@
     <header class="bar">
       <button id="menuButton" class="round" type="button" data-label="match.menu"><i class="icon menu"></i></button>
       <h2 id="rinkName" tabindex="-1"></h2>
-      <button id="soundButton" class="round" type="button"><i class="icon sound"></i></button>
+      <button id="soundButton" class="round" type="button" data-sound><i class="icon sound"></i></button>
     </header>
     <div id="card1" class="card them">
       <span class="face"><img alt="" draggable="false"></span>
@@ -75,6 +86,43 @@
     <p id="log" class="unseen" aria-live="polite"></p>
   </main>
 
+  <main id="house" class="screen house" hidden>
+    <div id="housePicture" class="picture"></div>
+    <header class="bar">
+      <button id="houseBack" class="round" type="button" data-label="rivals.back"><i class="icon back"></i></button>
+      <h2 id="houseTitle" tabindex="-1"></h2>
+      <p id="purse" class="purse" role="img"><img src="./assets/game/star.webp" alt=""><b></b></p>
+    </header>
+    <nav id="rooms" class="rooms" data-label="house.rooms"></nav>
+    <section id="housePanel" class="sheet"></section>
+  </main>
+
+  <main id="puzzle" class="screen puzzle" hidden>
+    <div class="wing">
+      <header class="bar">
+        <button id="puzzleMenu" class="round" type="button" data-label="match.menu"><i class="icon menu"></i></button>
+        <h2 id="puzzleTitle" tabindex="-1"><small></small><span></span></h2>
+        <button class="round" type="button" data-sound><i class="icon sound"></i></button>
+      </header>
+      <div id="goal" class="card active goal" data-color="orange">
+        <span class="face"></span>
+        <span class="stars" role="img"></span>
+        <p class="moves" role="img"><small data-text="stage.left.0"></small><b></b><small data-text="stage.left.1"></small></p>
+      </div>
+      <p id="puzzlePrompt" class="prompt" role="status"></p>
+    </div>
+    <div class="stage"><div id="puzzleBoard" class="board"></div></div>
+    <div class="wing">
+      <div id="tools" class="tools"></div>
+      <div class="controls">
+        <button id="restartStage" class="btn ice" type="button" data-text="stage.again"></button>
+        <button id="hintButton" class="btn ice" type="button"><i class="icon hint"></i><span data-text="stage.hint"></span></button>
+        <button id="puzzleUndo" class="btn ice" type="button"><i class="icon undo"></i><span data-text="match.undo"></span></button>
+      </div>
+    </div>
+    <p id="puzzleLog" class="unseen" aria-live="polite"></p>
+  </main>
+
   <main id="ending" class="screen ending" hidden>
     <div class="podium" aria-hidden="true">
       <img class="p-green" src="./assets/game/triken-green-win.webp" alt="" draggable="false" loading="lazy">
@@ -93,6 +141,19 @@
     </div>
   </main>
 
+  <main id="finale" class="screen ending finale" hidden>
+    <div class="frame" aria-hidden="true">
+      <div id="finalePicture"></div>
+      <img class="host" src="./assets/game/triken-orange-win.webp" alt="" draggable="false" loading="lazy">
+    </div>
+    <div class="scroll">
+      <h2 data-text="house.finale.title" tabindex="-1"></h2>
+      <p data-text="house.finale.lead"></p>
+      <p data-text="house.finale.thanks"></p>
+      <button id="finaleClose" class="btn" type="button" data-text="house.finale.look"></button>
+    </div>
+  </main>
+
   <dialog id="resultDialog" class="panel result" aria-labelledby="resultTitle">
     <div class="pose" aria-hidden="true"><span class="rays"></span><img alt="" draggable="false"></div>
     <div class="body">
@@ -102,6 +163,56 @@
       <p id="resultPrize" class="prize"><img src="./assets/game/crystal.webp" alt=""><b></b></p>
       <p id="resultNews" class="news"></p>
       <div id="resultButtons" class="buttons"></div>
+    </div>
+  </dialog>
+
+  <dialog id="clearDialog" class="panel result" data-outcome="win" aria-labelledby="clearTitle">
+    <div class="pose" aria-hidden="true"><span class="rays"></span><img src="./assets/game/triken-orange-win.webp" alt="" draggable="false"></div>
+    <div class="body">
+      <p id="clearStage" class="which"></p>
+      <h2 id="clearTitle" tabindex="-1" data-text="stage.clear.title"></h2>
+      <p id="clearPrize" class="prize"><img src="./assets/game/star.webp" alt=""><b></b></p>
+      <p id="clearNews" class="news"></p>
+      <div id="clearButtons" class="buttons"></div>
+    </div>
+  </dialog>
+
+  <dialog id="toolDialog" class="panel tool-panel" aria-labelledby="toolTitle">
+    <p class="which" data-text="stage.meet.title"></p>
+    <img id="toolPicture" alt="" draggable="false">
+    <h2 id="toolTitle"></h2>
+    <p id="toolWords"></p>
+    <div class="buttons"><button class="btn" type="button" data-close data-text="stage.meet.close"></button></div>
+  </dialog>
+
+  <dialog id="stagesDialog" class="panel stages-panel" aria-labelledby="stagesTitle">
+    <h2 id="stagesTitle" data-text="stage.list.title"></h2>
+    <p id="stagesCount" class="which"></p>
+    <ol id="stageList" class="stage-list"></ol>
+    <div class="buttons">
+      <a id="beyond" href="./chapter-two.html" class="btn ice" data-text="stage.list.beyond" hidden></a>
+      <button class="btn ice" type="button" data-close data-text="settings.close"></button>
+    </div>
+  </dialog>
+
+  <dialog id="waitDialog" class="wait" data-label="stage.wait"><img src="./assets/game/crystal.webp" alt="" draggable="false"></dialog>
+
+  <dialog id="brokenDialog" class="panel" aria-labelledby="brokenTitle">
+    <h2 id="brokenTitle" data-text="stage.broken"></h2>
+    <div class="buttons">
+      <button id="brokenRetry" class="btn" type="button" data-text="stage.retry"></button>
+      <button class="btn ice" type="button" data-close data-text="settings.close"></button>
+    </div>
+  </dialog>
+
+  <dialog id="pauseDialog" class="panel" aria-labelledby="pauseTitle">
+    <h2 id="pauseTitle" data-text="menu.title"></h2>
+    <div class="buttons">
+      <button class="btn" type="button" data-close data-text="menu.resume"></button>
+      <button id="pauseList" class="btn ice" type="button" data-text="stage.menu.list"></button>
+      <button id="pauseHowto" class="btn ice" type="button" data-text="menu.howto"></button>
+      <button id="pauseSettings" class="btn ice" type="button" data-text="title.settings"></button>
+      <button id="pauseQuit" class="btn ice" type="button" data-text="stage.menu.house"></button>
     </div>
   </dialog>
 
@@ -135,7 +246,13 @@
   </dialog>
 
   <dialog id="howtoDialog" class="panel howto" aria-labelledby="howtoTitle">
-    <h2 id="howtoTitle" data-text="howto.title"></h2>
+    <header>
+      <h2 id="howtoTitle" data-text="howto.title"></h2>
+      <div class="tabs" role="group" aria-labelledby="howtoTitle">
+        <button type="button" data-howto="house" data-text="title.house"></button>
+        <button type="button" data-howto="match" data-text="title.match"></button>
+      </div>
+    </header>
     <ol id="howtoRules"></ol>
     <p class="note touch" data-text="howto.touch"></p>
     <p class="note keys" data-text="howto.keys"></p>

@@ -1,7 +1,6 @@
 // The finished game, checked against docs/design/2026-12-24-finished-match-game.md.
 // The rules are imported here as well, so every screen is compared with the
 // position the engine itself arrives at.
-import { expect, test } from "@playwright/test";
 import { choose, seeded } from "../../src/ai.js";
 import { turnSeed } from "../../src/cpu-seed.js";
 import { DIRS, actions, apply, slideOptions } from "../../src/engine.js";
@@ -10,16 +9,14 @@ import {
 } from "../../src/game/match.js";
 import { RINKS, RIVALS } from "../../src/game/rivals.js";
 import { TEXT } from "../../src/game/text.js";
+import { EVERY_SIZE, SIZES, expect, fits, open, resize, test, titleShown } from "./game-page.js";
+
+// Every test has a page of its own, so they may run side by side and be shared out.
+test.describe.configure({ mode: "parallel" });
 
 const MATCH = { cpu: "zurash-game-match-v1", pair: "zurash-game-pair-v1" };
 const PROGRESS = "zurash-game-progress-v1";
 const ARROWS = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"];
-const SIZES = [[320, 568], [360, 640], [390, 664], [390, 844], [844, 390], [768, 1024], [1280, 720]];
-// Phones that lay something over the page: width, height, then what is covered
-// at the top, right, bottom and left. An app with its bar, and Safari sideways.
-const COVERED = [[390, 844, 103, 0, 34, 0], [844, 345, 0, 59, 21, 59]];
-const TABLETS = [[1024, 768], [1180, 820]];
-const EVERY_SIZE = [...SIZES, ...TABLETS, ...COVERED];
 /** Every piece of advice, as it reads for a finger and for a mouse. */
 const forBoth = (lines) => [...new Set(lines.flatMap((line) => [line, TEXT.match.forMouse(line)]))];
 const ADVICE = forBoth([
@@ -31,43 +28,6 @@ const LESSONS = forBoth([TEXT.practice.slide, TEXT.practice.wall, TEXT.practice.
 const won = (wins, more = {}) =>
   ({ [PROGRESS]: JSON.stringify({ wins, practiced: true, crowned: false, ...more }) });
 
-// WebKit for Linux now and then crashes in the middle of play: as soon as a canvas lies on the graphics
-// card, the page and the compositor change one and the same list of its pictures at the same time. That
-// list belongs to Skia, a library which WebKit on a Mac or an iPhone does not use. On Linux the page
-// (this setting) and the canvas (see below) are therefore both painted by the processor, which leaves
-// the list unused. Other browsers ignore the setting.
-test.use({
-  launchOptions: [async ({ launchOptions }, use) => {
-    await use({ ...launchOptions, env: { ...process.env, ...launchOptions.env, WEBKIT_SKIA_ENABLE_CPU_RENDERING: "1" } });
-  }, { scope: "worker" }],
-});
-
-let errors;
-test.beforeEach(async ({ page, browserName }) => {
-  errors = [];
-  page.on("pageerror", (error) => errors.push(String(error)));
-  // Whatever waits for a page that is gone waits until its time is up, so say what happened.
-  page.on("crash", () => errors.push("the browser itself crashed"));
-  if (browserName === "webkit" && process.platform === "linux") await page.addInitScript(() => {
-    const { getContext } = HTMLCanvasElement.prototype;
-    HTMLCanvasElement.prototype.getContext = function (kind, options) {
-      return getContext.call(this, kind, { ...options, willReadFrequently: true });
-    };
-  });
-});
-test.afterEach(() => expect(errors).toEqual([]));
-
-/** Opens the title with the given records; a later reload keeps what was played. */
-async function open(page, storage = {}) {
-  await page.addInitScript((entries) => {
-    if (sessionStorage.getItem("prepared")) return;
-    sessionStorage.setItem("prepared", "yes");
-    for (const [name, value] of entries) localStorage.setItem(name, value);
-  }, Object.entries(storage));
-  await page.goto("/");
-  await titleShown(page);
-}
-const titleShown = (page) => expect(page.locator("#title")).toBeVisible({ timeout: 20000 });
 const yourTurn = (page) => expect(page.locator("#match")).toHaveAttribute("data-busy", "false", { timeout: 15000 });
 /** The match as the device remembers it; before its first action, the rink as it begins. */
 async function saved(page) {
@@ -422,132 +382,6 @@ test("no sound exists before the first touch, and one switch silences everything
 
 // ---- 6. Every screen size --------------------------------------------------------------------
 
-/** Nothing scrolls, nothing sticks out, and every target is large enough. */
-async function fits(page, name, least = 44, advice = []) {
-  const report = await page.evaluate((advice) => {
-    const dialog = document.querySelector("dialog[open]");
-    const root = dialog ?? document.querySelector(".screen:not([hidden])");
-    const field = document.querySelector(".field");
-    const targets = [...root.querySelectorAll("button, a")].filter((one) => one.checkVisibility?.() ?? one.offsetParent);
-    const box = (one) => one.getBoundingClientRect();
-    const covered = (side) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--safe-${side}`)) || 0;
-    const free = {
-      top: covered("t"), left: covered("l"), right: innerWidth - covered("r"), bottom: innerHeight - covered("b"),
-    };
-    const words = (one) => {
-      const range = document.createRange();
-      range.selectNodeContents(one);
-      return range.getBoundingClientRect();
-    };
-    const meet = (a, b) => a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
-    const shown = (selector) => [...root.querySelectorAll(selector)].filter((one) => one.getClientRects().length);
-    const visible = (one) => getComputedStyle(one).visibility === "visible";
-    /** A line may only end after punctuation, at a space or where the text allows it. */
-    const torn = (one) => {
-      const words = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
-      const range = document.createRange();
-      let last = null;
-      for (let node = words.nextNode(); node; node = words.nextNode())
-        for (let i = 0; i < node.length; i++) {
-          range.setStart(node, i);
-          range.setEnd(node, i + 1);
-          const letter = [...range.getClientRects()].filter(({ width }) => width).pop();
-          if (!letter) continue;
-          if (i && last && letter.top > (last.top + last.bottom) / 2 && !/[\s\u200b、。！？…]/.test(node.data[i - 1])) return true;
-          last = letter;
-        }
-      return false;
-    };
-    /** How much taller a panel is than its edges, its padding and what it holds. */
-    const empty = (panel) => {
-      const style = getComputedStyle(panel);
-      const rim = ["borderTopWidth", "paddingTop", "paddingBottom", "borderBottomWidth"].map((name) => parseFloat(style[name]));
-      const parts = [...panel.children].filter((one) => one.getClientRects().length).map(box);
-      const held = Math.max(...parts.map(({ bottom }) => bottom)) - Math.min(...parts.map(({ top }) => top));
-      return box(panel).height - rim.reduce((sum, one) => sum + one) - held;
-    };
-    const report = {
-      top: box(root).top - (dialog ? free.top : 0), bottom: (dialog ? free.bottom : innerHeight) - box(root).bottom,
-      logo: shown(".logo img").every((logo) => {
-        // Where the lettering and the horns lie in the approved picture of 1983 × 793.
-        const { left, top, width, height } = box(logo);
-        const scale = Math.max(width / 1983, height / 793);
-        const from = left - (1983 * scale - width) * 0.475;
-        return top >= free.top - 0.5 && from + 434 * scale >= free.left && from + 1609 * scale <= free.right;
-      }),
-      small: targets.filter((one) => !field.contains(one)).map((one) => [one.id || one.className, box(one).width, box(one).height])
-        .filter(([, width, height]) => Math.min(width, height) < 44),
-      cell: field.offsetWidth / 7,
-      loose: dialog ? empty(dialog) : 0,
-      crossed: [
-        ...shown(".card").filter((card) => meet(words(card.querySelector(".name")), box(card.querySelector(".stars")))),
-        // The heading of a screen stands clear of the buttons beside it.
-        ...shown(".bar h2").filter(visible).filter((title) => words(title).left < box(title).left - 1 ||
-          words(title).right > box(title).right + 1 || words(title).bottom > box(title).bottom + 8 ||
-          [...title.parentElement.querySelectorAll("button, .crystals")].some((one) => meet(box(one), words(title)))),
-        ...shown(".say").filter((bubble) => meet(box(bubble), words(bubble.parentElement.querySelector(".name")))),
-        ...shown(".flag").filter((flag) => meet(box(flag), words(flag.parentElement.querySelector(".who")))),
-        ...shown(".rink-button span").filter((label) => words(label).width > label.parentElement.clientWidth),
-        ...shown(".rink-button .map").filter((map) => meet(box(map), words(map.parentElement.querySelector("span")))),
-        ...shown(".rival .rink-button").filter((one) => box(one).bottom > box(one.closest(".rival")).bottom - 2),
-        ...shown("#forgetful").filter((note) => box(note).height > 60 || shown(".btn").some((one) => meet(box(note), box(one)))),
-        ...shown("p, li, h2, .btn, .rink-button span").filter(torn),
-        ...shown(".prize b").filter((prize) => words(prize).height > 2 * parseFloat(getComputedStyle(prize).fontSize) ||
-          words(prize).right > box(prize.parentElement).right - 4),
-      ].map((one) => `${one.id || one.getAttribute("class") || one.tagName} ${one.textContent}`),
-    };
-    // Only a phone held sideways has no room for the name of the rink.
-    report.named = (innerWidth > innerHeight && innerHeight <= 480) || shown(".match .bar h2").every(visible);
-    const prompt = document.querySelector("#prompt");
-    const standing = prompt.textContent;
-    const neighbours = shown(".card, .rink, .takeback, .skip, .bar button");
-    report.clumsy = advice.filter((line) => {
-      prompt.textContent = line;
-      return torn(prompt) || root.scrollHeight > root.clientHeight || neighbours.some((one) => meet(box(one), words(prompt)));
-    });
-    prompt.textContent = standing;
-    const inside = [...targets, ...shown("h2, p:not(#log), .card, .rink, .stars, .portrait, .podium img")];
-    const leaves = (one) => {
-      const { left, top, right, bottom, width, height } = box(one);
-      // The pictures of the winners are empty at the sides and above.
-      const [side, above] = one.matches(".podium img") ? [width * 0.07, height * 0.16] : [0, 0];
-      return left + side < free.left - 0.5 || top + above < free.top - 0.5 ||
-        right - side > free.right + 0.5 || bottom > free.bottom + 0.5;
-    };
-    // Whatever points, hops or sways stays inside and makes nothing scroll at any moment of its movement.
-    const moving = document.getAnimations().filter((one) => one.effect.getTiming().iterations === Infinity);
-    const moments = Array.from({ length: 20 }, (_, step) => {
-      for (const one of moving) one.currentTime = step / 20 * one.effect.getTiming().duration;
-      return { wide: root.scrollWidth - root.clientWidth, high: root.scrollHeight - root.clientHeight, out: inside.filter(leaves) };
-    });
-    report.outside = [...new Set(moments.flatMap(({ out }) => out))].map((one) => one.id || one.getAttribute("class") || one.tagName);
-    report.wide = Math.max(...moments.map(({ wide }) => wide));
-    // The result lets Triken rise above its panel, so only its buttons count.
-    report.high = dialog?.matches(".result") ? 0 : Math.max(...moments.map(({ high }) => high));
-    return report;
-  }, advice);
-  expect(report.wide, `${name}: sideways scrolling`).toBeLessThanOrEqual(0);
-  expect(report.high, `${name}: scrolling`).toBeLessThanOrEqual(0);
-  expect(report.top, `${name}: cut off above`).toBeGreaterThanOrEqual(0);
-  expect(report.bottom, `${name}: cut off below`).toBeGreaterThanOrEqual(0);
-  expect(report.outside, `${name}: outside the free part of the screen`).toEqual([]);
-  expect(report.logo, `${name}: the whole logo`).toBe(true);
-  expect(report.small, `${name}: small targets`).toEqual([]);
-  expect(report.loose, `${name}: taller than what it holds`).toBeLessThan(2);
-  expect(report.crossed, `${name}: something covers something else`).toEqual([]);
-  expect(report.named, `${name}: the name of the rink`).toBe(true);
-  expect(report.clumsy, `${name}: advice that is torn or gets in the way`).toEqual([]);
-  if (name === "match") expect(report.cell).toBeGreaterThanOrEqual(least);
-}
-
-async function resize(page, [width, height, ...covered]) {
-  await page.setViewportSize({ width, height });
-  await page.evaluate((lengths) => {
-    ["t", "r", "b", "l"].forEach((side, i) =>
-      document.documentElement.style.setProperty(`--safe-${side}`, `${lengths[i] ?? 0}px`));
-  }, covered);
-}
-
 for (const [width, height, ...covered] of EVERY_SIZE)
   test(`title, rivals, match and result fit ${width}×${height}${covered.length ? ` with ${covered} covered` : ""}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
@@ -624,7 +458,7 @@ test("the ending and everything a rival says fit every size", async ({ page }) =
 // ---- 7. Speed ---------------------------------------------------------------------------------
 
 for (const [width, height] of [[390, 664], [1280, 720]])
-  test(`every action shows within 100 ms on a processor four times slower (${width}×${height})`, async ({ page, browserName }) => {
+  test(`every action shows within 100 ms on a processor four times slower (${width}×${height})`, { tag: "@alone" }, async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "Only Chromium can slow its processor down");
     await page.setViewportSize({ width, height });
     await open(page, won([]));
@@ -648,7 +482,7 @@ for (const [width, height] of [[390, 664], [1280, 720]])
       (answers[name] ??= []).push(Math.round(await page.evaluate(() => window.answer)));
       await yourTurn(page);
     };
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 5; round++) {
       const match = await saved(page);
       const [{ wall, to }] = wallMoves(match);
       const { walls, turn } = match.state;
@@ -657,9 +491,9 @@ for (const [width, height] of [[390, 664], [1280, 720]])
       await measure("take back", "#undo", `.wall[data-wall="${wall}"][data-cell="${walls[wall]}"]`);
       await measure("slide", ".stop", `.piece[data-player="${turn}"][data-pose="slide"]`);
     }
-    // Other tests share the processor, so the middle one of three counts.
+    // The computer does other things as well, so the middle one of five counts.
     for (const [name, times] of Object.entries(answers))
-      expect(times.toSorted((a, b) => a - b)[1], `${name}: ${times.join(", ")}`).toBeLessThan(100);
+      expect.soft(times.toSorted((a, b) => a - b)[2], `${name}: ${times.join(", ")}`).toBeLessThan(100);
   });
 
 // ---- 8. Every way to play, on every rink --------------------------------------------------------

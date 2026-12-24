@@ -1,5 +1,7 @@
-// Everything the finished game remembers, kept apart from the adventure's keys.
-// A device that refuses storage still plays; it only forgets on closing.
+// Everything the finished game remembers. The house and its stages keep the form
+// and the place that the older adventure page gave them, so both go on from the
+// same record. A device that refuses storage still plays; it only forgets on closing.
+import { HOME_KEY, loadHome, newHome, validateHome } from "../puzzle/house.js";
 import { RINKS, RIVALS, winKey } from "./rivals.js";
 import { isUnderway, restore, serialize } from "./match.js";
 
@@ -7,6 +9,8 @@ const PROGRESS = "zurash-game-progress-v1";
 /** A match against a rival and a match for two do not replace each other. */
 const MATCHES = { cpu: "zurash-game-match-v1", pair: "zurash-game-pair-v1" };
 const SETTINGS = "zurash-game-settings-v1";
+/** Where a house goes that cannot be read. */
+const SPOILT = `${HOME_KEY}:unreadable`;
 const KNOWN_WINS = new Set(
   RIVALS.flatMap((rival) => RINKS.map(({ layout }) => winKey(rival.id, layout))),
 );
@@ -28,16 +32,24 @@ export function openSave(storage = browserStorage()) {
   // offered again with every later change, in case there is room by then.
   const refused = new Map();
 
+  function stored(name) {
+    try {
+      return refused.has(name) ? refused.get(name) : storage.getItem(name);
+    } catch {
+      return null;
+    }
+  }
   function read(name) {
     try {
-      const text = refused.has(name) ? refused.get(name) : storage.getItem(name);
+      const text = stored(name);
       return text ? JSON.parse(text) : null;
     } catch {
       return null;
     }
   }
-  function write(name, value) {
-    refused.set(name, value === null ? null : JSON.stringify(value));
+  const write = (name, value) => put(name, value === null ? null : JSON.stringify(value));
+  function put(name, words) {
+    refused.set(name, words);
     for (const [waiting, text] of refused) {
       try {
         if (text === null) storage.removeItem(waiting);
@@ -67,6 +79,31 @@ export function openSave(storage = browserStorage()) {
     };
     change(progress);
     write(PROGRESS, { ...progress, wins: [...progress.wins].sort() });
+  }
+
+  // A house that cannot be read is kept aside before anything new takes its place.
+  function readHome() {
+    try {
+      return loadHome({ getItem: stored });
+    } catch {
+      return null;
+    }
+  }
+  let home = readHome();
+  const unreadable = home === null;
+  home ??= newHome();
+  function changeHome(change) {
+    const latest = readHome();
+    if (!latest) put(SPOILT, stored(HOME_KEY));
+    // Another tab may have gone on in the meantime, or may have started over.
+    try {
+      home = validateHome(change(latest ?? home));
+    } catch (error) {
+      if (!latest) throw error;
+      home = validateHome(change(home));
+    }
+    write(HOME_KEY, home);
+    return home;
   }
 
   const storedSettings = read(SETTINGS);
@@ -107,9 +144,19 @@ export function openSave(storage = browserStorage()) {
       write(MATCHES[match.mode], isUnderway(match) ? serialize(match) : null);
     },
     dropMatch(mode) { write(MATCHES[mode], null); },
+    /** The house and the cleared stages, as src/puzzle/house.js describes them. */
+    get home() { return home; },
+    /** True when there was a house that could not be read. */
+    unreadable,
+    /** Takes in what another tab has done. */
+    refreshHome() { return (home = readHome() ?? home); },
+    /** change: turns one state into the next, as the rules of the house do. */
+    changeHome,
     reset() {
       for (const name of [...Object.values(MATCHES), PROGRESS]) write(name, null);
       progress = readProgress();
+      changeHome(() => newHome());
+      put(SPOILT, null);
     },
   };
 }

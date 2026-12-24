@@ -1,44 +1,57 @@
 // The rink on the screen: draws a position, plays the movements and turns taps,
 // drags, swipes and focus into "shift this wall" or "slide that way". It never
 // decides what is legal; the offer it receives lists every possible action.
+// A match has seven by seven cells. The stages bring their own shapes and three
+// more things to do: placing ice, shoving a wall two cells, and warping.
 import { DIRS } from "../engine.js";
 import { createSnow } from "./snow.js";
 import { TEXT } from "./text.js";
 
-export const SIDE = 7;
+/** The rink of every match. */
+const MATCH_RINK = { columns: 7, rows: 7, picture: "rink", flipped: false, sockets: [], portals: [], holes: [] };
 const POSES = ["stand", "slide", "push", "stop", "win", "lose"];
 const RIGHT = 1, LEFT = 3;
 const SVG = "http://www.w3.org/2000/svg";
-const column = (cell) => cell % SIDE;
-const row = (cell) => Math.floor(cell / SIDE);
-/** Not in percent of the moved element, because WebKit rounds that to whole pixels. */
-const place = (cell, size = "var(--cell)") =>
-  `translate(calc(${size} * ${column(cell)}), calc(${size} * ${row(cell)}))`;
-const delta = (dir) => DIRS[dir].dx + DIRS[dir].dy * SIDE;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createBoard(root, { calm, on }) {
   root.innerHTML = `
     <img class="rink" src="./assets/game/rink.webp" alt="" draggable="false">
     <div class="field" role="group">
+      <div class="floor" aria-hidden="true"></div>
       <svg class="paths" viewBox="0 0 7 7" aria-hidden="true"></svg>
       <div class="marks"></div>
       <div class="things"></div>
       <canvas class="spray" aria-hidden="true"></canvas>
       <div class="hand" hidden><img src="./assets/game/hand.svg" alt="" draggable="false"></div>
     </div>`;
+  let { columns, rows } = MATCH_RINK;
+  const column = (cell) => cell % columns;
+  const row = (cell) => Math.floor(cell / columns);
+  /** Not in percent of the moved element, because WebKit rounds that to whole pixels. */
+  const place = (cell, size = "var(--cell)") =>
+    `translate(calc(${size} * ${column(cell)}), calc(${size} * ${row(cell)}))`;
+  const delta = (dir) => DIRS[dir].dx + DIRS[dir].dy * columns;
+  /** Which way leads from one cell to another in the same row or column. */
+  const heading = (from, to) => row(from) === row(to) ? (to > from ? RIGHT : LEFT) : (to > from ? 2 : 0);
+
+  const picture = root.querySelector(".rink");
   const field = root.querySelector(".field");
+  const floor = root.querySelector(".floor");
   const paths = root.querySelector(".paths");
   const marks = root.querySelector(".marks");
   const things = root.querySelector(".things");
   const hand = root.querySelector(".hand");
   field.setAttribute("aria-label", TEXT.match.board);
-  const spray = createSnow(root.querySelector(".spray"), { columns: SIDE, calm });
+  const spray = createSnow(root.querySelector(".spray"), { columns, calm });
 
-  let walls = [], stars = new Map(), pieces = [];
+  let walls = [], stars = new Map(), pieces = [], blocks = new Map();
+  let holes = new Set();
   let position = null;
   let offer = null;
   let picked = null;
+  /** The tool that was asked for: "ice", "glove", "warp" or none. */
+  let armed = null;
   let press = null;
   let pressedAt = -1e9;
 
@@ -51,9 +64,32 @@ export function createBoard(root, { calm, on }) {
     element.dataset.cell = cell;
   }
 
-  function mount(state, { colors, rival = true }) {
+  /** Lays out the ice and what never moves on it. */
+  function lay({ columns: wide, rows: high, picture: name, flipped, sockets, portals, holes: gaps }) {
+    columns = wide;
+    rows = high;
+    holes = new Set(gaps);
+    spray.span(columns);
+    root.style.setProperty("--columns", columns);
+    root.style.setProperty("--rows", rows);
+    root.classList.toggle("flipped", flipped);
+    picture.src = `./assets/game/${name}.webp`;
+    paths.setAttribute("viewBox", `0 0 ${columns} ${rows}`);
+    floor.replaceChildren(...[["socket", sockets], ["portal", portals]].flatMap(([kind, cells]) =>
+      cells.map((cell) => {
+        const spot = document.createElement("div");
+        spot.className = kind;
+        spot.dataset.cell = cell;
+        spot.style.transform = place(cell);
+        spot.innerHTML = `<img src="./assets/game/${kind}.webp" alt="" draggable="false">`;
+        return spot;
+      })));
+  }
+
+  function mount(state, { colors, rival = true, rink = MATCH_RINK }) {
     position = state;
-    offer = picked = press = null;
+    offer = picked = armed = press = null;
+    lay(rink);
     things.replaceChildren();
     marks.replaceChildren();
     paths.replaceChildren();
@@ -69,6 +105,7 @@ export function createBoard(root, { calm, on }) {
       return wall;
     });
     stars = new Map();
+    blocks = new Map();
     pieces = colors.map((color, player) => {
       const piece = document.createElement("div");
       piece.className = "piece";
@@ -108,6 +145,22 @@ export function createBoard(root, { calm, on }) {
       things.append(star);
       stars.set(cell, star);
     }
+    const { ice = [] } = state;
+    for (const [cell, block] of blocks) if (!ice.includes(cell)) {
+      block.remove();
+      blocks.delete(cell);
+    }
+    for (const cell of ice) if (!blocks.has(cell)) addBlock(cell);
+  }
+
+  function addBlock(cell) {
+    const block = document.createElement("div");
+    block.className = "block";
+    block.innerHTML = '<img src="./assets/game/block.webp" alt="" draggable="false">';
+    put(block, cell);
+    things.append(block);
+    blocks.set(cell, block);
+    return block;
   }
 
   // ---- What can be done now -------------------------------------------------
@@ -115,12 +168,18 @@ export function createBoard(root, { calm, on }) {
   /**
    * next: {state, walls, slides, before} or null. "before" lists the stops as
    * they were ahead of this turn's wall shift; changed ones stay as a shadow.
+   * On a stage also {ice, warp}: the cells that take a block of ice, and the
+   * portal you could step out of. Its walls may be moved "far", by two cells.
    */
   function propose(next) {
     offer = next;
-    picked = null;
+    picked = armed = null;
     draw();
   }
+
+  /** Where a wall may go, with the glove on only what the glove does. */
+  const reach = (wall) => offer.walls.filter((move) =>
+    move.wall === wall && (armed !== "glove" || move.far));
 
   function mark(className, cell, label, attributes = {}) {
     const button = document.createElement("button");
@@ -139,9 +198,14 @@ export function createBoard(root, { calm, on }) {
     marks.replaceChildren();
     paths.querySelectorAll(".way").forEach((way) => way.remove());
     field.classList.toggle("open", Boolean(offer));
-    field.classList.toggle("picking", picked !== null);
+    field.classList.toggle("picking", picked !== null || armed !== null);
+    field.dataset.armed = armed ?? "";
+    for (const spot of floor.children) {
+      const cell = Number(spot.dataset.cell);
+      spot.classList.toggle("ready", Boolean(offer?.ice?.includes(cell) || offer?.warp === cell));
+    }
     for (const [index, wall] of walls.entries()) {
-      const movable = Boolean(offer?.walls.some((move) => move.wall === index));
+      const movable = Boolean(offer && reach(index).length);
       wall.classList.toggle("movable", movable);
       wall.classList.toggle("picked", picked === index);
       wall.classList.remove("held");
@@ -175,16 +239,29 @@ export function createBoard(root, { calm, on }) {
       paths.append(way);
     }
     if (picked !== null)
-      for (const { wall, to } of offer.walls) if (wall === picked) {
-        const dir = DIRS.findIndex((_, d) => offer.state.walls[wall] + delta(d) === to);
-        mark("shift", to, TEXT.match.shiftTo(dir), { dir, wall });
+      for (const { wall, to, far } of reach(picked)) {
+        const dir = heading(state.walls[wall], to);
+        mark(far ? "shift far" : "shift", to, TEXT.match.shiftTo(dir, far), { dir, wall });
       }
+    if (armed === "ice")
+      for (const cell of offer.ice) mark("place", cell, TEXT.stage.placeAt(row(cell) + 1, column(cell) + 1));
+    // Where a slide would end as well, the mark waits until warping is asked for.
+    if (offer.warp != null && (armed === "warp" || !slides.some(({ to }) => to === offer.warp)))
+      mark("leap", offer.warp, TEXT.stage.warpTo);
   }
 
   function pick(index) {
     picked = index;
     draw();
     on.pick(index);
+  }
+
+  /** Takes a tool in hand, or puts it away: only what it can do stays bright. */
+  function arm(tool) {
+    if (!offer) return;
+    armed = tool;
+    picked = null;
+    draw();
   }
 
   const emphasize = (dir) => {
@@ -196,28 +273,34 @@ export function createBoard(root, { calm, on }) {
 
   function cellAt(event) {
     const box = field.getBoundingClientRect();
-    const x = Math.floor(((event.clientX - box.left) / box.width) * SIDE);
-    const y = Math.floor(((event.clientY - box.top) / box.height) * SIDE);
-    return x < 0 || y < 0 || x >= SIDE || y >= SIDE ? -1 : y * SIDE + x;
+    const x = Math.floor(((event.clientX - box.left) / box.width) * columns);
+    const y = Math.floor(((event.clientY - box.top) / box.height) * rows);
+    return x < 0 || y < 0 || x >= columns || y >= rows ? -1 : y * columns + x;
   }
 
   function tap(cell) {
     if (picked !== null) {
-      const move = offer.walls.find(({ wall, to }) => wall === picked && to === cell);
+      const move = reach(picked).find(({ to }) => to === cell);
       if (move) return on.shift(move);
       if (offer.state.walls[picked] === cell) return pick(null);
     }
+    if (armed === "ice" && offer.ice.includes(cell)) return on.place(cell);
+    if (armed === "warp" && offer.warp === cell) return on.warp();
     const wall = offer.state.walls.indexOf(cell);
     if (wall >= 0) {
-      if (offer.walls.some((move) => move.wall === wall)) return pick(wall);
+      if (reach(wall).length) return pick(wall);
       walls[wall].animate([{ translate: "0" }, { translate: "4%" }, { translate: "-4%" }, { translate: "0" }],
         { duration: calm() ? 0 : 160 });
       return on.refuse(offer.shifted ? "wallDone" : "wallStuck");
     }
     const stop = offer.slides.find(({ to }) => to === cell);
     if (stop) return on.slide(stop.dir);
-    if (picked !== null) return pick(null);
     const from = offer.state.players[offer.state.turn];
+    if (offer.warp != null && [offer.warp, from].includes(cell)) return on.warp();
+    // Ice goes straight into a hollow; the button only shows where they are.
+    if (offer.ice?.includes(cell)) return on.place(cell);
+    if (picked !== null) return pick(null);
+    if (on.miss?.(cell)) return;
     if (offer.state.stars.includes(cell) && offer.slides.some(({ dir, to }) => {
       for (let at = from + delta(dir); at !== to; at += delta(dir)) if (at === cell) return true;
       return false;
@@ -239,12 +322,12 @@ export function createBoard(root, { calm, on }) {
     const wall = offer.state.walls.indexOf(cell);
     press = {
       id: event.pointerId, x: event.clientX, y: event.clientY, cell,
-      wall: offer.walls.some((move) => move.wall === wall) ? wall : -1,
+      wall: wall >= 0 && reach(wall).length ? wall : -1,
       dir: null, move: null, blocked: false, dragging: false, offer,
     };
     try { field.setPointerCapture(event.pointerId); } catch { /* already gone */ }
     if (press.wall >= 0) walls[press.wall].classList.add("held");
-    marks.querySelector(`.stop[data-cell="${cell}"], .shift[data-cell="${cell}"]`)?.classList.add("held");
+    marks.querySelector(`.stop[data-cell="${cell}"], .shift[data-cell="${cell}"], .place[data-cell="${cell}"], .leap[data-cell="${cell}"]`)?.classList.add("held");
   });
 
   field.addEventListener("pointermove", (event) => {
@@ -257,18 +340,19 @@ export function createBoard(root, { calm, on }) {
     }
     if (press.offer !== offer) return drop();
     const dx = event.clientX - press.x, dy = event.clientY - press.y;
-    const unit = field.clientWidth / SIDE;
+    const unit = field.clientWidth / columns;
     if (!press.dragging && Math.hypot(dx, dy) < Math.max(8, unit * 0.18)) return;
     press.dragging = true;
     const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
     if (press.wall >= 0) {
-      const to = offer.state.walls[press.wall] + delta(dir);
-      const move = offer.walls.find((option) => option.wall === press.wall && option.to === to);
+      const from = offer.state.walls[press.wall];
+      const [near, far] = [1, 2].map((cells) =>
+        reach(press.wall).find((option) => option.to === from + cells * delta(dir)));
       const pull = Math.abs(dir % 2 ? dx : dy) / unit;
-      const shown = move ? Math.min(pull, 1) : Math.min(pull * 0.15, 0.09);
+      const shown = near || far ? Math.min(pull, far ? 2 : 1) : Math.min(pull * 0.15, 0.09);
       walls[press.wall].style.translate = `${DIRS[dir].dx * shown * 100}% ${DIRS[dir].dy * shown * 100}%`;
-      press.move = move && pull > 0.38 ? move : null;
-      press.blocked = !move && pull > 0.5;
+      press.move = (pull > 1.38 && far) || (pull > 0.38 && near) || null;
+      press.blocked = !near && !far && pull > 0.5;
     } else {
       press.dir = Math.hypot(dx, dy) > unit * 0.42 ? dir : null;
       emphasize(press.dir ?? -1);
@@ -312,16 +396,17 @@ export function createBoard(root, { calm, on }) {
   function steer(dir) {
     if (!offer) return;
     if (picked !== null) {
-      const to = offer.state.walls[picked] + delta(dir);
-      const move = offer.walls.find((option) => option.wall === picked && option.to === to);
+      const from = offer.state.walls[picked];
+      const move = reach(picked).find((option) => heading(from, option.to) === dir);
       return move ? on.shift(move) : on.refuse("wallBlocked");
     }
     if (offer.slides.some((option) => option.dir === dir)) return on.slide(dir);
     const { state } = offer;
     const next = state.players[state.turn] + delta(dir);
-    const inside = next >= 0 && next < SIDE * SIDE &&
+    const inside = next >= 0 && next < columns * rows &&
       (dir % 2 === 0 || row(next) === row(state.players[state.turn]));
-    const free = inside && !state.walls.includes(next) && !state.players.includes(next);
+    const free = inside && !state.walls.includes(next) && !state.players.includes(next) &&
+      !blocks.has(next) && !holes.has(next);
     nudge(state.turn, dir);
     on.refuse(free ? "trap" : "noSlide");
   }
@@ -329,7 +414,7 @@ export function createBoard(root, { calm, on }) {
   // ---- Movement --------------------------------------------------------------
 
   /** Where a cell lies in pixels: the start or the end of a movement. */
-  const spot = (cell) => place(cell, `${field.getBoundingClientRect().width / SIDE}px`);
+  const spot = (cell) => place(cell, `${field.getBoundingClientRect().width / columns}px`);
 
   async function run(element, frames, options) {
     if (calm() || !options.duration) return;
@@ -360,12 +445,13 @@ export function createBoard(root, { calm, on }) {
       { duration: 170, easing: "ease-out" });
   }
 
-  /** Moves one wall one cell; the player strains in its direction. */
+  /** Moves one wall one cell, or two; the player strains in its direction. */
   async function shift(player, { wall, to }, pulled = "") {
     const element = walls[wall];
     const from = Number(element.dataset.cell);
-    const dir = DIRS.findIndex((_, d) => from + delta(d) === to);
+    const dir = heading(from, to);
     const { dx, dy } = DIRS[dir];
+    const cells = Math.abs(to - from) / Math.abs(delta(dir));
     const away = Math.sign(column(from) - column(position.players[player]));
     pose(player, "push", faceFor(dir) ?? (away > 0 ? "right" : away < 0 ? "left" : undefined));
     element.classList.add("moving");
@@ -382,9 +468,42 @@ export function createBoard(root, { calm, on }) {
       { transform: spot(to), translate: "0 0", offset: 0.78 },
       { transform: spot(to), translate: `${-dx * 4}% ${-dy * 4}%`, offset: 0.89 },
       { transform: spot(to), translate: "0 0" },
-    ], { duration: 260, easing: "cubic-bezier(.3,.1,.4,1)" });
+    ], { duration: 140 + cells * 120, easing: "cubic-bezier(.3,.1,.4,1)" });
     put(element, to);
     element.classList.remove("moving");
+  }
+
+  /** Lets a block of ice fall into its hollow. */
+  async function putIce(player, cell) {
+    pose(player, "push", column(cell) < column(position.players[player]) ? "left" : "right");
+    const block = addBlock(cell);
+    const { x, y } = { x: column(cell) + 0.5, y: row(cell) + 0.85 };
+    const fall = run(block, [
+      { translate: "0 -120%", opacity: 0, scale: "1.1" },
+      { translate: "0 0", opacity: 1, scale: "1.06 .9", offset: 0.62, easing: "ease-out" },
+      { translate: "0 -7%", scale: ".98 1.03", offset: 0.8 },
+      { translate: "0 0", scale: "1" },
+    ], { duration: 300, easing: "cubic-bezier(.5,0,.9,.6)" });
+    setTimeout(() => block.isConnected && spray.burst({ x, y, count: 14, spread: Math.PI * 1.3, speed: 2.8,
+      shape: "chip", size: 0.05, pull: 7, life: 0.5, colors: ["#fff", "#c9fbff", "#7fe3f0"] }), calm() ? 0 : 180);
+    await fall;
+  }
+
+  /** Sinks into one whirl and rises from its twin. */
+  async function leap(player, to) {
+    const piece = pieces[player];
+    const body = piece.querySelector(".body");
+    const from = Number(piece.dataset.cell);
+    const glitter = (cell) => spray.burst({ x: column(cell) + 0.5, y: row(cell) + 0.55, count: 16, spread: Math.PI * 2,
+      speed: 2.6, shape: "spark", size: 0.06, drag: 2.4, spin: 5, life: 0.6, colors: ["#fff", "#e3b8ff", "#8fe0ff"] });
+    glitter(from);
+    await run(body, [{ scale: "1", rotate: "0deg", opacity: 1 }, { scale: ".05", rotate: "420deg", opacity: 0.4 }],
+      { duration: 260, easing: "cubic-bezier(.5,0,.9,.5)" });
+    if (!piece.isConnected) return;
+    put(piece, to, 2);
+    glitter(to);
+    await run(body, [{ scale: ".05", rotate: "-300deg", opacity: 0.4 }, { scale: "1.1", rotate: "0deg", opacity: 1, offset: 0.75 }, { scale: "1" }],
+      { duration: 300, easing: "ease-out" });
   }
 
   /** Slides a piece to where it stops. Resolves on impact, before it settles. */
@@ -432,6 +551,7 @@ export function createBoard(root, { calm, on }) {
     // Whatever stopped the slide gives way a little.
     const beyond = to + delta(dir);
     const bumped = walls.find((wall) => Number(wall.dataset.cell) === beyond && beyond >= 0) ??
+      blocks.get(beyond) ??
       pieces.find((other) => other !== piece && !other.hidden && Number(other.dataset.cell) === beyond);
     if (bumped && (dir % 2 === 0 || row(beyond) === row(to)))
       run(bumped.querySelector("img, .body"), [{ translate: "0 0" }, { translate: `${dx * 5}% ${dy * 5}%` }, { translate: "0 0" }], { duration: 190, easing: "ease-out" });
@@ -483,14 +603,18 @@ export function createBoard(root, { calm, on }) {
   /** Shows the practice hand on a cell; dir makes it stroke that way. */
   function point(cell, dir = null) {
     hand.hidden = cell === null;
+    for (const wall of walls) wall.classList.toggle("called", Number(wall.dataset.cell) === cell);
     if (cell === null) return;
+    hand.dataset.cell = cell;
     hand.style.transform = place(cell);
     hand.dataset.dir = dir ?? "";
   }
 
   return {
-    mount, sync, propose, steer, pick, pose, relax, shift, slide, takeStar, point, clearTrail, drop,
+    mount, sync, propose, steer, pick, arm, cellAt, pose, relax, shift, slide, putIce, leap, takeStar, point, clearTrail, drop,
     get picked() { return picked; },
+    get armed() { return armed; },
+    canReachFar: (wall) => offer.walls.some((move) => move.wall === wall && move.far),
     get offered() { return offer !== null; },
     spray,
   };

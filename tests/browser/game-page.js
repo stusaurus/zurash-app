@@ -1,0 +1,223 @@
+// What the browser tests of the finished game share: a page that fails its test as
+// soon as anything in it goes wrong, every size a screen has to fit, and the
+// measuring of whether it does.
+import { expect, test as base } from "@playwright/test";
+
+export { expect };
+export const SIZES = [[320, 568], [360, 640], [390, 664], [390, 844], [844, 390], [768, 1024], [1280, 720]];
+// Phones that lay something over the page: width, height, then what is covered
+// at the top, right, bottom and left. An app with its bar, and Safari sideways.
+const COVERED = [[390, 844, 103, 0, 34, 0], [844, 345, 0, 59, 21, 59]];
+const TABLETS = [[1024, 768], [1180, 820]];
+export const EVERY_SIZE = [...SIZES, ...TABLETS, ...COVERED];
+
+export const test = base.extend({
+  // WebKit for Linux now and then crashes in the middle of play: as soon as a canvas lies on the graphics
+  // card, the page and the compositor change one and the same list of its pictures at the same time. That
+  // list belongs to Skia, a library which WebKit on a Mac or an iPhone does not use. On Linux the page
+  // (this setting) and the canvas (see below) are therefore both painted by the processor, which leaves
+  // the list unused. Other browsers ignore the setting.
+  launchOptions: [async ({ launchOptions }, use) => {
+    await use({ ...launchOptions, env: { ...process.env, ...launchOptions.env, WEBKIT_SKIA_ENABLE_CPU_RENDERING: "1" } });
+  }, { scope: "worker" }],
+
+  /** Whatever went wrong in the page. A test that expects trouble empties the list. */
+  errors: [async ({ page, browserName }, use) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("response", (answer) => { if (answer.status() >= 400) errors.push(`${answer.status()} ${answer.url()}`); });
+    // Whatever waits for a page that is gone waits until its time is up, so say what happened.
+    page.on("crash", () => errors.push("the browser itself crashed"));
+    if (browserName === "webkit" && process.platform === "linux") await page.addInitScript(() => {
+      const { getContext } = HTMLCanvasElement.prototype;
+      HTMLCanvasElement.prototype.getContext = function (kind, options) {
+        return getContext.call(this, kind, { ...options, willReadFrequently: true });
+      };
+    });
+    await use(errors);
+    expect(errors).toEqual([]);
+  }, { auto: true }],
+});
+
+export const titleShown = (page) => expect(page.locator("#title")).toBeVisible({ timeout: 20000 });
+/** Opens the title with the given records; a later reload keeps what was played. */
+export async function open(page, storage = {}) {
+  await page.addInitScript((entries) => {
+    if (sessionStorage.getItem("prepared")) return;
+    sessionStorage.setItem("prepared", "yes");
+    for (const [name, value] of entries) localStorage.setItem(name, value);
+  }, Object.entries(storage));
+  await page.goto("/");
+  await titleShown(page);
+}
+
+export async function resize(page, [width, height, ...covered]) {
+  await page.setViewportSize({ width, height });
+  await page.evaluate((lengths) => {
+    ["t", "r", "b", "l"].forEach((side, i) =>
+      document.documentElement.style.setProperty(`--safe-${side}`, `${lengths[i] ?? 0}px`));
+    // One frame lays the page out and tells whoever watches its sizes, the next one shows it.
+    return new Promise((shown) => requestAnimationFrame(() => requestAnimationFrame(shown)));
+  }, covered);
+}
+
+/**
+ * Nothing scrolls, nothing sticks out, and every target is large enough. A cell of the
+ * rink has at least "least" pixels, and every line of "advice" finds its place under it.
+ */
+export async function fits(page, name, least = 44, advice = []) {
+  const report = await page.evaluate((advice) => {
+    const dialog = document.activeElement?.closest("dialog[open]") ?? document.querySelector("dialog[open]");
+    const root = dialog ?? document.querySelector(".screen:not([hidden])");
+    const field = root.querySelector(".field");
+    // Everything that hops, points or sways on its own is measured at rest first.
+    const moving = document.getAnimations().filter((one) => one.effect.getTiming().iterations === Infinity);
+    for (const one of moving) one.currentTime = 0;
+    const targets = [...root.querySelectorAll("button, a")].filter((one) => one.getClientRects().length && getComputedStyle(one).visibility === "visible");
+    const box = (one) => one.getBoundingClientRect();
+    const covered = (side) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--safe-${side}`)) || 0;
+    const free = {
+      top: covered("t"), left: covered("l"), right: innerWidth - covered("r"), bottom: innerHeight - covered("b"),
+    };
+    const words = (one) => {
+      const range = document.createRange();
+      range.selectNodeContents(one);
+      return range.getBoundingClientRect();
+    };
+    /** The letters themselves: the box of a line is taller than they are, above and below. */
+    const ink = (one) => {
+      const { left, right, top, bottom } = words(one);
+      const [line] = [...one.childNodes].map((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getClientRects()[0]?.height;
+      }).filter(Boolean);
+      const spare = Math.max(0, line - parseFloat(getComputedStyle(one).fontSize)) / 2;
+      return { left, right, top: top + spare, bottom: bottom - spare };
+    };
+    const meet = (a, b) => a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
+    const holds = (a, b) => b.left >= a.left - 1 && b.right <= a.right + 1 && b.top >= a.top - 1 && b.bottom <= a.bottom + 1;
+    const shown = (selector) => [...root.querySelectorAll(selector)].filter((one) => one.getClientRects().length);
+    const visible = (one) => getComputedStyle(one).visibility === "visible";
+    /** A line may only end after punctuation, at a space or where the text allows it. */
+    const torn = (one) => {
+      const words = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      let last = null;
+      for (let node = words.nextNode(); node; node = words.nextNode())
+        for (let i = 0; i < node.length; i++) {
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const letter = [...range.getClientRects()].filter(({ width }) => width).pop();
+          if (!letter) continue;
+          if (i && last && letter.top > (last.top + last.bottom) / 2 && !/[\s\u200b、。！？…]/.test(node.data[i - 1])) return true;
+          last = letter;
+        }
+      return false;
+    };
+    /** How much taller a panel is than its edges, its padding and what it holds. */
+    const empty = (panel) => {
+      const style = getComputedStyle(panel);
+      const rim = ["borderTopWidth", "paddingTop", "paddingBottom", "borderBottomWidth"].map((name) => parseFloat(style[name]));
+      const parts = [...panel.children].filter((one) => one.getClientRects().length).map(box);
+      const held = Math.max(...parts.map(({ bottom }) => bottom)) - Math.min(...parts.map(({ top }) => top));
+      return box(panel).height - rim.reduce((sum, one) => sum + one) - held;
+    };
+    const report = {
+      top: box(root).top - (dialog ? free.top : 0), bottom: (dialog ? free.bottom : innerHeight) - box(root).bottom,
+      logo: shown(".logo img").every((logo) => {
+        // Where the lettering and the horns lie in the approved picture of 1983 × 793.
+        const { left, top, width, height } = box(logo);
+        const scale = Math.max(width / 1983, height / 793);
+        const from = left - (1983 * scale - width) * 0.475;
+        return top >= free.top - 0.5 && from + 434 * scale >= free.left && from + 1609 * scale <= free.right;
+      }),
+      small: targets.filter((one) => !field?.contains(one)).map((one) => [one.id || one.className, box(one).width, box(one).height])
+        .filter(([, width, height]) => Math.min(width, height) < 44),
+      // Whatever can be pressed receives the press itself; the rink decides on its own what was meant.
+      buried: targets.filter((one) => {
+        if (field?.contains(one) || one.disabled || one.closest(".stage-list")) return false;
+        const { left, top, width, height } = box(one);
+        const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+        return !one.contains(hit);
+      }).map((one) => one.id || `${one.className} ${one.textContent}`),
+      cell: field && field.offsetWidth / (Number(getComputedStyle(field).getPropertyValue("--columns")) || 7),
+      loose: dialog ? empty(dialog) : 0,
+      crossed: [
+        ...shown(".card .name").filter((name) => meet(words(name), box(name.closest(".card").querySelector(".stars")))),
+        // The heading of a screen stands clear of the buttons beside it.
+        ...shown(".bar h2").filter(visible).filter((title) => words(title).left < box(title).left - 1 ||
+          words(title).right > box(title).right + 1 || words(title).bottom > box(title).bottom + 8 ||
+          [...title.parentElement.querySelectorAll("button, .crystals, .purse"),
+            // On the smallest phones the goal has a place for the title.
+            ...shown(".goal").filter((goal) => !holds(box(goal), ink(title)))].some((one) => meet(box(one), ink(title)))),
+        ...shown(".say").filter((bubble) => meet(box(bubble), words(bubble.parentElement.querySelector(".name")))),
+        ...shown(".flag").filter((flag) => meet(box(flag), words(flag.parentElement.querySelector(".who")))),
+        ...shown(".rink-button span").filter((label) => words(label).width > label.parentElement.clientWidth),
+        ...shown(".rink-button .map").filter((map) => meet(box(map), words(map.parentElement.querySelector("span")))),
+        ...shown(".rival .rink-button").filter((one) => box(one).bottom > box(one.closest(".rival")).bottom - 2),
+        ...shown("#forgetful").filter((note) => box(note).height > 60 || shown(".btn").some((one) => meet(box(note), box(one)))),
+        ...shown("p, li, h2, h3, .btn, .rink-button span, .design span, .tool span").filter(torn),
+        ...shown(".prize b").filter((prize) => words(prize).height > 2 * parseFloat(getComputedStyle(prize).fontSize) ||
+          words(prize).right > box(prize.parentElement).right - 4),
+        ...shown(".btn").filter((one) => words(one).right > box(one).right - 3 || words(one).left < box(one).left + 3),
+        // A stage: its stars, its moves and its number share one line; a tool has a name and a count.
+        ...shown(".goal .stars").filter((stars) => meet(box(stars), box(stars.parentElement.querySelector(".moves"))) ||
+          meet(box(stars), words(root.querySelector(".bar h2 small")))),
+        ...shown(".tool span").filter((label) => meet(ink(label), box(label.parentElement.querySelector("b"))) ||
+          !holds(box(label.parentElement), ink(label))),
+        // The house: the painting fills its place, whatever can be pressed on it lies free, a design holds its name.
+        ...shown(".picture .canvas").filter((canvas) => !holds(box(canvas), box(root.querySelector(".picture")))),
+        ...shown(".spot").filter((spot) => !holds(box(root.querySelector(".picture")), box(spot)) ||
+          shown(".bar button, .purse, .room, .sheet").some((one) => meet(box(one), box(spot)))),
+        ...shown(".design span").filter((label) => !holds(box(label.parentElement), ink(label))),
+        ...shown(".sheet").filter((sheet) => sheet.scrollHeight > sheet.clientHeight || sheet.scrollWidth > sheet.clientWidth),
+      ].map((one) => `${one.id || one.getAttribute("class") || one.tagName} ${one.textContent}`),
+    };
+    // Only a phone held sideways has no room for the name of the rink.
+    report.named = (innerWidth > innerHeight && innerHeight <= 480) || shown(".match .bar h2, .puzzle .bar h2 small").every(visible);
+    const prompt = root.querySelector(".prompt");
+    if (prompt) {
+      const standing = prompt.textContent;
+      const neighbours = shown(".card, .rink, .takeback, .skip, .bar button, .tool, .controls .btn");
+      report.clumsy = advice.filter((line) => {
+        prompt.textContent = line;
+        return torn(prompt) || root.scrollHeight > root.clientHeight || neighbours.some((one) => meet(box(one), words(prompt)));
+      });
+      prompt.textContent = standing;
+    }
+    // What lies in the list of the stages may be scrolled out of sight; the list itself may not.
+    const inside = [...targets.filter((one) => !one.closest(".stage-list")),
+      ...shown("h2, h3, p:not(.unseen), .card, .rink, .stars, .portrait, .podium img, .tool, .sheet, .when, .stage-list, .frame, .host")];
+    const leaves = (one) => {
+      const { left, top, right, bottom, width, height } = box(one);
+      // The pictures of the winners are empty at the sides and above.
+      const [side, above] = one.matches(".podium img, .host") ? [width * 0.07, height * 0.16] : [0, 0];
+      return left + side < free.left - 0.5 || top + above < free.top - 0.5 ||
+        right - side > free.right + 0.5 || bottom > free.bottom + 0.5;
+    };
+    // Whatever points, hops or sways stays inside and makes nothing scroll at any moment of its movement.
+    const moments = Array.from({ length: 20 }, (_, step) => {
+      for (const one of moving) one.currentTime = step / 20 * one.effect.getTiming().duration;
+      return { wide: root.scrollWidth - root.clientWidth, high: root.scrollHeight - root.clientHeight, out: inside.filter(leaves) };
+    });
+    report.outside = [...new Set(moments.flatMap(({ out }) => out))].map((one) => one.id || one.getAttribute("class") || one.tagName);
+    report.wide = Math.max(...moments.map(({ wide }) => wide));
+    // The result lets Triken rise above its panel, so only its buttons count.
+    report.high = dialog?.matches(".result") ? 0 : Math.max(...moments.map(({ high }) => high));
+    return report;
+  }, advice);
+  expect.soft(report.wide, `${name}: sideways scrolling`).toBeLessThanOrEqual(0);
+  expect.soft(report.high, `${name}: scrolling`).toBeLessThanOrEqual(0);
+  expect.soft(report.top, `${name}: cut off above`).toBeGreaterThanOrEqual(0);
+  expect.soft(report.bottom, `${name}: cut off below`).toBeGreaterThanOrEqual(0);
+  expect.soft(report.outside, `${name}: outside the free part of the screen`).toEqual([]);
+  expect.soft(report.logo, `${name}: the whole logo`).toBe(true);
+  expect.soft(report.small, `${name}: small targets`).toEqual([]);
+  expect.soft(report.buried, `${name}: something lies over a button`).toEqual([]);
+  expect.soft(report.loose, `${name}: taller than what it holds`).toBeLessThan(2);
+  expect.soft(report.crossed, `${name}: something covers something else`).toEqual([]);
+  expect.soft(report.named, `${name}: the name of the rink`).toBe(true);
+  expect.soft(report.clumsy ?? [], `${name}: advice that is torn or gets in the way`).toEqual([]);
+  if (report.cell !== null) expect.soft(report.cell, `${name}: the cells of the rink`).toBeGreaterThanOrEqual(least);
+}
