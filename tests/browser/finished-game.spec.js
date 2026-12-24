@@ -33,6 +33,11 @@ const won = (wins, more = {}) =>
 
 /** Your turn in the match on the screen; the one before it may have been left in your turn as well. */
 const yourTurn = (page) => expect(page.locator('#match[data-busy="false"]')).toBeVisible({ timeout: 15000 });
+/** From the practice into the first match; the practice stays until the rival is there. */
+async function skipPractice(page) {
+  await page.locator("#skip").click();
+  await expect(page.locator("#match")).toHaveAttribute("data-kind", "cpu");
+}
 /** The match as the device remembers it; before its first action, the rink as it begins. */
 async function saved(page) {
   const { mode, name, rink, starter, text } = await page.evaluate((names) => {
@@ -126,6 +131,12 @@ async function playToTheEnd(page, level = "search") {
     await expect.poll(async () => (await saved(page)).log.length).not.toBe(match.log.length);
   }
   throw new Error("The match did not end");
+}
+
+/** Takes the first way on from a result, which stays until the next screen is ready to be shown. */
+async function goOn(page) {
+  await page.locator("#resultButtons .btn").first().click();
+  await expect(page.locator("#resultDialog")).toBeHidden();
 }
 
 const isWonBy = (winner) => (match) => isOver(match) && match.base.winner === winner;
@@ -224,9 +235,8 @@ test("practice explains a wrong slide, starts over, and can be skipped", async (
   await expect.poll(said).toContainEqual(expect.stringContaining("星のほうへ"));
   await yourTurn(page);
   await expect(page.locator('.stop[data-dir="1"]')).toBeVisible();
-  await page.locator("#skip").click();
+  await skipPractice(page);
   await yourTurn(page);
-  await expect(page.locator("#match")).toHaveAttribute("data-kind", "cpu");
   // Skipping counts: the next visit does not ask again.
   await page.locator("#menuButton").click();
   await page.locator("#quitButton").click();
@@ -249,7 +259,7 @@ test("rivals appear one after another and four of them lead to the ending", asyn
     await expect(page.locator("#resultDialog")).toHaveAttribute("data-outcome", "win");
     await expect(page.locator("#resultPrize")).toContainText(`${index + 1}／12`);
     expect(await wins(page)).toContain(`${id}-0`);
-    await page.locator("#resultButtons .btn").first().click();
+    await goOn(page);
   }
   await expect(page.locator("#ending")).toBeVisible();
   await expect(page.locator("#endingCrystals")).toContainText("4／12");
@@ -319,7 +329,7 @@ for (const layout of [0, 1, 2])
     await expect(page.locator("#resultScore b")).toHaveText(scores.map(String));
     expect(await wins(page)).toEqual([]);
     expect(await page.evaluate((name) => localStorage.getItem(name), MATCH.pair)).toBeNull();
-    await page.locator("#resultButtons .btn").first().click();
+    await goOn(page);
     await yourTurn(page);
     await expect(page.locator("#card1")).toHaveClass(/active/);
     expect((await agrees(page)).ply).toBe(0);
@@ -798,7 +808,7 @@ test("a device without storage plays on and says that it will forget", async ({ 
   await expect(page.locator("#forgetful")).toBeVisible();
   await fits(page, "title");
   await page.locator("#playButton").click();
-  await page.locator("#skip").click();
+  await skipPractice(page);
   await yourTurn(page);
   const turns = await history(page, "#match", "data-turn");
   await page.locator(".stop").first().click();

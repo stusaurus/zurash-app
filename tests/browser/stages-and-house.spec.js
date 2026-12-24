@@ -50,6 +50,11 @@ const saved = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(k
 const houseShown = (page) => expect(page.locator("#house .layer")).toHaveCount(1);
 const mode = (page, name) => expect(page.locator("#house")).toHaveAttribute("data-mode", name);
 const main = (page) => page.locator("#housePanel .btn:not(.ice)");
+/** From the house to the three designs; the house stays until all of them are there. */
+async function choose(page) {
+  await main(page).click();
+  await mode(page, "choose");
+}
 const act = (page, name) => page.locator(`#housePanel [data-act="${name}"]`).click();
 
 /** Opens the house of this record, without anything moving on its own. */
@@ -156,8 +161,7 @@ test("the screen alone leads from the title through three stages and the first r
   await expect(page.locator("#housePanel h3")).toHaveText(phrases(task.label));
   await expect(page.locator("#purse b")).toHaveText("3");
   await expect(page.locator(`.spot.ready[data-task="${task.id}"]`)).toBeVisible();
-  await main(page).click();
-  await mode(page, "choose");
+  await choose(page);
   await main(page).click();
   await mode(page, "built");
   await expect(page.locator("#purse b")).toHaveText("0");
@@ -545,8 +549,7 @@ test("all fifteen repairs show their three designs, can be left, and are paid fo
     await expect.poll(() => painted(page)).toEqual(pictures(state, scene));
     const choices = [0, 1, 2].map((style) => finishRepair(beginRepair(state, task.id, style)));
     // Every choice changes the painting at once, and leaving it puts everything back.
-    await main(page).click();
-    await mode(page, "choose");
+    await choose(page);
     const looks = [];
     for (const style of [1, 2, 0]) {
       await page.locator(`.design[data-style="${style}"]`).click();
@@ -809,7 +812,7 @@ for (const size of EVERY_SIZE) {
     await page.setViewportSize({ width, height });
     await visit(page, played(STAGES, { repairs: 14 }));
     await resize(page, size);
-    await main(page).click();
+    await choose(page);
     await fits(page, "choosing with a price");
     await main(page).click();
     await mode(page, "built");
@@ -990,7 +993,7 @@ test("the older adventure page and this game go on from the same record", async 
   await main(page).click();
   await player(page, hasTouch).solve(5);
   await page.locator("#clearButtons .btn").first().click();
-  await main(page).click();
+  await choose(page);
   await main(page).click();
   await mode(page, "built");
   const here = await saved(page);
@@ -1051,7 +1054,7 @@ test("a device without storage plays stages and house all the same, and says tha
     await hand.solve(number);
     await page.locator("#clearButtons .btn").first().click();
   }
-  await main(page).click();
+  await choose(page);
   await main(page).click();
   await mode(page, "built");
   await main(page).click();
@@ -1100,8 +1103,7 @@ test("another tab's progress is never lost", async ({ page, context, hasTouch })
   await houseShown(page);
   await expect(page.locator('#housePanel [data-act="repair"]')).toBeVisible();
   // Both repair the same thing: it is paid for once, and the slower tab shows what is.
-  await main(page).click();
-  await mode(page, "choose");
+  await choose(page);
   await other.locator("#clearButtons .btn").first().click();
   await main(other).click();
   await main(other).click();
@@ -1477,7 +1479,7 @@ test("calm motion shows stages and house without anything moving on its own", as
   const moving = () => page.evaluate(() => document.getAnimations().filter((one) => one.playState === "running").length);
   await expect(page.locator("html")).toHaveAttribute("data-motion", "calm");
   await expect.poll(moving).toBe(0);
-  await main(page).click();
+  await choose(page);
   await expect.poll(moving).toBe(0);
   await act(page, "cancel");
   await enter(page, 2);
