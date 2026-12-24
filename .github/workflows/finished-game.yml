@@ -24,11 +24,12 @@ jobs:
   apple-webkit:
     # WebKit for Linux, which ci.yml uses, draws with another graphics library.
     # On a Mac it draws the way Safari does, so this comes closest to an iPhone.
+    # One Mac for each project plays both files: GitHub often has none left for a
+    # third or fourth, and gives up on a job that has waited for a quarter of an hour.
     strategy:
       fail-fast: false
       matrix:
         project: [webkit, iphone-webkit]
-        spec: [finished-game, stages-and-house]
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -41,4 +42,4 @@ jobs:
         run: npx playwright install webkit
         timeout-minutes: 8
       - name: Play the finished game
-        run: npx playwright test tests/browser/${{ matrix.spec }}.spec.js --project=${{ matrix.project }} --workers=2 --trace off
+        run: npx playwright test tests/browser/finished-game.spec.js tests/browser/stages-and-house.spec.js --project=${{ matrix.project }} --workers=2 --trace off

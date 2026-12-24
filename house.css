@@ -336,7 +336,8 @@
   .puzzle .goal .stars { flex: none; }
   .puzzle .goal .stars i { width: clamp(28px, 7.5vh, 52px); height: clamp(28px, 7.5vh, 52px); }
   .puzzle .moves { padding-inline: 18px; }
-  .puzzle .prompt { margin-bottom: auto; font-size: clamp(13px, 1.55vw, 21px); }
+  /* Four lines where there is room for them, three where there is not; what it says makes no difference. */
+  .puzzle .prompt { flex: 0 1 calc(5em + 7px); margin-bottom: auto; font-size: clamp(13px, 1.55vw, 21px); }
   .puzzle .tools { grid-auto-flow: row; grid-auto-columns: minmax(0, 1fr); }
   .puzzle .tool { --gap: 8px; justify-content: flex-start; padding-inline: 8px 10px; font-size: clamp(14px, 1.45vw, 19px); }
   .puzzle .controls { grid-template-columns: minmax(0, 1fr); gap: 10px; }
@@ -370,7 +371,6 @@
   .puzzle .tools { gap: 6px; }
   .puzzle .tool { min-height: 44px; }
   .puzzle .tool img { width: 32px; height: 32px; }
-  .puzzle .prompt { min-height: 54px; }
   .rooms { gap: 4px; padding-bottom: max(7px, var(--safe-b)); }
   .sheet { padding: 6px 14px 13px; gap: 7px; }
   .sheet h3 { font-size: 18px; }

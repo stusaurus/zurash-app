@@ -14,7 +14,8 @@ import { balance } from "../../src/puzzle/progress.js";
 import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, open, resize, test, titleShown } from "./game-page.js";
 
 // Every test has a page of its own, so they may run side by side and be shared out.
-test.describe.configure({ mode: "parallel" });
+// The longest ones take a minute on GitHub, and up to four on a machine that has too much to do.
+test.describe.configure({ mode: "parallel", timeout: 300000 });
 
 const file = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 /** The recorded shortest solution of every stage: number → actions. */
@@ -531,7 +532,6 @@ const painted = (page) => page.locator("#housePicture .art .layer").last()
 const placeOf = ({ area }) => (area === "entry" ? "exterior" : area);
 
 test("all fifteen repairs show their three designs, can be left, and are paid for once", async ({ page }) => {
-  test.slow();
   let state = played(STAGES, { repairs: 0 });
   await visit(page, state);
   const purse = page.locator("#purse b");
@@ -824,7 +824,6 @@ for (const size of EVERY_SIZE) {
 }
 
 test("every rink of the fifty has large cells on every size", async ({ page }) => {
-  test.slow();
   await page.addInitScript(insidePage);
   await visit(page, finished());
   for (const size of EVERY_SIZE) {
@@ -843,6 +842,41 @@ test("every rink of the fifty has large cells on every size", async ({ page }) =
     expect.soft(cells.filter(({ cell, over }) => cell < SMALLEST || over > 0), `${size}`).toEqual([]);
   }
 });
+
+/** The rink is measured when a stage opens, and again when the screen itself gets another size. */
+for (const size of [[360, 640], [390, 664], [768, 1024], [844, 390]])
+  test(`every stage looks the same from the list, after a cleared one, and measured again ${size.join("×")}`, async ({ page }) => {
+    await page.addInitScript(insidePage);
+    await visit(page, finished());
+    await resize(page, size);
+    const unsteady = await page.evaluate(async () => {
+      const { $, enter, rink } = window.probe;
+      const drawn = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+      const looks = {};
+      const look = (number) => {
+        const { flipped, columns } = rink();
+        const cell = $("#puzzleBoard .field").getBoundingClientRect().width / columns;
+        (looks[number] ??= new Set()).add(`${$("#puzzle").dataset.tools}, ${flipped ? "turned" : "upright"}, ${cell.toFixed(1)} px`);
+      };
+      for (const cleared of [false, true]) {
+        await enter(1);
+        for (let number = 2; number <= 50; number++) {
+          // A cleared stage says nothing any more when the next one opens.
+          if (cleared) $("#puzzlePrompt").textContent = "";
+          await enter(number);
+          look(number);
+          if (!cleared) continue;
+          $("#puzzle").hidden = true;
+          await drawn();
+          $("#puzzle").hidden = false;
+          await drawn();
+          look(number);
+        }
+      }
+      return Object.entries(looks).filter(([, seen]) => seen.size > 1).map(([number, seen]) => `${number}: ${[...seen].join(" / ")}`);
+    });
+    expect(unsteady).toEqual([]);
+  });
 
 // ---- 8. Speed ----------------------------------------------------------------------------------------------------------
 
@@ -1236,7 +1270,6 @@ test("the house can be used with the keyboard alone", async ({ page, browserName
 // ---- 11. In the middle of things -------------------------------------------------------------------------------------------------
 
 test("leaving, starting over or turning the phone in the middle of a movement leaves nothing behind", async ({ page }) => {
-  test.slow();
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, record(finished()));
   await page.locator("#storyButton").click();
@@ -1427,7 +1460,6 @@ farAway("on a slow connection the designs, Triken at work and the celebration ar
 });
 
 test("the house appears even if some of its pictures never arrive", async ({ page }) => {
-  test.slow();
   await page.route("**/assets/house/**", (route) => route.abort());
   await open(page, { ...calmly, ...record(played(5)) });
   await page.locator("#storyButton").click();
@@ -1502,17 +1534,16 @@ test("a browser that lacks the newest units and functions draws the same stages 
     const seen = [];
     await page.locator("#storyButton").click();
     await houseShown(page);
-    for (const [width, height] of SIZES) {
-      await page.setViewportSize({ width, height });
+    for (const size of SIZES) {
+      await resize(page, size);
       seen.push(await page.evaluate(() => ["#housePicture", "#housePanel", "#rooms"].map((one) => {
         const { left, top, width, height } = document.querySelector(one).getBoundingClientRect();
         return [left, top, width, height].map(Math.round).join(" ");
       }).join(" | ")));
     }
     await enter(page, 14);
-    for (const [width, height] of SIZES) {
-      await page.setViewportSize({ width, height });
-      await page.waitForTimeout(60);
+    for (const size of SIZES) {
+      await resize(page, size);
       seen.push(await page.locator("#puzzleBoard .field").evaluate((field) => `${Math.round(field.offsetWidth)}×${Math.round(field.offsetHeight)}`));
     }
     return seen;

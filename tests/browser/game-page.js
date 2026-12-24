@@ -29,8 +29,11 @@ export const test = base.extend({
     // second comes while elements are being told of the first; WebKit then says that the rest follows with the
     // next frame. That is no fault. A change that keeps causing the next one would be, and would say so again.
     let late = 0;
+    // WebKit refuses a file that is asked for after its page has begun to be left, and says that the page may
+    // not read it. Nobody sees that page any more. Of a lost or a missing file it speaks in other words.
+    const leaving = /^Fetch API cannot load .+ due to access control checks\.$/;
     page.on("pageerror", (error) => {
-      if (!/ResizeObserver loop/.test(error) || ++late > 3) errors.push(String(error));
+      if (!leaving.test(error) && (!/ResizeObserver loop/.test(error) || ++late > 3)) errors.push(String(error));
     });
     page.on("response", (answer) => { if (answer.status() >= 400) errors.push(`${answer.status()} ${answer.url()}`); });
     // Whatever waits for a page that is gone waits until its time is up, so say what happened.
@@ -133,7 +136,8 @@ export async function resize(page, [width, height, ...covered]) {
 
 /**
  * Nothing scrolls, nothing sticks out, and every target is large enough. A cell of the
- * rink has at least "least" pixels, and every line of "advice" finds its place under it.
+ * rink has at least "least" pixels, and every line of "advice" finds its place under it
+ * without moving anything around it.
  */
 export async function fits(page, name, least = 44, advice = []) {
   const report = await page.evaluate((advice) => {
@@ -223,6 +227,9 @@ export async function fits(page, name, least = 44, advice = []) {
             ...shown(".goal").filter((goal) => !holds(box(goal), ink(title)))].some((one) => meet(box(one), ink(title)))),
         ...shown(".say").filter((bubble) => meet(box(bubble), words(bubble.parentElement.querySelector(".name")))),
         ...shown(".flag").filter((flag) => meet(box(flag), words(flag.parentElement.querySelector(".who")))),
+        // The bubble of the practice, which grows when the way on comes into it.
+        ...shown('[data-kind="practice"] .coach').filter((bubble) =>
+          shown(".bar button, .takeback, .skip, .board").some((one) => meet(box(one), box(bubble)))),
         ...shown(".rink-button span").filter((label) => words(label).width > label.parentElement.clientWidth),
         ...shown(".rink-button .map").filter((map) => meet(box(map), words(map.parentElement.querySelector("span")))),
         ...shown(".rival .rink-button").filter((one) => box(one).bottom > box(one.closest(".rival")).bottom - 2),
@@ -249,11 +256,27 @@ export async function fits(page, name, least = 44, advice = []) {
     const prompt = root.querySelector(".prompt");
     if (prompt) {
       const standing = prompt.textContent;
-      const neighbours = shown(".card, .rink, .takeback, .skip, .bar button, .tool, .controls .btn");
+      const neighbours = shown(".card, .rink, .takeback, .skip, .bar button, .goal, .tool, .controls .btn");
       report.clumsy = advice.filter((line) => {
         prompt.textContent = line;
         return torn(prompt) || root.scrollHeight > root.clientHeight || neighbours.some((one) => meet(box(one), words(prompt)));
       });
+      // The line has a place of its own: whatever it says, or nothing at all, the rest stays where it is.
+      // Only the way on after a lesson belongs to the words it comes with.
+      prompt.textContent = standing;
+      const around = shown(".board, .card, .goal, .bar h2, .bar button, .tool, .btn:not(#lessonNext), .coach, .tutor");
+      const places = () => around.map(box).map(({ left, top, width, height }) => [left, top, width, height]);
+      const before = places();
+      const shaken = new Map();
+      for (const line of ["", ...advice]) {
+        prompt.textContent = line;
+        for (const [index, place] of places().entries()) {
+          const by = Math.max(...place.map((value, side) => Math.abs(value - before[index][side])));
+          const name = around[index].id || around[index].className || around[index].tagName;
+          if (by > 0.1) shaken.set(name, Math.max(by, shaken.get(name) ?? 0));
+        }
+      }
+      report.shaken = [...shaken].map(([name, by]) => `${name} by ${by.toFixed(1)} px`);
       prompt.textContent = standing;
     }
     // What lies in the list of the stages may be scrolled out of sight; the list itself may not.
@@ -289,5 +312,6 @@ export async function fits(page, name, least = 44, advice = []) {
   expect.soft(report.crossed, `${name}: something covers something else`).toEqual([]);
   expect.soft(report.named, `${name}: the name of the rink`).toBe(true);
   expect.soft(report.clumsy ?? [], `${name}: advice that is torn or gets in the way`).toEqual([]);
+  expect.soft(report.shaken ?? [], `${name}: moved by other words in the line of advice`).toEqual([]);
   if (report.cell !== null) expect.soft(report.cell, `${name}: the cells of the rink`).toBeGreaterThanOrEqual(least);
 }

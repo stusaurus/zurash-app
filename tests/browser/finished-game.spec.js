@@ -12,7 +12,8 @@ import { TEXT } from "../../src/game/text.js";
 import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, open, resize, test, titleShown } from "./game-page.js";
 
 // Every test has a page of its own, so they may run side by side and be shared out.
-test.describe.configure({ mode: "parallel" });
+// The longest ones take a minute on GitHub, and up to four on a machine that has too much to do.
+test.describe.configure({ mode: "parallel", timeout: 300000 });
 
 const MATCH = { cpu: "zurash-game-match-v1", pair: "zurash-game-pair-v1" };
 const PROGRESS = "zurash-game-progress-v1";
@@ -25,6 +26,8 @@ const ADVICE = forBoth([
   ...Object.values(TEXT.names).flat().map(TEXT.match.star),
 ]);
 const LESSONS = forBoth([TEXT.practice.slide, TEXT.practice.wall, TEXT.practice.rival].flatMap(Object.values));
+const LESSONS_DONE = [TEXT.practice.slide, TEXT.practice.wall, TEXT.practice.rival].map(({ done }) => done);
+const LONGEST_WAY_ON = TEXT.practice.begin(TEXT.names.grape);
 const won = (wins, more = {}) =>
   ({ [PROGRESS]: JSON.stringify({ wins, practiced: true, crowned: false, ...more }) });
 
@@ -234,7 +237,6 @@ test("practice explains a wrong slide, starts over, and can be skipped", async (
 // ---- 2. Rivals, crystals and the ending -------------------------------------------
 
 test("rivals appear one after another and four of them lead to the ending", async ({ page }) => {
-  test.setTimeout(240000);
   await page.setViewportSize({ width: 390, height: 664 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await gentleRival(page);
@@ -297,7 +299,6 @@ test("the same rink gives its crystal only once", async ({ page }) => {
 
 for (const layout of [0, 1, 2])
   test(`two players play rink ${layout} from the first move to the last and swap who starts`, async ({ page }) => {
-    test.setTimeout(120000);
     await page.setViewportSize({ width: 390, height: 664 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, won([]));
@@ -427,6 +428,11 @@ for (const [width, height, ...covered] of EVERY_SIZE)
     await page.locator("#practiceButton").click();
     await yourTurn(page);
     await fits(page, "match", least, LESSONS);
+    // The star is reached: the way on comes into the bubble, with its longest name.
+    await page.locator(".stop.gold").click();
+    await expect(page.locator("#lessonNext")).toBeVisible({ timeout: 15000 });
+    await page.locator("#lessonNext").evaluate((element, longest) => { element.textContent = longest; }, LONGEST_WAY_ON);
+    await fits(page, "the end of a lesson", least, LESSONS_DONE);
     await page.locator("#skip").click();
     await page.locator("#pairButton").click();
     await page.waitForTimeout(350);
@@ -802,8 +808,8 @@ test("a device without storage plays on and says that it will forget", async ({ 
   await page.locator("#menuButton").click();
   await page.locator("#quitButton").click();
   await expect(page.locator("#playButton")).toHaveText("つづきから");
-  for (const [width, height] of SIZES) {
-    await page.setViewportSize({ width, height });
+  for (const size of SIZES) {
+    await resize(page, size);
     await fits(page, "title");
   }
 });
@@ -826,8 +832,8 @@ test("a device that fills up during a match says so and loses nothing until it i
   await page.locator(".stop").first().click();
   await yourTurn(page);
   await expect(page.locator("#prompt")).toHaveText(TEXT.match.forgetful);
-  for (const [width, height] of SIZES.toReversed()) {
-    await page.setViewportSize({ width, height });
+  for (const size of SIZES.toReversed()) {
+    await resize(page, size);
     await fits(page, "match", 40);
   }
   const pieces = () => page.locator(".piece").evaluateAll((all) => all.map((one) => one.dataset.cell));
@@ -876,7 +882,6 @@ for (const [name, fake] of [
 
 for (const [index, { id, level }] of RIVALS.entries())
   test(`${id} plays a whole match in its worker exactly as the official CPU (${level})`, async ({ page }) => {
-    test.setTimeout(240000);
     await page.setViewportSize({ width: 390, height: 664 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.addInitScript(() => {
@@ -995,8 +1000,8 @@ test("a browser that lacks the newest units and functions draws the same screens
   expect(css.match(/\d[dls]v[hw]/g), "used only after asking for it").toEqual(["0dvh", "0dvh"]);
   const sizes = async () => {
     const seen = [];
-    for (const [width, height] of SIZES) {
-      await page.setViewportSize({ width, height });
+    for (const size of SIZES) {
+      await resize(page, size);
       seen.push(await page.locator(".field").evaluate((field) => Math.round(field.offsetWidth)));
     }
     return seen;

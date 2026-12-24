@@ -236,8 +236,10 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .say::before { content: ""; position: absolute; left: -9px; top: calc(50% - 7px); width: 13px; height: 13px; border: solid var(--line); border-width: 0 0 3px 3px; background: #fff; rotate: 45deg; }
 @keyframes pop { from { scale: .6; opacity: 0; } }
 
+/* Always as high as its longest words, so that nothing around it moves when it says something else. */
 .prompt {
-  display: grid; place-items: center; min-height: 40px; padding: 3px 10px 4px; text-align: center; text-wrap: balance; line-height: 1.25;
+  --lines: 2;
+  display: grid; place-items: center; min-height: calc(var(--lines) * 1.25em + 7px); padding: 3px 10px 4px; text-align: center; text-wrap: balance; line-height: 1.25;
   font-size: clamp(14px, 4.1vw, 17px); color: #fff; font-weight: 900;
   text-shadow: 0 0 3px var(--line), 0 0 3px var(--line), 0 0 6px var(--line), 0 2px 3px var(--line);
 }
@@ -337,7 +339,14 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .match[data-kind="practice"] .prompt[data-tone="star"] { color: #c4500b; }
 .match[data-kind="practice"] #lessonNext { display: inline-flex; grid-column: 2; justify-self: center; min-height: 46px; }
 .match[data-kind="practice"] #lessonNext[hidden] { display: none; }
-@media (orientation: portrait) { .match[data-kind="practice"][data-lesson="open"] .prompt { grid-row: 1 / 3; } }
+.match[data-kind="practice"][data-lesson="open"] .prompt { grid-row: 1 / 3; }
+/* Where there is room, Triken stands above the words. */
+@media (orientation: landscape) and (min-height: 481px) {
+  .match[data-kind="practice"] .coach { grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 8px 12px 14px; }
+  .match[data-kind="practice"] .tutor { grid-row: auto; width: min(24vh, 200px); margin: -4px 0 -8px; }
+  .match[data-kind="practice"] .coach .prompt { grid-area: auto; min-height: calc(var(--lines) * 1.25em + 7px); }
+  .match[data-kind="practice"] #lessonNext { grid-column: 1; }
+}
 
 /* ---- Panels --------------------------------------------------------------------------------------------- */
 
@@ -437,7 +446,6 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .them .name { font-size: 21px; }
   .stars i { width: 38px; height: 38px; }
   .takeback { min-height: 58px; font-size: 17px; }
-  .prompt { min-height: 48px; }
 }
 /* Very small phones: the rink keeps cells of 40px. */
 @media (orientation: portrait) and (max-height: 620px) {
@@ -450,7 +458,7 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .card { gap: 6px; }
   .them .name { font-size: 16px; }
   .say { padding-block: 2px 3px; line-height: 1.1; }
-  .prompt { min-height: 36px; padding-block: 0; }
+  .prompt { min-height: calc(var(--lines) * 1.25em); padding-block: 0; }
   .takeback { min-height: 44px; }
   .match[data-kind="practice"] { --rest: 246px; }
   .match[data-kind="practice"] .coach { min-height: 100px; padding-block: 4px; }
@@ -505,7 +513,7 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .match .stars i { width: 50px; height: 50px; }
   .who small { font-size: 18px; padding: 4px 14px 6px; }
   .say { font-size: 22px; }
-  .prompt { font-size: 24px; min-height: 58px; }
+  .prompt { font-size: 24px; }
   .takeback { min-height: 70px; min-width: 170px; font-size: 24px; }
   .rival .hint { font-size: 20px; }
   .flag { font-size: 18px; padding: 6px 18px 8px 20px; }
@@ -572,16 +580,14 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .match .name { font-size: clamp(17px, 3.6vh, 26px); }
   .say { position: absolute; left: 50%; bottom: calc(100% + 10px); translate: -50% 0; margin: 0; font-size: clamp(13px, min(1.6vw, (var(--side) - 41px) / 9.2), 19px); width: max-content; max-width: 100%; }
   .say::before { left: calc(50% - 7px); top: 100%; margin-top: -4px; border-width: 0 3px 3px 0; }
-  .prompt { padding-inline: 2px; font-size: clamp(13px, min(max(14px, 1.55vw), (var(--side) - 4px) / 11.1), 24px); min-height: 62px; }
+  .prompt { padding-inline: 2px; font-size: clamp(13px, min(max(14px, 1.55vw), (var(--side) - 4px) / 11.1), 24px); --lines: 3; }
   .takeback { width: 100%; }
   .skip { grid-area: undo; }
 
   .match[data-kind="practice"] { --narrow: 0px; grid-template: "bar board" auto "coach board" minmax(0, 1fr) "undo board" auto "skip board" auto / minmax(250px, 400px) auto; justify-content: center; }
   .match[data-kind="practice"] .bar h2 { font-size: clamp(14px, 1.55vw, 20px); }
-  .match[data-kind="practice"] .coach { align-self: center; grid-template-columns: minmax(0, 1fr); justify-items: center; padding: 8px 12px 14px; }
-  .match[data-kind="practice"] .tutor { grid-row: auto; width: min(24vh, 200px); margin: -4px 0 -8px; }
-  .match[data-kind="practice"] .prompt { grid-column: 1; font-size: clamp(15px, 2.1vw, 23px); }
-  .match[data-kind="practice"] #lessonNext { grid-column: 1; }
+  .match[data-kind="practice"] .coach { align-self: center; min-height: 130px; }
+  .match[data-kind="practice"] .prompt { font-size: clamp(15px, 2.1vw, 23px); }
   .match[data-kind="practice"] .skip { grid-area: skip; justify-self: stretch; }
 
   .result { width: min(var(--wide) - 24px, 680px); display: none; }
@@ -633,7 +639,6 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .match:not([data-kind="practice"]) .bar h2 { visibility: hidden; }
   .match:not([data-kind="practice"]) { grid-template-columns: minmax(148px, 290px) auto minmax(148px, 290px); }
   .match .card { padding-block: 3px 7px; }
-  .match .prompt { min-height: 46px; }
   .rival-list { gap: 10px; }
   .rival { padding-inline: 7px; }
   .rinks { gap: 5px; }
