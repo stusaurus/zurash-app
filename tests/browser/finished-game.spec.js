@@ -4,7 +4,7 @@
 import { expect, test } from "@playwright/test";
 import { choose, seeded } from "../../src/ai.js";
 import { turnSeed } from "../../src/cpu-seed.js";
-import { DIRS, slideOptions } from "../../src/engine.js";
+import { DIRS, actions, apply, slideOptions } from "../../src/engine.js";
 import {
   canUndo, createMatch, isOver, playAction, restore, seenPositions, serialize, wallMoves,
 } from "../../src/game/match.js";
@@ -59,10 +59,20 @@ const wins = (page) =>
 async function agrees(page) {
   const match = await saved(page);
   const { state } = match;
-  const shown = await page.evaluate(() => {
+  const shown = await page.evaluate(async () => {
     const all = (selector) => [...document.querySelectorAll(selector)];
+    const things = all(".wall, .piece, .star, .stop");
+    // A refused wall may still be shaking its head.
+    await Promise.all(things.flatMap((one) => one.getAnimations()).map((one) => one.finished));
     const cells = (selector) => all(selector).map((one) => Number(one.dataset.cell));
+    const field = document.querySelector(".field").getBoundingClientRect();
+    const size = field.width / 7;
     return {
+      misplaced: things.filter((one) => {
+        const { left, top } = one.getBoundingClientRect();
+        const { cell } = one.dataset;
+        return Math.hypot(left - field.left - (cell % 7) * size, top - field.top - Math.floor(cell / 7) * size) > 0.5;
+      }).map((one) => `${one.className} ${one.dataset.cell}`),
       walls: cells(".wall"), players: cells(".piece"), stars: cells(".star").sort((a, b) => a - b),
       stops: all(".stop").map((one) => `${one.dataset.dir}:${one.dataset.cell}`).sort(),
       movable: all(".wall.movable").map((one) => Number(one.dataset.wall)),
@@ -72,7 +82,7 @@ async function agrees(page) {
     };
   });
   expect(shown).toEqual({
-    walls: state.walls, players: state.players, stars: [...state.stars].sort((a, b) => a - b),
+    misplaced: [], walls: state.walls, players: state.players, stars: [...state.stars].sort((a, b) => a - b),
     stops: slideOptions(state).map(({ dir, to }) => `${dir}:${to}`).sort(),
     movable: [...new Set(wallMoves(match).map(({ wall }) => wall))].sort((a, b) => a - b),
     scores: state.scores, turn: [state.turn], undo: canUndo(match),
@@ -91,17 +101,22 @@ const think = (match, level) =>
   choose(match.base, { level, seen: seenPositions(match), rng: seeded(match.base.ply + 11) });
 
 /** A rival that answers at once and never takes a star if it can avoid it. */
-const gentleRival = () => {
-  window.Worker = class {
-    async postMessage({ id, state }) {
-      const { actions, apply } = await import("./src/engine.js");
-      const options = actions(state);
-      const kind = options.find((action) => apply(state, action).scores[state.turn] === state.scores[state.turn]);
-      this.onmessage?.({ data: { id, action: kind ?? options[0] } });
-    }
-    terminate() {}
-  };
-};
+async function gentleRival(page) {
+  // It thinks out here: in WebKit a script put into the page cannot import modules.
+  await page.exposeFunction("gentleAction", (state) => {
+    const options = actions(state);
+    return options.find((action) => apply(state, action).scores[state.turn] === state.scores[state.turn]) ?? options[0];
+  });
+  await page.addInitScript(() => {
+    window.Worker = class {
+      async postMessage({ id, state }) {
+        const action = await window.gentleAction(state);
+        this.onmessage?.({ data: { id, action } });
+      }
+      terminate() {}
+    };
+  });
+}
 
 /** Plays the match on the screen until the result opens. */
 async function playToTheEnd(page, level = "search") {
@@ -145,10 +160,12 @@ test("a first visit leads through practice into the first match", async ({ page 
       await expect(page.locator('#match[data-busy="false"], #lessonNext').filter({ visible: true }).first()).toBeVisible({ timeout: 15000 });
       if (await page.locator("#lessonNext").isVisible()) break;
       await expect(page.locator(".hand")).toBeVisible();
-      const hand = await page.locator(".hand").evaluate((element) => {
-        const { width } = element.parentElement.getBoundingClientRect();
-        const { e, f } = new DOMMatrix(element.style.transform.replace(/([\d.]+)%/g, (_, n) => `${(n / 100) * width / 7}px`));
-        return Math.round((f / width) * 7) * 7 + Math.round((e / width) * 7);
+      // The cell under the fingertip, wherever the pressing movement is at the moment.
+      const hand = await page.locator(".hand img").evaluate((image) => {
+        const field = document.querySelector(".field").getBoundingClientRect();
+        const { left, top, width, height } = image.getBoundingClientRect();
+        const cell = (distance) => Math.floor(distance / field.width * 7);
+        return cell(top + height * 0.09 - field.top) * 7 + cell(left + width * 0.45 - field.left);
       });
       const before = await page.locator("#prompt").textContent();
       await page.locator(`.stop[data-cell="${hand}"], .shift[data-cell="${hand}"], .wall[data-cell="${hand}"]`).first().click();
@@ -188,7 +205,7 @@ test("rivals appear one after another and four of them lead to the ending", asyn
   test.setTimeout(240000);
   await page.setViewportSize({ width: 390, height: 664 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.addInitScript(gentleRival);
+  await gentleRival(page);
   await open(page, won([]));
   await page.locator("#playButton").click();
   await expect(page.locator(".rival.locked")).toHaveCount(3);
@@ -353,25 +370,59 @@ async function fits(page, name, least = 44) {
     };
     const meet = (a, b) => a.right > b.left + 1 && a.left < b.right - 1 && a.bottom > b.top + 1 && a.top < b.bottom - 1;
     const shown = (selector) => [...root.querySelectorAll(selector)].filter((one) => one.getClientRects().length);
-    return {
-      wide: root.scrollWidth - root.clientWidth,
-      // The result lets Triken rise above its panel, so only its buttons count.
-      high: dialog?.matches(".result") ? 0 : root.scrollHeight - root.clientHeight,
+    /** A line may only end after punctuation, at a space or where the text allows it. */
+    const torn = (one) => {
+      const words = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
+      const range = document.createRange();
+      let last = null;
+      for (let node = words.nextNode(); node; node = words.nextNode())
+        for (let i = 0; i < node.length; i++) {
+          range.setStart(node, i);
+          range.setEnd(node, i + 1);
+          const letter = [...range.getClientRects()].filter(({ width }) => width).pop();
+          if (!letter) continue;
+          if (i && last && letter.top > last.bottom - 6 && !/[\s\u200b、。！？…]/.test(node.data[i - 1])) return true;
+          last = letter;
+        }
+      return false;
+    };
+    /** How much taller a panel is than its edges, its padding and what it holds. */
+    const empty = (panel) => {
+      const style = getComputedStyle(panel);
+      const rim = ["borderTopWidth", "paddingTop", "paddingBottom", "borderBottomWidth"].map((name) => parseFloat(style[name]));
+      const parts = [...panel.children].filter((one) => one.getClientRects().length).map(box);
+      const held = Math.max(...parts.map(({ bottom }) => bottom)) - Math.min(...parts.map(({ top }) => top));
+      return box(panel).height - rim.reduce((sum, one) => sum + one) - held;
+    };
+    const report = {
       top: box(root).top, bottom: innerHeight - box(root).bottom,
       outside: targets.filter((one) => box(one).left < -0.5 || box(one).top < -0.5 ||
         box(one).right > innerWidth + 0.5 || box(one).bottom > innerHeight + 0.5).map((one) => one.id || one.className),
       small: targets.filter((one) => !field.contains(one)).map((one) => [one.id || one.className, box(one).width, box(one).height])
         .filter(([, width, height]) => Math.min(width, height) < 44),
       cell: field.offsetWidth / 7,
+      loose: dialog ? empty(dialog) : 0,
       crossed: [
         ...shown(".card").filter((card) => meet(words(card.querySelector(".name")), box(card.querySelector(".stars")))),
         ...shown(".flag").filter((flag) => meet(box(flag), words(flag.parentElement.querySelector(".who")))),
         ...shown(".rink-button span").filter((label) => words(label).width > label.parentElement.clientWidth),
+        ...shown(".rink-button .map").filter((map) => meet(box(map), words(map.parentElement.querySelector("span")))),
         ...shown(".rival .rink-button").filter((one) => box(one).bottom > box(one.closest(".rival")).bottom - 2),
         ...shown("#forgetful").filter((note) => box(note).height > 60 || shown(".btn").some((one) => meet(box(note), box(one)))),
+        ...shown("p, li, h2, .btn, .rink-button span").filter(torn),
         ...shown(".prize b").filter((prize) => words(prize).height > 30 || words(prize).right > box(prize.parentElement).right - 4),
-      ].map((one) => one.id || one.className || one.textContent),
+      ].map((one) => `${one.id || one.getAttribute("class") || one.tagName} ${one.textContent}`),
     };
+    // Whatever points, hops or sways may not make the screen scroll at any moment of its movement.
+    const moving = document.getAnimations().filter((one) => one.effect.getTiming().iterations === Infinity);
+    const moments = Array.from({ length: 20 }, (_, step) => {
+      for (const one of moving) one.currentTime = step / 20 * one.effect.getTiming().duration;
+      return { wide: root.scrollWidth - root.clientWidth, high: root.scrollHeight - root.clientHeight };
+    });
+    report.wide = Math.max(...moments.map(({ wide }) => wide));
+    // The result lets Triken rise above its panel, so only its buttons count.
+    report.high = dialog?.matches(".result") ? 0 : Math.max(...moments.map(({ high }) => high));
+    return report;
   });
   expect(report.wide, `${name}: sideways scrolling`).toBeLessThanOrEqual(0);
   expect(report.high, `${name}: scrolling`).toBeLessThanOrEqual(0);
@@ -379,6 +430,7 @@ async function fits(page, name, least = 44) {
   expect(report.bottom, `${name}: cut off below`).toBeGreaterThanOrEqual(0);
   expect(report.outside, `${name}: outside the screen`).toEqual([]);
   expect(report.small, `${name}: small targets`).toEqual([]);
+  expect(report.loose, `${name}: taller than what it holds`).toBeLessThan(2);
   expect(report.crossed, `${name}: something covers something else`).toEqual([]);
   if (name === "match") expect(report.cell).toBeGreaterThanOrEqual(least);
 }
@@ -696,9 +748,10 @@ test("starting over in the middle of a movement leaves nothing of the old match 
   await page.locator("#pairButton").click();
   await page.locator('#pairRinks [data-layout="0"]').click();
   await yourTurn(page);
-  // Everything at once: slide, menu, start over, within one movement.
-  const clean = () => page.evaluate(async () => {
+  // As soon as the sign appears: menu, start over, all within one movement.
+  const clean = (sign) => page.evaluate(async (selector) => {
     const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    while (!document.querySelector(selector)) await new Promise(requestAnimationFrame);
     document.querySelector("#menuButton").click();
     document.querySelector("#restartButton").click();
     await pause(1700);
@@ -708,20 +761,21 @@ test("starting over in the middle of a movement leaves nothing of the old match 
       flying: document.querySelectorAll(".flying").length,
       faces: [...document.querySelectorAll(".face img")].map((image) => image.src.split("-").pop()),
     };
-  });
+  }, sign);
   const fresh = { poses: ["stand", "stand"], stars: 0, flying: 0, faces: ["stand.webp", "stand.webp"] };
+  let after = clean('.piece[data-pose="slide"]');
   await page.locator(".stop").first().click();
-  await expect(page.locator('.piece[data-pose="slide"]')).toBeAttached();
-  expect(await clean()).toEqual(fresh);
-  // Now with a star in flight: play on until one can be taken.
-  for (let turn = 0; turn < 40; turn++) {
+  expect(await after).toEqual(fresh);
+  // Now with a star in flight: play on until one is taken.
+  after = clean(".flying");
+  for (let turn = 0, stars = 0; turn < 40 && !stars; turn++) {
     await yourTurn(page);
     const match = await saved(page);
-    await act(page, think(match, "search"));
-    if ((await saved(page)).base.scores.some((score, player) => score > match.base.scores[player])) break;
+    const action = think(match, "search");
+    stars = Math.max(...playAction(match, action).base.scores);
+    await act(page, action);
   }
-  await expect(page.locator(".flying")).toBeAttached();
-  expect(await clean()).toEqual(fresh);
+  expect(await after).toEqual(fresh);
 });
 
 test("closing during the winning slide still counts the win once", async ({ page }) => {

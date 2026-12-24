@@ -1,10 +1,19 @@
 // Every word the finished game shows. Keep all wording here: a second language
 // is then one more object, and the font subset is built from this file.
 const SIDES = ["上", "右", "下", "左"];
-/** "|" marks where a long phrase may break; Japanese has no spaces to do it. */
-const t = ([words]) => words.replaceAll("|", "\u200b");
 
-export const TEXT = {
+/**
+ * Japanese has no spaces, so "|" marks where a long phrase may break. A line
+ * may also end after punctuation, but Safari wants to be told so.
+ */
+const breakable = (words) =>
+  typeof words === "string" ? words.replaceAll("|", "\u200b")
+    .replace(/[、。！？…](?![\s\u200b、。！？…」）]|$)/g, "$&\u200b")
+  : typeof words === "function" ? (...given) => breakable(words(...given))
+  : Array.isArray(words) ? words.map(breakable)
+  : Object.fromEntries(Object.entries(words).map(([name, one]) => [name, breakable(one)]));
+
+export const TEXT = breakable({
   names: {
     melon: "メロン",
     soda: "ソーダ",
@@ -40,7 +49,7 @@ export const TEXT = {
     adventure: "ぼうけん",
     howto: "あそびかた",
     settings: "せってい",
-    forgetful: t`この端末では|記録を残せません。|閉じると|最初からになります。`,
+    forgetful: "この端末では|記録を残せません。|閉じると|最初からになります。",
   },
 
   rivals: {
@@ -57,7 +66,7 @@ export const TEXT = {
 
   pair: {
     title: "ふたりで対戦",
-    lead: t`1台を|ふたりで使います。|どの氷原で遊ぶ？`,
+    lead: "1台を|ふたりで使います。|どの氷原で遊ぶ？",
   },
 
   match: {
@@ -67,22 +76,22 @@ export const TEXT = {
     undo: "もどす",
     score: (name, n) => `${name}の星 ${n}こ`,
     theirTurn: (name) => `${name}の番`,
-    start: t`丸い印をタップ！ 先に壁を1つ|動かせるよ`,
-    startKeys: t`丸い印をクリック！ 先に壁を1つ|動かせるよ`,
+    start: "丸い印をタップ！ 先に壁を1つ|動かせるよ",
+    startKeys: "丸い印をクリック！ 先に壁を1つ|動かせるよ",
     picked: "矢印をタップして、壁をずらそう",
     pickedKeys: "矢印をクリックして、壁をずらそう",
     shifted: "壁をずらした！ つぎは滑ろう",
     thinking: "考えているよ…",
     star: (name) => `${name}が星を取った！`,
-    repeat: t`同じ形が|続いているよ。|ちがう壁を|ためしてみよう`,
+    repeat: "同じ形が|続いているよ。|ちがう壁を|ためしてみよう",
     noSlide: "そっちには滑れないよ",
-    trap: t`だれかが|動けなくなるから、|そっちには|行けないよ`,
-    pass: t`通りすぎちゃう！ 壁を使って、|星の上で|止まろう`,
-    wallStuck: t`この壁は、|いまは|動かせないよ`,
-    wallBlocked: t`壁は、|そっちには|動かせないよ`,
-    wallDone: t`壁をずらせるのは、|1回に1つだけ。|つぎは滑ろう`,
+    trap: "だれかが|動けなくなるから、|そっちには|行けないよ",
+    pass: "通りすぎちゃう！ 壁を使って、|星の上で|止まろう",
+    wallStuck: "この壁は、|いまは|動かせないよ",
+    wallBlocked: "壁は、|そっちには|動かせないよ",
+    wallDone: "壁をずらせるのは、|1回に1つだけ。|つぎは滑ろう",
     stuck: "だれも動けなくなったので、引き分け！",
-    forgetful: t`この端末に|記録を|残せなくなったよ`,
+    forgetful: "この端末に|記録を|残せなくなったよ",
     board: "氷の盤",
     slideTo: (dir, star) => `${SIDES[dir]}へ滑る${star ? "（星が取れる）" : ""}`,
     wallAt: (row, column) => `上から${row}、左から${column}の壁`,
@@ -97,22 +106,22 @@ export const TEXT = {
     skip: "とばす",
     count: (n, all) => `れんしゅう ${n}／${all}`,
     slide: {
-      ask: t`氷の上は、|なにかに|当たるまで|止まらない。|光る星をタップ！`,
-      miss: t`そっちじゃなくて、|星のほうへ|滑ってみよう`,
-      done: t`星の上で止まった！ これで1点`,
+      ask: "氷の上は、|なにかに|当たるまで|止まらない。|光る星をタップ！",
+      miss: "そっちじゃなくて、|星のほうへ|滑ってみよう",
+      done: "星の上で止まった！ これで1点",
     },
     wall: {
-      ask: t`このまま滑ると、|星を|通りすぎちゃう…。|壁をタップ！`,
-      picked: t`星の向こうがわへ、|壁をずらそう`,
-      shifted: t`止まる場所が、|星の上に変わった！ 滑ろう`,
-      wrong: t`そこだと、|まだ止まれない。|「もどす」で|もう1回`,
-      miss: t`通りすぎると、|星は取れないんだ。|壁を使おう`,
-      done: t`ナイス！ これが|ズラッシュのコツ`,
+      ask: "このまま滑ると、|星を|通りすぎちゃう…。|壁をタップ！",
+      picked: "星の向こうがわへ、|壁をずらそう",
+      shifted: "止まる場所が、|星の上に変わった！ 滑ろう",
+      wrong: "そこだと、|まだ止まれない。|「もどす」で|もう1回",
+      miss: "通りすぎると、|星は取れないんだ。|壁を使おう",
+      done: "ナイス！ これが|ズラッシュのコツ",
     },
     rival: {
-      ask: t`相手の手前でも|止まれるよ。|相手を|壁のかわりに使おう！`,
-      miss: t`相手に向かって|滑ってみよう`,
-      done: t`かんぺき！ 先に|星を3つ|取ったら勝ちだよ`,
+      ask: "相手の手前でも|止まれるよ。|相手を|壁のかわりに使おう！",
+      miss: "相手に向かって|滑ってみよう",
+      done: "かんぺき！ 先に|星を3つ|取ったら勝ちだよ",
     },
     next: "つぎへ",
     begin: (name) => `${name}と対戦する`,
@@ -125,7 +134,7 @@ export const TEXT = {
     pairWin: (name) => `${name}の勝ち！`,
     draw: "引き分け",
     crystal: (n, all) => `雪の結晶をゲット！ ${n}／${all}`,
-    arrived: (name) => `新しいライバル、\u200b${name}が登場！`,
+    arrived: (name) => `新しいライバル、|${name}が登場！`,
     next: "つぎのライバルへ",
     nextRink: "つぎの氷原へ",
     ending: "表彰式へ",
@@ -140,7 +149,7 @@ export const TEXT = {
   ending: {
     title: "氷原の王者になった！",
     lead: "4人のライバル、ぜんいんに勝ったよ。",
-    more: (left) => `雪の結晶は、あと${left}こ。\u200bのこりの氷原にも\u200bいってみよう！`,
+    more: (left) => `雪の結晶は、あと${left}こ。|のこりの氷原にも|いってみよう！`,
     all: "雪の結晶も、ぜんぶ集まった！ すごい！",
     thanks: "あそんでくれて、ありがとう！",
     close: "タイトルへ",
@@ -152,14 +161,14 @@ export const TEXT = {
     restart: "最初からやりなおす",
     howto: "あそびかた",
     quit: "やめてタイトルへ",
-    kept: t`この対戦は、|あとで|続きから遊べます。`,
+    kept: "この対戦は、|あとで|続きから遊べます。",
   },
 
   replace: {
     title: "つづきから遊ぶ？",
-    cpu: (name) => `${name}との対戦が、\u200b途中です。`,
-    pair: t`ふたりの対戦が、|途中です。`,
-    lost: t`新しく始めると、|そのつづきは|消えます。`,
+    cpu: (name) => `${name}との対戦が、|途中です。`,
+    pair: "ふたりの対戦が、|途中です。",
+    lost: "新しく始めると、|そのつづきは|消えます。",
     resume: "つづきから",
     start: "新しく始める",
   },
@@ -167,13 +176,13 @@ export const TEXT = {
   howto: {
     title: "あそびかた",
     rules: [
-      t`先に|星を3つ|取ったら勝ち。`,
-      t`滑ると、|壁・相手・はしに|当たるまで|止まらない。`,
-      t`星の上で|止まると取れる。|通りすぎると|取れない。`,
-      t`滑る前に、|壁を1つだけ、|1マスずらせる。`,
+      "先に|星を3つ|取ったら勝ち。",
+      "滑ると、|壁・相手・はしに|当たるまで|止まらない。",
+      "星の上で|止まると取れる。|通りすぎると|取れない。",
+      "滑る前に、|壁を1つだけ、|1マスずらせる。",
     ],
-    touch: t`止まる場所を|タップすると滑る。|盤をスワイプしても|滑れる。|壁は、|指でずらせる。`,
-    keys: t`止まる場所を|クリックすると滑る。|矢印キーでも滑れる。|壁は、|ドラッグでもずらせる。|Zキーで|1手もどす。`,
+    touch: "止まる場所を|タップすると滑る。|盤をスワイプしても|滑れる。|壁は、|指でずらせる。",
+    keys: "止まる場所を|クリックすると滑る。|矢印キーでも滑れる。|壁は、|ドラッグでもずらせる。|Zキーで|1手もどす。",
     practice: "れんしゅうする",
     close: "とじる",
   },
@@ -187,9 +196,9 @@ export const TEXT = {
     full: "ふつう",
     calm: "ひかえめ",
     erase: "記録を消す",
-    eraseAsk: t`勝った記録と|雪の結晶が、|ぜんぶ消えます。|本当に消しますか？`,
+    eraseAsk: "勝った記録と|雪の結晶が、|ぜんぶ消えます。|本当に消しますか？",
     eraseYes: "消す",
     eraseNo: "やめる",
     close: "とじる",
   },
-};
+});

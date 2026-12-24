@@ -158,6 +158,7 @@ function startPractice(purpose) {
 function openLesson(index) {
   lessonIndex = index;
   $("lessonNext").hidden = true;
+  $("match").dataset.lesson = "open";
   $("rinkName").textContent = TEXT.practice.count(index + 1, LESSONS.length);
   table.startLesson(index);
 }
@@ -165,6 +166,7 @@ function onLesson({ last }) {
   const first = TEXT.names[nextMatch(save.wins).rival];
   $("lessonNext").textContent = !last ? TEXT.practice.next
     : practiceFor === "play" ? TEXT.practice.begin(first) : TEXT.practice.finish;
+  $("match").dataset.lesson = "done";
   $("lessonNext").hidden = false;
   $("lessonNext").focus({ preventScroll: true });
 }

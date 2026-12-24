@@ -11,7 +11,9 @@ const RIGHT = 1, LEFT = 3;
 const SVG = "http://www.w3.org/2000/svg";
 const column = (cell) => cell % SIDE;
 const row = (cell) => Math.floor(cell / SIDE);
-const place = (cell) => `translate(${column(cell) * 100}%, ${row(cell) * 100}%)`;
+/** Not in percent of the moved element, because WebKit rounds that to whole pixels. */
+const place = (cell, size = "var(--cell)") =>
+  `translate(calc(${size} * ${column(cell)}), calc(${size} * ${row(cell)}))`;
 const delta = (dir) => DIRS[dir].dx + DIRS[dir].dy * SIDE;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -23,7 +25,7 @@ export function createBoard(root, { calm, on }) {
       <div class="marks"></div>
       <div class="things"></div>
       <canvas class="spray" aria-hidden="true"></canvas>
-      <img class="hand" src="./assets/game/hand.svg" alt="" draggable="false" hidden>
+      <div class="hand" hidden><img src="./assets/game/hand.svg" alt="" draggable="false"></div>
     </div>`;
   const field = root.querySelector(".field");
   const paths = root.querySelector(".paths");
@@ -326,6 +328,9 @@ export function createBoard(root, { calm, on }) {
 
   // ---- Movement --------------------------------------------------------------
 
+  /** Where a cell lies in pixels: the start or the end of a movement. */
+  const spot = (cell) => place(cell, `${field.getBoundingClientRect().width / SIDE}px`);
+
   async function run(element, frames, options) {
     if (calm() || !options.duration) return;
     const animation = element.animate(frames, options);
@@ -373,10 +378,10 @@ export function createBoard(root, { calm, on }) {
       [{ rotate: "0deg", translate: "0 0" }, { rotate: "0deg", translate: `${dx * 5}% ${2 + dy * 3}%` }, { rotate: "0deg", translate: "0 0" }],
       { duration: 280, easing: "ease-out" });
     await run(element, [
-      { transform: place(from), translate: pulled || "0 0" },
-      { transform: place(to), translate: "0 0", offset: 0.78 },
-      { transform: place(to), translate: `${-dx * 4}% ${-dy * 4}%`, offset: 0.89 },
-      { transform: place(to), translate: "0 0" },
+      { transform: spot(from), translate: pulled || "0 0" },
+      { transform: spot(to), translate: "0 0", offset: 0.78 },
+      { transform: spot(to), translate: `${-dx * 4}% ${-dy * 4}%`, offset: 0.89 },
+      { transform: spot(to), translate: "0 0" },
     ], { duration: 260, easing: "cubic-bezier(.3,.1,.4,1)" });
     put(element, to);
     element.classList.remove("moving");
@@ -417,7 +422,7 @@ export function createBoard(root, { calm, on }) {
       puff();
       body.animate([{ rotate: "0deg" }, { rotate: `${lean}deg`, offset: 0.3 }, { rotate: `${lean}deg` }], { duration: travel });
     }
-    await run(piece, [{ transform: place(from) }, { transform: place(to) }], pace);
+    await run(piece, [{ transform: spot(from) }, { transform: spot(to) }], pace);
     if (!piece.isConnected) return;
     put(piece, to, 2);
     pose(player, "stop");
