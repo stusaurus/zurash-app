@@ -337,8 +337,11 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
       sky.sparkle(boxOf(task));
       return redo();
     }
-    // Paid for and begun; if the page closes now, the work ends on the next visit.
-    save.changeHome((state) => beginRepair(state, task.id, style));
+    // Paid for and begun; if the page closes now, the work ends on the next visit. When
+    // another tab got here first, nothing is paid and the screen shows what there is.
+    const { home } = save.changeHome((state) =>
+      (state.home.pending || state.home.done[task.id] ? state : beginRepair(state, task.id, style)));
+    if (home.pending !== task.id) return open();
     const purse = $("purse").querySelector("img").getBoundingClientRect();
     choice = null;
     mode = "work";
@@ -475,7 +478,7 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
       repair: () => choose(mission.task),
       list: onList,
       redo, cancel, onward, compare, home: goHome,
-      // Another tab may have gone ahead with the same house: then show what is.
+      // Whatever the rules no longer allow, because another tab went on: then show what is.
       build: () => build().catch(open),
     })[act]?.();
   };

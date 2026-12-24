@@ -1102,17 +1102,30 @@ test("another tab's progress is never lost", async ({ page, context, hasTouch })
   await page.locator("#pauseQuit").click();
   await houseShown(page);
   await expect(page.locator('#housePanel [data-act="repair"]')).toBeVisible();
-  // Both repair the same thing: it is paid for once, and the slower tab shows what is.
+  // Both repair the same thing: it is paid for once, and the slower tab shows at once what is.
   await choose(page);
+  const steps = await history(page, "#house", "data-mode");
   await other.locator("#clearButtons .btn").first().click();
-  await main(other).click();
+  await choose(other);
   await main(other).click();
   await mode(other, "built");
   const done = await saved(other);
   await main(page).click();
-  await expect(page.locator("#house")).not.toHaveAttribute("data-mode", "choose");
+  await mode(page, "home");
+  expect(await steps()).toEqual(["home"]);
   expect(await saved(page)).toEqual(done);
   await other.close();
+});
+
+test("a repair that another tab has begun is finished here, with everything that tab has saved", async ({ page }) => {
+  await visit(page, played(3, { repairs: 0 }));
+  await choose(page);
+  // The other tab has cleared one more stage, has chosen another design, and was closed at work.
+  const begun = beginRepair(played(4, { repairs: 0 }), TASKS[0].id, 2);
+  await page.evaluate(([key, state]) => localStorage.setItem(key, JSON.stringify(state)), [HOME_KEY, begun]);
+  await main(page).click();
+  await mode(page, "built");
+  expect(await saved(page)).toEqual(finishRepair(begun));
 });
 
 // ---- 10. Every way to play ----------------------------------------------------------------------------------------------------
