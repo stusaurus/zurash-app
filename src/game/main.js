@@ -134,9 +134,10 @@ function startAnew(mode, start) {
 }
 
 const freshSeed = () => Math.floor(Math.random() * 4294967296);
-const startMatch = (rival, layout) =>
-  enter(createMatch({ mode: "cpu", rival, layout, seed: freshSeed() }), { greet: true });
-const startPair = (layout, starter = 0) => enter(createMatch({ mode: "pair", layout, starter, seed: 1 }));
+const startMatch = (rival, layout, instead) =>
+  enter(createMatch({ mode: "cpu", rival, layout, seed: freshSeed() }), { greet: true, instead });
+const startPair = (layout, starter = 0, instead = null) =>
+  enter(createMatch({ mode: "pair", layout, starter, seed: 1 }), { instead });
 
 // ---- Rivals ---------------------------------------------------------------------
 
@@ -405,10 +406,12 @@ function openMenu() {
   $("menuDialog").showModal();
 }
 $("restartButton").onclick = () => {
-  const { mode, rival, layout, starter } = table.match;
+  const { match } = table;
+  const { mode, rival, layout, starter } = match;
   save.dropMatch(mode);
-  if (mode === "pair") startPair(layout, starter);
-  else startMatch(rival, layout);
+  const instead = isUnderway(match) ? match : null;
+  if (mode === "pair") startPair(layout, starter, instead);
+  else startMatch(rival, layout, instead);
 };
 $("quitButton").onclick = openTitle;
 $("undo").onclick = table.takeBack;

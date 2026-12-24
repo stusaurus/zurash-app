@@ -652,7 +652,7 @@ test("starting over in the middle of a movement leaves nothing of the old match 
     const after = clean(sign);
     await move();
     expect(await after, sign).toEqual(fresh);
-    await agrees(page);
+    await agrees(page, { startedOver: true });
   }
 });
 

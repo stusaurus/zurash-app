@@ -34,6 +34,8 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   /** What is played: {number, stage, moves, coached}. The stage is as it was drawn. */
   let game = null;
   let attempt = null;
+  /** What was given up to start over, as long as nothing else has been done: {log, prep} on the stage as it was drawn. */
+  let dropped = null;
   /** The rink is shown turned over its diagonal, where that gives larger cells. */
   let flipped = false;
   /** The help that is being followed: {back, action}; "asked" ends with the next slide. */
@@ -111,8 +113,10 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
 
   function setBusy(busy) {
     screen.dataset.busy = String(busy);
-    $("puzzleUndo").disabled = $("restartStage").disabled = busy || !canUndo(attempt);
-    $("hintButton").disabled = isCleared(attempt);
+    const cleared = isCleared(attempt);
+    $("puzzleUndo").disabled = cleared || !(dropped || canUndo(attempt));
+    $("restartStage").disabled = cleared || !canUndo(attempt);
+    $("hintButton").disabled = cleared;
   }
 
   // ---- What can be done now -----------------------------------------------------------
@@ -201,6 +205,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   function ready(prep, move) {
     if (!board.offered) return;
     epoch++;
+    dropped = null;
     attempt = prepare(attempt, prep);
     $("puzzleLog").textContent = words.told[prep.type];
     move();
@@ -211,6 +216,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     const way = preparations(attempt).find(({ type }) => type === "warp");
     if (!way || !board.offered) return;
     const id = ++epoch;
+    dropped = null;
     attempt = prepare(attempt, way);
     board.listen({ to: way.to });
     board.point(null);
@@ -252,6 +258,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     clearTimeout(aheadTimer);
     board.listen({ dir, to });
     board.point(null);
+    dropped = null;
     attempt = glide(attempt, dir);
     help = null;
     asked = false;
@@ -335,21 +342,25 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     return best.flip;
   }
 
-  /** An action on the rink as it now lies, on the stage as it was drawn; and back. */
+  /** What has been done on the rink as it lies now, on the stage as it was drawn; and the other way round. */
   const drawn = (action) => flipped ? turnedAction(action, attempt.stage.board) : action;
   const trace = () => attempt.log.map(drawn);
+  const kept = () => ({ log: trace(), prep: attempt.prep && drawn({ prep: attempt.prep, dir: 0 }).prep });
+  function replay({ log, prep }) {
+    const shown = (action) => flipped ? turnedAction(action, game.stage.board) : action;
+    const begin = (at, { prep }) => prep.type === "none" ? at : prepare(at, prep);
+    let at = createAttempt(attempt.stage, game.moves);
+    for (const action of log.map(shown)) at = glide(begin(at, action), action.dir);
+    return prep ? begin(at, shown({ prep, dir: 0 })) : at;
+  }
 
   /** Puts the attempt on the rink, whichever way that lies from now on. */
   function lay(flip) {
-    const log = trace();
-    const kept = attempt.prep && drawn({ prep: attempt.prep, dir: 0 });
+    const before = kept();
     const stage = flip ? turned(game.stage) : game.stage;
-    const shown = (action) => flip ? turnedAction(action, game.stage.board) : action;
-    const begin = (at, { prep }) => prep.type === "none" ? at : prepare(at, prep);
     flipped = flip;
     attempt = createAttempt(stage, game.moves);
-    for (const action of log.map(shown)) attempt = glide(begin(attempt, action), action.dir);
-    if (kept) attempt = begin(attempt, shown(kept));
+    attempt = replay(before);
     const { width, height, playableCells } = stage.board;
     board.mount(seen(attempt.state), {
       colors: ["orange"],
@@ -378,6 +389,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   function open(next) {
     stop();
     game = next;
+    dropped = null;
     asked = announced = false;
     help = null;
     told = {};
@@ -399,51 +411,50 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     offerMove();
   }
 
-  /** What was done last, taken back. */
+  /** At any moment: whatever is under way ends, and what was done last is taken back. */
   function takeBack() {
     if ($("puzzleUndo").disabled) return;
-    settle();
     const { prep } = attempt;
-    attempt = undo(attempt);
     sound.play(prep && prep.type !== "warp" ? "wall" : "button");
-    showAgain();
+    goTo(dropped ? replay(dropped) : undo(attempt));
   }
 
   function startOver() {
     if ($("restartStage").disabled) return;
-    settle();
+    sound.play("button");
     help = null;
     asked = false;
-    while (canUndo(attempt)) attempt = undo(attempt);
-    showAgain();
+    goTo(createAttempt(attempt.stage, game.moves), kept());
   }
 
-  function showAgain() {
-    board.clearTrail();
-    board.sync(seen(attempt.state));
-    board.pose(0, "stand");
+  function goTo(other, before = null) {
+    settle();
+    dropped = before;
+    attempt = other;
+    board.restore(seen(attempt.state));
     offerMove();
   }
 
   function askForHelp() {
     if (isCleared(attempt)) return;
     if (!board.offered) return board.ask(askForHelp);
+    sound.play("button");
     asked = true;
     offerMove();
   }
 
-  /** Ends whatever is still moving. */
+  /** Nothing goes on of what is under way. */
   function settle() {
     epoch++;
     clearTimeout(aheadTimer);
-    advice.stop();
-    board.drop();
-    board.propose(null);
     board.point(null);
     groundFlights();
   }
   function stop() {
     settle();
+    advice.stop();
+    board.drop();
+    board.propose(null);
     board.spray.clear();
   }
 

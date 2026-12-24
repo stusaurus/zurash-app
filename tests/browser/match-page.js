@@ -39,8 +39,8 @@ export async function saved(page) {
 export const wins = (page) =>
   page.evaluate((name) => JSON.parse(localStorage.getItem(name) ?? "{}").wins ?? [], PROGRESS);
 
-/** Whatever the rink shows must be the position the rules arrived at. */
-export async function agrees(page) {
+/** Whatever the rink shows must be the position the rules arrived at. A match that has been started over can still be taken back. */
+export async function agrees(page, { startedOver = false } = {}) {
   const match = await saved(page);
   const { state } = match;
   const shown = await page.evaluate(async () => {
@@ -69,7 +69,7 @@ export async function agrees(page) {
     misplaced: [], walls: state.walls, players: state.players, stars: [...state.stars].sort((a, b) => a - b),
     stops: slideOptions(state).map(({ dir, to }) => `${dir}:${to}`).sort(),
     movable: [...new Set(wallMoves(match).map(({ wall }) => wall))].sort((a, b) => a - b),
-    scores: state.scores, turn: [state.turn], undo: canUndo(match),
+    scores: state.scores, turn: [state.turn], undo: startedOver || canUndo(match),
   });
   return state;
 }
@@ -84,11 +84,11 @@ export async function act(page, action) {
 export const think = (match, level) =>
   choose(match.base, { level, seen: seenPositions(match), rng: seeded(match.base.ply + 11) });
 
-/** A rival that answers at once and never takes a star if it can avoid it. */
-export async function gentleRival(page) {
+/** A rival that answers at once and never takes a star if it can avoid it; with "walls" it moves one whenever it can. */
+export async function gentleRival(page, { walls = false } = {}) {
   // It thinks out here: in WebKit a script put into the page cannot import modules.
   await page.exposeFunction("gentleAction", (state) => {
-    const options = actions(state);
+    const options = actions(state).sort((one, other) => (walls ? Boolean(other.wall) - Boolean(one.wall) : 0));
     return options.find((action) => apply(state, action).scores[state.turn] === state.scores[state.turn]) ?? options[0];
   });
   await page.addInitScript(() => {

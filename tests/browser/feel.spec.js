@@ -5,9 +5,9 @@ import { createMatch, playSlide, shiftWall, slideMoves, wallMoves } from "../../
 import { createAttempt, preparations, slides } from "../../src/game/puzzle.js";
 import { TEXT } from "../../src/game/text.js";
 import { fingers } from "./fingers.js";
-import { expect, history, open, test } from "./game-page.js";
-import { agrees, gentleRival, saved, won, yourTurn } from "./match-page.js";
-import { SOLUTIONS, STAGE, calmly, enter, finished, houseShown, record } from "./stage-page.js";
+import { expect, history, open, test, titleShown } from "./game-page.js";
+import { act, agrees, gentleRival, oneMoveBefore, saved, won, yourTurn } from "./match-page.js";
+import { SOLUTIONS, STAGE, calmly, enter, finished, houseShown, player, record } from "./stage-page.js";
 
 test.describe.configure({ mode: "parallel", timeout: 180000 });
 test.beforeEach(async ({ page }) => {
@@ -529,4 +529,293 @@ test("a slide that is asked for while the wall still moves waits for the wall", 
   expect((await saved(page)).log).toEqual([{ wall: { wall: move.wall, to: move.to }, dir: option.dir }]);
   await yourTurn(page);
   await agrees(page);
+});
+
+// ---- 5. Taking back, at any moment -----------------------------------------------------------------------------------
+
+/** Nothing is under way any more: no star in the air, no wall, and everybody stands. */
+const atEase = (page) => expect.poll(() => page.evaluate(() => {
+  const root = [...document.querySelectorAll("#match, #puzzle")].find(({ hidden }) => !hidden);
+  const all = (selector) => [...root.querySelectorAll(selector)];
+  return {
+    left: document.querySelectorAll(".flying, .carried").length + all(".moving").length,
+    poses: all(".piece:not([hidden])").filter(({ dataset }) => dataset.pose !== "stand").length,
+    faces: all(".face img").filter((face) => !face.src.endsWith("-stand.webp")).length,
+  };
+})).toEqual({ left: 0, poses: 0, faces: 0 });
+
+const RIVAL = '#board .piece[data-player="1"]';
+for (const [moment, caught] of [
+  ["your own slide", null],
+  ["the rival's thinking", ["#match", "data-turn", "rival"]],
+  ["the shift of the rival's wall", [RIVAL, "data-pose", "push"]],
+  ["the rival's slide", [RIVAL, "data-pose", "slide"]],
+])
+  test(`taking back during ${moment} returns to your own last decision`, async ({ page }) => {
+    await gentleRival(page, { walls: true });
+    await open(page, won([]));
+    await page.locator("#playButton").click();
+    await page.locator('[data-rival="melon"] [data-layout="0"]').click();
+    await yourTurn(page);
+    const match = await saved(page);
+    const [first] = slideMoves(match);
+    await page.evaluate(async ({ first, caught }) => {
+      const undo = () => document.querySelector("#undo").click();
+      const then = caught && fingers.when(...caught, undo);
+      await fingers.slide.tap(first);
+      if (caught) return then;
+      await new Promise((done) => setTimeout(done, 60));
+      undo();
+    }, { first, caught });
+    expect(await ways(page)).toEqual([]);
+    await yourTurn(page);
+    expect((await agrees(page)).players).toEqual(match.state.players);
+    await atEase(page);
+    // The rival has stopped thinking for good, and the match goes on from here.
+    await later(page);
+    expect(await ways(page)).toEqual([]);
+    await agrees(page);
+    await act(page, { wall: null, dir: first.dir });
+    await expect.poll(() => ways(page), { timeout: 15000 }).toHaveLength(2);
+    await yourTurn(page);
+    await agrees(page);
+  });
+
+test("a star that is still flying to you is back on the ice when its slide is taken back", async ({ page }) => {
+  const { match, action, storage } = oneMoveBefore(0, { mode: "cpu", rival: "melon", layout: 0 }, ["search", "random"], ({ base }) => base.scores[0] === 1);
+  await gentleRival(page);
+  await open(page, { ...won([]), ...storage });
+  await page.locator("#playButton").click();
+  await yourTurn(page);
+  const taken = page.evaluate(() => fingers.when('#board .piece[data-player="0"]', "data-pose", "win", async () => {
+    await new Promise((done) => setTimeout(done, 200));
+    const flying = document.querySelectorAll(".flying").length;
+    document.querySelector("#undo").click();
+    return flying;
+  }));
+  await act(page, action);
+  expect(await taken, "stars in the air").toBe(1);
+  await yourTurn(page);
+  expect((await agrees(page)).stars).toEqual(match.base.stars);
+  await atEase(page);
+  await later(page);
+  await agrees(page);
+});
+
+/** Everything a stage shows, as soon as it lies still. */
+async function shown(page) {
+  await atEase(page);
+  return page.evaluate(async () => {
+    const root = document.querySelector("#puzzle");
+    const all = (selector) => [...root.querySelectorAll(selector)];
+    const things = all(".wall, .piece, .star, .block, .stop, .place, .leap, .way");
+    await Promise.all(things.flatMap((one) => one.getAnimations()).map((one) => one.finished.catch(() => {})));
+    return {
+      things: things.map((one) => {
+        const { left, top } = one.getBoundingClientRect();
+        return [one.getAttribute("class"), one.dataset.cell, one.dataset.dir, one.dataset.pose, Math.round(left), Math.round(top)].join(" ");
+      }).sort(),
+      words: all("#puzzlePrompt, .moves b, .tool b").map(({ textContent }) => textContent),
+      won: all(".stars .won").length,
+      undo: !root.querySelector("#puzzleUndo").disabled,
+      restart: !root.querySelector("#restartStage").disabled,
+    };
+  });
+}
+/** Does one recorded action with the finger, or only its preparation, and takes it back after so many milliseconds. */
+const takenBack = (page, action, { ms, slide = true, wish = null, caught = null }) => page.evaluate(async ({ action: { prep, dir }, ms, slide, wish, caught }) => {
+  const { tap, middle } = fingers;
+  const undo = () => document.querySelector("#puzzleUndo").click();
+  const then = caught && fingers.when(...caught, undo);
+  const own = Number(document.querySelector("#puzzleBoard .piece").dataset.cell);
+  if (prep.type === "warp") await tap(middle(own), { after: 1000 });
+  else if (prep.type !== "none") {
+    if ("from" in prep) await tap(middle(prep.from), { after: 1000 });
+    await tap(middle(prep.to), { after: 1000 });
+  }
+  if (slide) await fingers.slide.swipe({ dir });
+  if (wish !== null) await fingers.slide.swipe({ dir: wish });
+  if (caught) return then;
+  await new Promise((done) => setTimeout(done, ms));
+  undo();
+}, { action, ms, slide, wish, caught });
+
+for (const [moment, number, step, how] of [
+  ["a slide", 44, 0, { ms: 60 }],
+  ["a slide after which another one was asked for", 8, 0, { ms: 60, wish: 3 }],
+  ["the shove of a wall", 44, 1, { ms: 60, slide: false }],
+  ["a slide that waits for the wall", 44, 1, { ms: 30 }],
+  ["the flight of a star", 44, 1, { caught: ["#puzzleBoard .piece", "data-pose", "win"] }],
+  ["the fall of a block of ice", 44, 3, { ms: 60, slide: false }],
+  ["a warp, while Triken sinks,", 30, 1, { ms: 60, slide: false }],
+  ["a warp, while Triken rises,", 30, 1, { ms: 260, slide: false }],
+])
+  test(`taking back during ${moment} leaves a stage as it was before`, async ({ page }) => {
+    await stage(page, number);
+    const actions = SOLUTIONS[number];
+    for (const { prep, dir } of actions.slice(0, step)) {
+      if ("from" in prep) await page.locator(`#puzzleBoard .wall[data-cell="${prep.from}"]`).click();
+      if (prep.type !== "none") await page.locator(`#puzzleBoard .shift[data-cell="${prep.to}"]`).click();
+      await page.locator(`#puzzleBoard .stop[data-dir="${dir}"]`).click();
+      await onStageNow(page);
+    }
+    const before = await shown(page);
+    await takenBack(page, actions[step], how);
+    await onStageNow(page);
+    expect(await shown(page)).toEqual(before);
+    await expect(page.locator("#puzzleBoard .trail"), "tracks of what never happened").toHaveCount(0);
+    await later(page);
+    expect(await shown(page)).toEqual(before);
+  });
+
+test("what is taken back glides to where it was, and in calm motion it is there at once", async ({ page }) => {
+  const match = await pair(page);
+  const [move] = wallMoves(match);
+  const [{ dir }] = slideMoves(shiftWall(match, move));
+  /** Presses もどす and says how the piece and the wall get back. */
+  const back = () => page.evaluate((wall) => {
+    const things = ['#board .piece[data-player="0"]', `#board .wall[data-wall="${wall}"]`].map((one) => document.querySelector(one));
+    const place = (one) => { const { left, top } = one.getBoundingClientRect(); return [left, top]; };
+    const apart = ([x, y], [toX, toY]) => Math.hypot(toX - x, toY - y);
+    const from = things.map(place);
+    document.querySelector("#undo").click();
+    const glides = things.map((one) => one.getAnimations());
+    const seen = things.map((one, i) => {
+      const [glide] = glides[i];
+      if (!glide) return { lasts: 0, jumps: 0, goes: apart(from[i], place(one)) };
+      const lasts = glide.effect.getComputedTiming().endTime;
+      glide.pause();
+      glide.currentTime = 0;
+      const jumps = apart(from[i], place(one));
+      glide.currentTime = lasts - 0.01;
+      const goes = apart(from[i], place(one));
+      glide.play();
+      return { lasts, jumps, goes };
+    });
+    return seen;
+  }, move.wall);
+  await act(page, { wall: move, dir });
+  await yourTurn(page);
+  await atEase(page);
+  for (const { lasts, jumps, goes } of await back()) {
+    expect(lasts).toBeGreaterThan(60);
+    expect(lasts).toBeLessThanOrEqual(200);
+    expect(jumps).toBeLessThan(1);
+    expect(goes).toBeGreaterThan(20);
+  }
+  await agrees(page);
+
+  await page.evaluate(() => {
+    document.querySelector("#settingsButton").click();
+    document.querySelector('[data-set="motion:calm"]').click();
+    document.querySelector("#settingsDialog").close();
+  });
+  await act(page, { wall: move, dir });
+  await yourTurn(page);
+  for (const { lasts, goes } of await back()) {
+    expect(lasts).toBe(0);
+    expect(goes).toBeGreaterThan(20);
+  }
+  await agrees(page);
+});
+
+test("starting a stage over can be taken back, even after the phone has been turned", async ({ page }) => {
+  // This one lies turned over on a phone that is held sideways.
+  const number = 41;
+  await stage(page, number);
+  const { play } = player(page, false);
+  const actions = SOLUTIONS[number];
+  for (const action of actions.slice(0, 3)) await play(action, STAGE[number].stage.board);
+  const before = await shown(page);
+  const undo = page.locator("#puzzleUndo"), restart = page.locator("#restartStage");
+  await restart.click();
+  await expect(page.locator("#goal .moves b")).toHaveText(String(STAGE[number].moves));
+  await expect(restart).toBeDisabled();
+  await undo.click();
+  expect(await shown(page)).toEqual(before);
+  // Once more, and this time the phone is turned before it is taken back.
+  await restart.click();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.locator("#puzzleBoard")).toHaveClass(/flipped/);
+  await undo.click();
+  await expect(page.locator("#goal .moves b")).toHaveText(String(STAGE[number].moves - 3));
+  for (const action of actions.slice(3)) await play(action, STAGE[number].stage.board);
+  await expect(page.locator("#clearDialog")).toBeVisible();
+});
+
+test("starting a stage over is final as soon as something else has been done", async ({ page }) => {
+  await stage(page, 8, { calm: true });
+  const { play } = player(page, false);
+  const moves = page.locator("#goal .moves b");
+  const { board } = STAGE[8].stage;
+  for (const action of SOLUTIONS[8].slice(0, 2)) await play(action, board);
+  await page.locator("#restartStage").click();
+  await play(SOLUTIONS[8][0], board);
+  await page.locator("#puzzleUndo").click();
+  await expect(moves).toHaveText("4");
+  await expect(page.locator("#puzzleUndo")).toBeDisabled();
+});
+
+test("starting a match over can be taken back", async ({ page }) => {
+  const match = await pair(page);
+  const [first] = slideMoves(match);
+  await act(page, { wall: null, dir: first.dir });
+  await yourTurn(page);
+  const { state } = await saved(page);
+  await page.locator("#menuButton").click();
+  await page.locator("#restartButton").click();
+  await yourTurn(page);
+  await expect(page.locator('#board .piece[data-player="0"]')).toHaveAttribute("data-cell", String(match.state.players[0]));
+  await page.locator("#undo").click();
+  await yourTurn(page);
+  expect(await agrees(page)).toEqual(state);
+  // After the next action the old match is gone.
+  await page.locator("#menuButton").click();
+  await page.locator("#restartButton").click();
+  await act(page, { wall: null, dir: first.dir });
+  await yourTurn(page);
+  await page.locator("#undo").click();
+  await yourTurn(page);
+  expect(await ways(page)).toEqual([]);
+  await expect(page.locator("#undo")).toBeDisabled();
+});
+
+test("a lesson that went wrong can be taken back at once, and one that is done cannot", async ({ page }) => {
+  await open(page);
+  await page.locator("#playButton").click();
+  await yourTurn(page);
+  const undo = page.locator("#undo");
+  // Up is wrong here, right is the star.
+  await page.evaluate(() => fingers.slide.swipe({ dir: 0 }));
+  await expect(page.locator("#prompt")).toHaveAttribute("data-tone", "warn");
+  await undo.click();
+  await yourTurn(page);
+  await expect(page.locator('#board .piece[data-player="0"]')).toHaveAttribute("data-cell", "42");
+  await later(page);
+  await expect(undo).toBeDisabled();
+  expect(await page.evaluate(async () => {
+    await fingers.slide.swipe({ dir: 1 });
+    return document.querySelector("#undo").disabled;
+  }), "on the way to the star").toBe(true);
+  await expect(page.locator("#lessonNext")).toBeVisible();
+  await expect(undo).toBeDisabled();
+});
+
+test("a cleared stage and a decided match cannot be taken back", async ({ page }) => {
+  await stage(page, 1);
+  expect(await page.evaluate(async () => {
+    await fingers.slide.swipe({ dir: 1 });
+    return ["#puzzleUndo", "#restartStage"].map((one) => document.querySelector(one).disabled);
+  })).toEqual([true, true]);
+  await expect(page.locator("#clearDialog")).toBeVisible();
+
+  const { action, storage } = oneMoveBefore(0, { mode: "cpu", rival: "melon", layout: 0 });
+  await page.evaluate((entries) => entries.forEach(([name, value]) => localStorage.setItem(name, value)), Object.entries(storage));
+  await page.reload();
+  await titleShown(page);
+  await page.locator("#playButton").click();
+  await yourTurn(page);
+  await act(page, action);
+  await expect(page.locator("#undo")).toBeDisabled({ timeout: 200 });
+  await expect(page.locator("#resultDialog")).toBeVisible();
 });

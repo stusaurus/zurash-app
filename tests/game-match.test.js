@@ -121,6 +121,22 @@ test("undo also works from a lost match, and never on the rival's behalf", () =>
   assert.equal(canUndo(opened), false);
 });
 
+test("while the rival is at it, undo takes back your own slide, and the wall the rival has moved with it", () => {
+  const start = cpuMatch();
+  const slid = playSlide(start, slideMoves(start)[0].dir);
+  assert.ok(isRivalTurn(slid) && canUndo(slid));
+  assert.deepEqual(undo(slid).state, start.state);
+  const walled = shiftWall(slid, wallMoves(slid)[0]);
+  assert.ok(isRivalTurn(walled) && canUndo(walled));
+  assert.deepEqual(undo(walled).state, start.state);
+  assert.equal(undo(walled).log.length, 0);
+  // A wall that the rival has moved before you have done anything is not yours to take back.
+  const opening = cpuMatch({ starter: 1 });
+  const theirs = shiftWall(opening, wallMoves(opening)[0]);
+  assert.equal(canUndo(theirs), false);
+  assert.equal(undo(theirs), theirs);
+});
+
 test("a saved match comes back exactly, including a wall already shifted", () => {
   const rng = seeded(21);
   for (const mode of ["cpu", "pair"]) {

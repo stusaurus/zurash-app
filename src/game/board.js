@@ -26,6 +26,7 @@ const TWICE = 350;
 /** How long movements take, in milliseconds. */
 const slideTime = (cells) => Math.min(110 + cells * 48, 440);
 const shiftTime = (cells) => 60 + cells * 120;
+const BACK = 150;
 /** Off at once and then as fast to the very end, as on ice. */
 const GLIDE = "cubic-bezier(.3,.12,.7,.76)";
 
@@ -756,6 +757,26 @@ export function createBoard(root, { calm, sound, on }) {
     ], { duration: 260, easing: "ease-out" });
   }
 
+  /** What was done is taken back: everything glides from wherever it is now to its place in this position. */
+  function restore(state) {
+    const things = [...walls, ...pieces];
+    const boxes = () => things.map((thing) => thing.getBoundingClientRect());
+    const before = boxes();
+    const there = new Set(stars.keys());
+    drop();
+    halt();
+    clearTrail();
+    sync(state);
+    pieces.forEach((_, player) => pose(player, "stand"));
+    if (calm()) return;
+    for (const [i, { left, top }] of boxes().entries()) {
+      const from = `${before[i].left - left}px ${before[i].top - top}px`;
+      if (from !== "0px 0px") run(things[i], [{ translate: from }, { translate: "0px 0px" }], { duration: BACK, easing: "ease-out" });
+    }
+    for (const [cell, star] of stars) if (!there.has(cell))
+      run(star, [{ scale: "0" }, { scale: "1.2", offset: 0.7 }, { scale: "1" }], { duration: 200, easing: "ease-out" });
+  }
+
   /** Takes a star off the ice and returns the picture so it can fly away. */
   function takeStar(cell) {
     const star = stars.get(cell);
@@ -801,14 +822,15 @@ export function createBoard(root, { calm, sound, on }) {
     hand.dataset.dir = dir ?? "";
   }
 
-  /** The finger that is down now does nothing more. */
+  /** The finger that is down now does nothing more, and what was asked for last is forgotten. */
   function drop() {
     fingers.forget();
     letLoose();
+    wish = null;
   }
 
   return {
-    mount, sync, propose, listen, steer, pick, arm, cellAt, pose, shift, slide, putIce, leap, takeStar, point, clearTrail, drop,
+    mount, sync, propose, listen, steer, pick, arm, cellAt, pose, shift, slide, putIce, leap, restore, takeStar, point, drop,
     /** For what is beside the rink: does it now, or right after the movement under way. */
     ask: (act) => (offer ? act() : remember(act, { beside: true })),
     get picked() { return picked; },

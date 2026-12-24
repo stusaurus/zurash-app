@@ -333,7 +333,7 @@ test("only the fewest slides clear a stage, and its star is given once", async (
   expect(clears(await saved(page))).toBe(2);
   await page.locator("#restartStage").click();
   await expect(page.locator("#goal .moves b")).toHaveText(String(moves));
-  await expect(page.locator("#puzzleUndo")).toBeDisabled();
+  await expect(page.locator("#restartStage")).toBeDisabled();
   await hand.solve(3);
   await expect(page.locator("#clearPrize b")).toHaveText(STAGE_WORDS.clear.star);
   const first = await saved(page);

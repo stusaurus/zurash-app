@@ -28,6 +28,8 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
   const cards = [$("card0"), $("card1")];
   const screen = $("match");
   let match = null;
+  /** The match that was given up for this one, as long as nothing has been done in it. */
+  let replaced = null;
   let lesson = null;
   let epoch = 0;
   let faceTimer = 0;
@@ -94,9 +96,12 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
 
   // ---- Turns -------------------------------------------------------------------
 
+  /** Nothing can be taken back any more: the match is over, or the star of the lesson is taken. */
+  const decided = () => isOver(match) || isStuck(match) || (lesson !== null && match.base.scores[0] > 0);
+
   function setBusy(busy) {
     screen.dataset.busy = String(busy);
-    $("undo").disabled = busy || !match || !canUndo(match);
+    $("undo").disabled = decided() || !(replaced || canUndo(match));
   }
 
   function offerTurn() {
@@ -128,6 +133,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
   function onShift(move, pulled) {
     if (!match || !board.offered) return;
     epoch++;
+    replaced = null;
     match = shiftWall(match, move);
     if (!lesson) save.keepMatch(match);
     board.shift(match.base.turn, move, pulled);
@@ -144,8 +150,9 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     else if (isRivalTurn(match)) board.listen();
     else board.propose(null);
     board.point(null);
-    setBusy(true);
+    replaced = null;
     match = playSlide(match, dir);
+    setBusy(true);
     const scored = match.base.scores[player] > before.scores[player];
     // Remember the outcome before showing it: closing the page loses nothing.
     const outcome = lesson ? null : record();
@@ -290,6 +297,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
   function startLesson(index) {
     stop();
     lesson = LESSONS[index];
+    replaced = null;
     match = createMatch({ mode: "pair", layout: lesson.board });
     screen.dataset.kind = "practice";
     board.mount(match.base, { colors: [YOU.color, PARTNER.color], rival: lesson.rival });
@@ -300,10 +308,12 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
 
   // ---- Opening and closing -----------------------------------------------------
 
-  function open(next, { greet = false } = {}) {
+  /** instead: the unfinished match that this one takes the place of, which can still be taken back. */
+  function open(next, { greet = false, instead = null } = {}) {
     stop();
     lesson = null;
     match = next;
+    replaced = instead;
     screen.dataset.kind = match.mode;
     $("rinkName").textContent = RINKS.find(({ layout }) => layout === match.layout).name;
     board.mount(match.state, { colors: [colorOf(0), colorOf(1)] });
@@ -319,21 +329,24 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     nextTurn(++epoch);
   }
 
+  /** At any moment: whatever is under way ends, and it is your own turn again. */
   function takeBack() {
     if (!match || $("undo").disabled) return;
     const id = ++epoch;
-    const wall = match.shifted;
-    match = undo(match);
-    sound.play(wall ? "wall" : "button");
+    brain.cancel();
+    clearTimeout(faceTimer);
+    groundFlights();
+    const { log } = match;
+    match = replaced && !isRivalTurn(replaced) ? replaced : undo(replaced ?? match);
+    replaced = null;
+    // The same actions as before: only a wall goes back.
+    sound.play(match.log === log ? "wall" : "button");
     $("undo").classList.remove("called");
     if (!lesson) save.keepMatch(match);
-    board.clearTrail();
-    board.sync(match.state);
-    [0, 1].forEach((player) => {
-      board.pose(player, "stand");
-      if (!lesson) face(player, "stand");
-    });
+    board.point(null);
+    board.restore(match.state);
     if (lesson) return offerTurn();
+    [0, 1].forEach((player) => face(player, "stand"));
     nextTurn(id);
   }
 

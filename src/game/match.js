@@ -69,6 +69,9 @@ export function playAction(match, { wall, dir }) {
 export const playSlide = (match, dir) =>
   playAction(match, { wall: match.shifted, dir });
 
+/** You have moved a wall in this turn. One that the rival has moved is not yours to take back. */
+const ownShift = (match) => match.shifted !== null && !isRivalTurn(match);
+
 /** Your latest own turn before this one, or -1. */
 function previousTurn({ mode, positions }) {
   for (let i = positions.length - 2; i >= 0; i--)
@@ -76,11 +79,11 @@ function previousTurn({ mode, positions }) {
   return -1;
 }
 
-export const canUndo = (match) => match.shifted !== null || previousTurn(match) >= 0;
+export const canUndo = (match) => ownShift(match) || previousTurn(match) >= 0;
 
-/** First takes back a shifted wall, then whole turns up to your previous one. */
+/** First takes back your shifted wall, then whole turns up to your previous one, whatever the rival has begun. */
 export function undo(match) {
-  if (match.shifted) return build(setupOf(match), match.log, match.positions);
+  if (ownShift(match)) return build(setupOf(match), match.log, match.positions);
   const turn = previousTurn(match);
   if (turn < 0) return match;
   return build(setupOf(match), match.log.slice(0, turn), match.positions.slice(0, turn + 1));
