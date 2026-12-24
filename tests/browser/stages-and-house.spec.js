@@ -182,8 +182,9 @@ for (const [from, to] of TENS)
     await visit(page, played(from - 1));
     const hand = player(page, hasTouch);
     let style = 0;
+    // The sign that says that something is still on its way is no step of its own.
     const where = () => page.evaluate(() => ({
-      screen: document.body.dataset.screen, dialog: document.querySelector("dialog[open]")?.id ?? "",
+      screen: document.body.dataset.screen, dialog: document.querySelector("dialog[open]:not(#waitDialog)")?.id ?? "",
       mode: document.querySelector("#house").dataset.mode, stage: document.querySelector("#puzzleTitle small").textContent,
     }));
     /** Presses the one large button and waits until the screen has changed. */

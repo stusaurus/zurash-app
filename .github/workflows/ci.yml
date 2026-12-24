@@ -41,6 +41,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
+        timeout-minutes: 10
       - run: npx playwright test --project=${{ matrix.project }} --shard=${{ matrix.part }}/2 --grep-invert @alone
       - uses: actions/upload-artifact@v4
         if: always()
@@ -60,4 +61,5 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+        timeout-minutes: 10
       - run: npx playwright test --project=chromium --grep @alone --workers=1
