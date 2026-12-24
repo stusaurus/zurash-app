@@ -1,0 +1,38 @@
+name: Finished game on Apple WebKit
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "game.css"
+      - "assets/game/**"
+      - "src/*.js"
+      - "src/game/**"
+      - "tests/browser/finished-game.spec.js"
+      - ".github/workflows/finished-game.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: finished-game-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apple-webkit:
+    # WebKit for Linux, which ci.yml uses, draws with another graphics library.
+    # On a Mac it draws the way Safari does, so this comes closest to an iPhone.
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [webkit, iphone-webkit]
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Install WebKit
+        run: npx playwright install webkit
+        timeout-minutes: 8
+      - name: Play the finished game
+        run: npx playwright test tests/browser/finished-game.spec.js --project=${{ matrix.project }} --workers=2 --trace off

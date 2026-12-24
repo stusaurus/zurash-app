@@ -31,10 +31,11 @@ const LESSONS = forBoth([TEXT.practice.slide, TEXT.practice.wall, TEXT.practice.
 const won = (wins, more = {}) =>
   ({ [PROGRESS]: JSON.stringify({ wins, practiced: true, crowned: false, ...more }) });
 
-// WebKit for Linux, which stands in for Safari here, now and then crashes in the middle of play: its
-// graphics library (Skia) loses count of a canvas's memory on the emulated graphics card. It did so in
-// 3 of 49 long matches, and in none of 32 that were drawn without the card. Safari does not contain
-// that library, and other browsers ignore the setting.
+// WebKit for Linux now and then crashes in the middle of play: as soon as a canvas lies on the graphics
+// card, the page and the compositor change one and the same list of its pictures at the same time. That
+// list belongs to Skia, a library which WebKit on a Mac or an iPhone does not use. On Linux the page
+// (this setting) and the canvas (see below) are therefore both painted by the processor, which leaves
+// the list unused. Other browsers ignore the setting.
 test.use({
   launchOptions: [async ({ launchOptions }, use) => {
     await use({ ...launchOptions, env: { ...process.env, ...launchOptions.env, WEBKIT_SKIA_ENABLE_CPU_RENDERING: "1" } });
@@ -42,11 +43,17 @@ test.use({
 });
 
 let errors;
-test.beforeEach(({ page }) => {
+test.beforeEach(async ({ page, browserName }) => {
   errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   // Whatever waits for a page that is gone waits until its time is up, so say what happened.
   page.on("crash", () => errors.push("the browser itself crashed"));
+  if (browserName === "webkit" && process.platform === "linux") await page.addInitScript(() => {
+    const { getContext } = HTMLCanvasElement.prototype;
+    HTMLCanvasElement.prototype.getContext = function (kind, options) {
+      return getContext.call(this, kind, { ...options, willReadFrequently: true });
+    };
+  });
 });
 test.afterEach(() => expect(errors).toEqual([]));
 
