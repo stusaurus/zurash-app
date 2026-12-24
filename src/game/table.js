@@ -98,7 +98,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     show(words, tone);
   }
   function show(words, tone) {
-    $("prompt").textContent = words;
+    $("prompt").textContent = finger ? words : TEXT.match.forMouse(words);
     $("prompt").dataset.tone = tone;
   }
   /** A short remark that gives way to the standing advice again. */
@@ -128,7 +128,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     if (lesson) return guide();
     prompt(match.shifted ? TEXT.match.shifted
       : isRepeating(match) ? TEXT.match.repeat
-      : finger ? TEXT.match.start : TEXT.match.startKeys);
+      : TEXT.match.start);
     if (save.lasting || warned) return;
     warned = true;
     flash(TEXT.match.forgetful, 5000);
@@ -139,7 +139,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     if (lesson) return guide();
     if (index === null) return show(...standing);
     clearTimeout(promptTimer);
-    show(finger ? TEXT.match.picked : TEXT.match.pickedKeys, "");
+    show(TEXT.match.picked, "");
   }
 
   async function onShift(move, pulled) {

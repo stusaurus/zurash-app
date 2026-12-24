@@ -15,6 +15,9 @@ const MATCH = { cpu: "zurash-game-match-v1", pair: "zurash-game-pair-v1" };
 const PROGRESS = "zurash-game-progress-v1";
 const ARROWS = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"];
 const SIZES = [[320, 568], [360, 640], [390, 664], [390, 844], [844, 390], [768, 1024], [1280, 720]];
+// Phones that lay something over the page: width, height, then what is covered
+// at the top, right, bottom and left. An app with its bar, and Safari sideways.
+const COVERED = [[390, 844, 103, 0, 34, 0], [844, 345, 0, 59, 21, 59]];
 const won = (wins, more = {}) =>
   ({ [PROGRESS]: JSON.stringify({ wins, practiced: true, crowned: false, ...more }) });
 
@@ -178,6 +181,39 @@ test("a first visit leads through practice into the first match", async ({ page 
   await expect(page.locator("#match")).toHaveAttribute("data-kind", "cpu");
   await expect(page.locator("#card1 .name")).toHaveText("メロン");
   await agrees(page);
+});
+
+test("advice speaks of clicking to a mouse and of tapping to a finger", async ({ page }) => {
+  await open(page, won([]));
+  const prompt = page.locator("#prompt");
+  // Pressed without any pointer, so that only the last one used decides.
+  const press = (selector) => page.locator(selector).first().evaluate((button) => button.click());
+  await page.evaluate(() => {
+    window.said = [];
+    const line = document.querySelector("#prompt");
+    new MutationObserver(() => said.push(line.textContent)).observe(line, { childList: true });
+  });
+  for (const [pointerType, word, other] of [["mouse", "クリック", "タップ"], ["touch", "タップ", "クリック"]]) {
+    await page.evaluate((type) => {
+      said.length = 0;
+      dispatchEvent(new PointerEvent("pointerdown", { pointerType: type }));
+    }, pointerType);
+    await press("#howtoButton");
+    await press("#practiceButton");
+    await expect(prompt).toContainText(`光る星を${word}！`);
+    await press('.stop[data-dir="1"]');
+    await press("#lessonNext");
+    await expect(prompt).toContainText(`壁を${word}！`);
+    await press("#skip");
+    await press("#playButton");
+    await press('[data-rival="melon"] [data-layout="0"]');
+    await expect(prompt).toContainText(`丸い印を${word}！`);
+    await press(".wall.movable");
+    await expect(prompt).toContainText(`矢印を${word}して`);
+    await press("#menuButton");
+    await press("#quitButton");
+    expect((await page.evaluate(() => said)).filter((words) => words.includes(other))).toEqual([]);
+  }
 });
 
 test("practice explains a wrong slide, starts over, and can be skipped", async ({ page }) => {
@@ -363,6 +399,10 @@ async function fits(page, name, least = 44) {
     const field = document.querySelector(".field");
     const targets = [...root.querySelectorAll("button, a")].filter((one) => one.checkVisibility?.() ?? one.offsetParent);
     const box = (one) => one.getBoundingClientRect();
+    const covered = (side) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--safe-${side}`)) || 0;
+    const free = {
+      top: covered("t"), left: covered("l"), right: innerWidth - covered("r"), bottom: innerHeight - covered("b"),
+    };
     const words = (one) => {
       const range = document.createRange();
       range.selectNodeContents(one);
@@ -395,15 +435,24 @@ async function fits(page, name, least = 44) {
       return box(panel).height - rim.reduce((sum, one) => sum + one) - held;
     };
     const report = {
-      top: box(root).top, bottom: innerHeight - box(root).bottom,
-      outside: targets.filter((one) => box(one).left < -0.5 || box(one).top < -0.5 ||
-        box(one).right > innerWidth + 0.5 || box(one).bottom > innerHeight + 0.5).map((one) => one.id || one.className),
+      top: box(root).top - (dialog ? free.top : 0), bottom: (dialog ? free.bottom : innerHeight) - box(root).bottom,
+      logo: shown(".logo img").every((logo) => {
+        // Where the lettering and the horns lie in the approved picture of 1983 × 793.
+        const { left, top, width, height } = box(logo);
+        const scale = Math.max(width / 1983, height / 793);
+        const from = left - (1983 * scale - width) * 0.475;
+        return top >= free.top - 0.5 && from + 434 * scale >= free.left && from + 1609 * scale <= free.right;
+      }),
       small: targets.filter((one) => !field.contains(one)).map((one) => [one.id || one.className, box(one).width, box(one).height])
         .filter(([, width, height]) => Math.min(width, height) < 44),
       cell: field.offsetWidth / 7,
       loose: dialog ? empty(dialog) : 0,
       crossed: [
         ...shown(".card").filter((card) => meet(words(card.querySelector(".name")), box(card.querySelector(".stars")))),
+        // A name between two buttons is there in full or not at all.
+        ...shown(".bar h2").filter((name) => words(name).top < box(name).bottom - 4 &&
+          (words(name).left < box(name).left - 1 || words(name).right > box(name).right + 1)),
+        ...shown(".say").filter((bubble) => meet(box(bubble), words(bubble.parentElement.querySelector(".name")))),
         ...shown(".flag").filter((flag) => meet(box(flag), words(flag.parentElement.querySelector(".who")))),
         ...shown(".rink-button span").filter((label) => words(label).width > label.parentElement.clientWidth),
         ...shown(".rink-button .map").filter((map) => meet(box(map), words(map.parentElement.querySelector("span")))),
@@ -413,12 +462,21 @@ async function fits(page, name, least = 44) {
         ...shown(".prize b").filter((prize) => words(prize).height > 30 || words(prize).right > box(prize.parentElement).right - 4),
       ].map((one) => `${one.id || one.getAttribute("class") || one.tagName} ${one.textContent}`),
     };
-    // Whatever points, hops or sways may not make the screen scroll at any moment of its movement.
+    const inside = [...targets, ...shown("h2, p:not(#log), .card, .rink, .stars, .portrait, .podium img")];
+    const leaves = (one) => {
+      const { left, top, right, bottom, width, height } = box(one);
+      // The pictures of the winners are empty at the sides and above.
+      const [side, above] = one.matches(".podium img") ? [width * 0.07, height * 0.16] : [0, 0];
+      return left + side < free.left - 0.5 || top + above < free.top - 0.5 ||
+        right - side > free.right + 0.5 || bottom > free.bottom + 0.5;
+    };
+    // Whatever points, hops or sways stays inside and makes nothing scroll at any moment of its movement.
     const moving = document.getAnimations().filter((one) => one.effect.getTiming().iterations === Infinity);
     const moments = Array.from({ length: 20 }, (_, step) => {
       for (const one of moving) one.currentTime = step / 20 * one.effect.getTiming().duration;
-      return { wide: root.scrollWidth - root.clientWidth, high: root.scrollHeight - root.clientHeight };
+      return { wide: root.scrollWidth - root.clientWidth, high: root.scrollHeight - root.clientHeight, out: inside.filter(leaves) };
     });
+    report.outside = [...new Set(moments.flatMap(({ out }) => out))].map((one) => one.id || one.getAttribute("class") || one.tagName);
     report.wide = Math.max(...moments.map(({ wide }) => wide));
     // The result lets Triken rise above its panel, so only its buttons count.
     report.high = dialog?.matches(".result") ? 0 : Math.max(...moments.map(({ high }) => high));
@@ -428,18 +486,29 @@ async function fits(page, name, least = 44) {
   expect(report.high, `${name}: scrolling`).toBeLessThanOrEqual(0);
   expect(report.top, `${name}: cut off above`).toBeGreaterThanOrEqual(0);
   expect(report.bottom, `${name}: cut off below`).toBeGreaterThanOrEqual(0);
-  expect(report.outside, `${name}: outside the screen`).toEqual([]);
+  expect(report.outside, `${name}: outside the free part of the screen`).toEqual([]);
+  expect(report.logo, `${name}: the whole logo`).toBe(true);
   expect(report.small, `${name}: small targets`).toEqual([]);
   expect(report.loose, `${name}: taller than what it holds`).toBeLessThan(2);
   expect(report.crossed, `${name}: something covers something else`).toEqual([]);
   if (name === "match") expect(report.cell).toBeGreaterThanOrEqual(least);
 }
 
-for (const [width, height] of SIZES)
-  test(`title, rivals, match and result fit ${width}×${height}`, async ({ page }) => {
+async function resize(page, [width, height, ...covered]) {
+  await page.setViewportSize({ width, height });
+  await page.evaluate((lengths) => {
+    ["t", "r", "b", "l"].forEach((side, i) =>
+      document.documentElement.style.setProperty(`--safe-${side}`, `${lengths[i] ?? 0}px`));
+  }, covered);
+}
+
+for (const [width, height, ...covered] of [...SIZES, ...COVERED])
+  test(`title, rivals, match and result fit ${width}×${height}${covered.length ? ` with ${covered} covered` : ""}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const { action, storage } = oneMoveBefore(0, { mode: "cpu", rival: "melon", layout: 1 });
     await open(page, { ...won([]), ...storage });
+    await resize(page, [width, height, ...covered]);
+    const least = width === 320 || height === 345 ? 40 : 44;
     // The fullest title: a match to continue as well as everything else.
     await expect(page.locator("#rivalsButton")).toBeVisible();
     await fits(page, "title");
@@ -448,7 +517,7 @@ for (const [width, height] of SIZES)
     await page.locator("#rivalsBack").click();
     await page.locator("#playButton").click();
     await yourTurn(page);
-    await fits(page, "match", width === 320 ? 40 : 44);
+    await fits(page, "match", least);
     await act(page, action);
     await expect(page.locator("#resultDialog")).toBeVisible({ timeout: 15000 });
     await expect(page.locator("#resultNews")).toBeVisible();
@@ -461,7 +530,7 @@ for (const [width, height] of SIZES)
     await page.locator("#pairButton").click();
     await page.locator('#pairRinks [data-layout="2"]').click();
     await yourTurn(page);
-    await fits(page, "match", width === 320 ? 40 : 44);
+    await fits(page, "match", least);
     await page.locator(".stop").first().click();
     await yourTurn(page);
     await page.locator("#menuButton").click();
@@ -472,13 +541,39 @@ for (const [width, height] of SIZES)
     await page.waitForTimeout(350);
     await page.locator("#practiceButton").click();
     await yourTurn(page);
-    await fits(page, "match", width === 320 ? 40 : 44);
+    await fits(page, "match", least);
     await page.locator("#skip").click();
     await page.locator("#pairButton").click();
     await page.waitForTimeout(350);
     await expect(page.locator("#replaceDialog")).toBeVisible();
     await fits(page, "question");
   });
+
+test("the ending and everything a rival says fit every size", async ({ page }) => {
+  const { action, storage } = oneMoveBefore(0, { mode: "cpu", rival: "cola", layout: 0 });
+  await open(page, { ...won(["melon-0", "soda-0", "grape-0"]), ...storage });
+  await page.locator("#playButton").click();
+  await yourTurn(page);
+  for (const size of [...SIZES, ...COVERED]) {
+    await resize(page, size);
+    for (const { id } of RIVALS)
+      for (const words of [TEXT.hello[id], TEXT.cheer[id], TEXT.sigh[id]]) {
+        await page.locator("#card1").evaluate((card, [name, line]) => {
+          card.classList.add("speaking");
+          card.querySelector(".name").textContent = name;
+          Object.assign(card.querySelector(".say"), { hidden: false, textContent: line });
+        }, [TEXT.names[id], words]);
+        await fits(page, `${id} at ${size}: ${words}`, 0);
+      }
+  }
+  await act(page, action);
+  await page.locator("#resultButtons .btn").first().click();
+  await expect(page.locator("#ending")).toBeVisible();
+  for (const size of [...SIZES, ...COVERED]) {
+    await resize(page, size);
+    await fits(page, `ending at ${size}`);
+  }
+});
 
 // ---- 7. Speed ---------------------------------------------------------------------------------
 

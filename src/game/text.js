@@ -37,7 +37,7 @@ export const TEXT = breakable({
   sigh: {
     melon: "つよいなあ。また滑ろうね！",
     soda: "くやしい！ もう1回！",
-    grape: "その手は読めなかった…",
+    grape: "その手は|読めなかった…",
     cola: "みごとだ。きみが王者だ。",
   },
 
@@ -76,10 +76,10 @@ export const TEXT = breakable({
     undo: "もどす",
     score: (name, n) => `${name}の星 ${n}こ`,
     theirTurn: (name) => `${name}の番`,
+    /** All advice is written for a finger. */
+    forMouse: (words) => words.replace("タップ", "クリック"),
     start: "丸い印をタップ！ 先に壁を1つ|動かせるよ",
-    startKeys: "丸い印をクリック！ 先に壁を1つ|動かせるよ",
     picked: "矢印をタップして、壁をずらそう",
-    pickedKeys: "矢印をクリックして、壁をずらそう",
     shifted: "壁をずらした！ つぎは滑ろう",
     thinking: "考えているよ…",
     star: (name) => `${name}が星を取った！`,

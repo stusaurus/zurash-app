@@ -23,6 +23,9 @@
   --safe-l: env(safe-area-inset-left, 0px);
   /* The height that is really visible, where the browser can tell. */
   --full: 100vh;
+  /* The part that no notch, home line or bar of an app covers. */
+  --wide: calc(100vw - var(--safe-l) - var(--safe-r));
+  --high: calc(var(--full) - var(--safe-t) - var(--safe-b));
   color-scheme: light;
 }
 @supports (height: 100dvh) { :root { --full: 100dvh; } }
@@ -120,9 +123,14 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 @keyframes spin { to { rotate: 360deg; } }
 
 .title { padding: 0 0 calc(10px + var(--safe-b)); grid-template-rows: auto minmax(0, 1fr) auto auto; justify-items: center; }
-.logo { width: 100%; line-height: 0; }
+.logo { --tall: min(55.5vw, 31vh); width: 100%; padding-top: var(--safe-t); line-height: 0; }
+/* Behind the bar of an app the sky goes on, starting from the colours of the picture's upper edge. */
+.logo::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: var(--safe-t);
+  background: linear-gradient(#1c8fe8 25%, #1c8fe800), linear-gradient(90deg, #188ce3, #1a91e9, #1d91e7, #198ce4, #198ce6, #2292e7, #2c9aeb, #35a0ed, #37a1ef, #36a0f0, #39a2f1, #41a5f1, #46a8f3, #55aff3, #6bb9f6, #79c4f9, #84c9fb, #8ccffb, #9bd7fb, #fcfcfc, #fcfbfc) 47.5% 0 / max(100%, var(--tall) * 2.5006) 100% no-repeat;
+}
 .logo img {
-  width: 100%; height: calc(min(55.5vw, 31vh) + var(--safe-t)); object-fit: cover; object-position: 47.5% 0;
+  position: relative; width: 100%; height: var(--tall); object-fit: cover; object-position: 47.5% 0;
   -webkit-mask-image: linear-gradient(#000 80%, transparent); mask-image: linear-gradient(#000 80%, transparent);
 }
 .heroes { position: relative; display: grid; place-items: end center; min-height: 0; width: 100%; padding-bottom: 6px; }
@@ -180,7 +188,7 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 
 .match {
   --rest: 252px;
-  --board: min(100vw - 10px, var(--full) - var(--rest) - var(--safe-t) - var(--safe-b));
+  --board: min(var(--wide) - 10px, var(--high) - var(--rest));
   grid-template: "bar bar" auto "them them" auto "board board" auto "coach coach" auto "us undo" auto / minmax(0, 1fr) auto;
   gap: 6px 10px; align-content: space-evenly; justify-content: center;
   background: linear-gradient(#0c3a7a66, #0c3a7a14 22%, #0c3a7a14 74%, #0c3a7a66);
@@ -211,10 +219,9 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .us .stars { gap: 2px; }
 .us .stars i { width: clamp(24px, 7.3vw, 31px); height: clamp(24px, 7.3vw, 31px); }
 .say {
-  position: absolute; z-index: 5; right: 8px; top: 50%; translate: 0 -50%; padding: 5px 13px 6px; border-radius: 16px; border: 3px solid var(--line);
-  background: #fff; font-size: clamp(13px, 3.8vw, 16px); white-space: nowrap; animation: pop .22s ease-out;
+  position: relative; z-index: 5; margin-left: auto; padding: 4px 13px 5px; border-radius: 16px; border: 3px solid var(--line);
+  background: #fff; font-size: clamp(13px, 3.8vw, 16px); line-height: 1.2; text-align: center; animation: pop .22s ease-out;
 }
-.card.speaking :is(.level, .stars) { visibility: hidden; }
 .say::before { content: ""; position: absolute; left: -9px; top: calc(50% - 7px); width: 13px; height: 13px; border: solid var(--line); border-width: 0 0 3px 3px; background: #fff; rotate: 45deg; }
 @keyframes pop { from { scale: .6; opacity: 0; } }
 
@@ -321,7 +328,7 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 /* ---- Panels --------------------------------------------------------------------------------------------- */
 
 .panel {
-  width: min(100vw - 24px, 420px); max-width: none; max-height: calc(var(--full) - 16px); margin: auto; padding: 18px 18px 20px; overflow: auto;
+  inset: var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l); width: min(var(--wide) - 24px, 420px); max-width: none; max-height: calc(var(--high) - 16px); margin: auto; padding: 18px 18px 20px; overflow: auto;
   border: 4px solid var(--line); border-radius: 28px; background: linear-gradient(#fff, #e6f4ff); color: var(--ink); text-align: center;
   box-shadow: 0 0 0 5px #fff, 0 0 0 8px var(--line), 0 18px 40px #061c40aa;
 }
@@ -421,6 +428,7 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .stars i { width: 25px; height: 25px; }
   .card { gap: 6px; }
   .them .name { font-size: 16px; }
+  .say { padding-block: 2px 3px; line-height: 1.1; }
   .prompt { min-height: 36px; padding-block: 0; }
   .takeback { min-height: 44px; }
   .match[data-kind="practice"] { --rest: 246px; }
@@ -433,7 +441,7 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 }
 @media (max-width: 340px) {
   .screen { padding-inline: calc(4px + var(--safe-l)) calc(4px + var(--safe-r)); }
-  .match { --board: min(100vw - 4px, var(--full) - var(--rest) - var(--safe-t) - var(--safe-b)); padding-inline: 2px; }
+  .match { --board: min(var(--wide) - 4px, var(--high) - var(--rest)); padding-inline: 2px; }
   .rink-button { font-size: 11px; padding-inline: 0; }
   .rinks { gap: 5px; }
   .howto { padding-block: 12px 14px; }
@@ -441,6 +449,11 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .howto .sketch { height: 46px; }
   .howto .sketch img { width: 26px; }
   .howto .sketch img.t { width: 40px; }
+}
+/* Spoken words take the place of the stars, never that of the name. */
+@media (orientation: portrait) {
+  .card.speaking .who { flex: none; padding-right: 8px; }
+  .card.speaking :is(.level, .stars) { display: none; }
 }
 /* Tablets held upright. */
 @media (orientation: portrait) and (min-width: 700px) {
@@ -480,12 +493,13 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .world { background-image: url("./assets/game/backdrop-wide.webp"); background-position: 50% 50%; }
 
   .title { grid-template: "logo logo" minmax(0, 1fr) "hero menu" auto "note note" auto / minmax(150px, 25%) minmax(0, 1fr); padding: 0 calc(14px + var(--safe-r)) calc(12px + var(--safe-b)) calc(6px + var(--safe-l)); }
-  .logo { position: absolute; inset: 0 0 auto; display: grid; justify-items: center; }
-  .logo img { width: auto; height: min(72vh, 40vw); aspect-ratio: 1983 / 793; object-fit: contain;
+  .logo { --tall: min(var(--high) * .72, var(--wide) * .4); position: absolute; inset: 0 var(--safe-r) auto var(--safe-l); width: auto; display: grid; justify-items: center; }
+  .logo::before { inset: 0 auto auto 50%; width: calc(var(--tall) * 2.5006); translate: -50% 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent); mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent); }
+  .logo img { width: auto; aspect-ratio: 1983 / 793; object-fit: contain;
     -webkit-mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent), linear-gradient(#000 78%, transparent);
     -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 13%, #000 87%, transparent), linear-gradient(#000 78%, transparent); mask-composite: intersect; }
   .heroes { grid-area: hero; align-self: end; height: auto; padding: 0; z-index: 2; }
-  .hero { height: 42vh; max-height: none; translate: 0 6%; }
+  .hero { height: calc(var(--high) * .42); max-height: none; translate: 0 6%; }
   .title .menu { grid-area: menu; align-self: end; z-index: 2; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; width: 100%; gap: 9px 10px; }
   .title .big { min-width: 34%; }
   .title .menu::before { content: ""; order: 1; flex-basis: 100%; height: 0; }
@@ -504,22 +518,24 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .rinks .rink-button { min-height: 62px; font-size: clamp(11px, 1.05vw, 14px); }
 
   .match {
-    --board: min(var(--full) - 10px - var(--safe-t) - var(--safe-b), 100vw - 400px);
-    grid-template: "bar board them" auto ". board them" minmax(0, 1fr) "us board them" auto "coach board them" auto "undo board them" auto ". board them" minmax(0, 1.4fr) / minmax(170px, 290px) auto minmax(170px, 290px);
-    gap: 6px 16px; align-content: center; height: 100%; padding-block: 5px;
+    --board: min(var(--high) - 10px, var(--wide) - 400px);
+    grid-template: "bar board them" auto ". board them" minmax(0, 1fr) "us board them" minmax(0, auto) "coach board them" auto "undo board them" auto ". board them" minmax(0, 1.4fr) / minmax(170px, 290px) auto minmax(170px, 290px);
+    gap: 6px 16px; align-content: center; height: 100%; padding-block: calc(5px + var(--safe-t)) calc(5px + var(--safe-b));
     background: linear-gradient(90deg, #0c3a7a55, #0c3a7a11 30%, #0c3a7a11 70%, #0c3a7a55);
   }
   .match .bar { width: 100%; }
-  .match .bar h2 { font-size: clamp(14px, 1.55vw, 20px); }
-  .card { flex-direction: column; justify-content: center; height: auto; max-height: 460px; align-self: center; width: 100%; gap: 4px; padding: 8px 8px 10px; border-radius: 26px; }
-  .card .who { flex: none; justify-content: center; flex-wrap: wrap; }
-  .card .face { width: min(100%, 38vh, 250px); height: auto; aspect-ratio: 1.150; border-radius: 0; overflow: visible; background: none; }
+  /* The name of the rink stands between the buttons, or not at all: without room it wraps out of sight. */
+  .match .bar h2 { display: flex; flex-wrap: wrap; justify-content: center; height: 36px; padding: 4px 3px; overflow: hidden; font-size: clamp(14px, 1.55vw, 20px); line-height: 28px; }
+  .match .bar h2::before { content: ""; width: 1px; height: 100%; }
+  /* When a column gets tight, the portrait is what becomes smaller. */
+  .card { flex-direction: column; justify-content: center; height: auto; min-height: 0; max-height: min(460px, 100%); align-self: center; width: 100%; gap: 4px; padding: 8px 8px 10px; border-radius: 26px; }
+  .card .who, .card .stars { flex: none; justify-content: center; flex-wrap: wrap; }
+  .card .face { flex: 0 1 auto; min-height: 0; width: min(100%, var(--high) * .38, 250px); height: auto; aspect-ratio: 1.150; border-radius: 0; overflow: visible; background: none; }
   .card .face img { inset: -8% 0 0; width: 100%; height: 116%; object-fit: contain; }
   .them .face img { transform: scaleX(-1); }
   .match .stars i { width: clamp(28px, 7.5vh, 52px); height: clamp(28px, 7.5vh, 52px); }
   .match .name { font-size: clamp(17px, 3.6vh, 26px); }
-  .say { right: auto; left: 50%; top: auto; bottom: calc(100% + 10px); translate: -50% 0; font-size: clamp(13px, 1.6vw, 19px); white-space: normal; width: max-content; max-width: 100%; text-align: center; }
-  .card.speaking :is(.level, .stars) { visibility: visible; }
+  .say { position: absolute; left: 50%; bottom: calc(100% + 10px); translate: -50% 0; margin: 0; font-size: clamp(13px, 1.6vw, 19px); width: max-content; max-width: 100%; }
   .say::before { left: calc(50% - 7px); top: 100%; margin-top: -4px; border-width: 0 3px 3px 0; }
   .prompt { font-size: clamp(14px, 1.55vw, 24px); min-height: 62px; }
   .takeback { width: 100%; }
@@ -532,22 +548,22 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .match[data-kind="practice"] #lessonNext { grid-column: 1; }
   .match[data-kind="practice"] .skip { grid-area: skip; justify-self: stretch; }
 
-  .result { width: min(100vw - 24px, 680px); display: none; }
+  .result { width: min(var(--wide) - 24px, 680px); display: none; }
   /* Not a grid: Safari would stretch that to the full height of the screen. */
   .result[open] { display: flex; align-items: center; padding-block: 14px; }
   .result .body { flex: 1; min-width: 0; }
-  .result .pose { flex: 0 0 38%; height: min(250px, var(--full) * .58); }
+  .result .pose { flex: 0 0 38%; height: min(250px, var(--high) * .58); }
   .result .pose img { height: auto; width: 116%; left: 46%; }
   .rays { inset: -14px 0 -16px -18px; border-radius: 23px 0 0 23px; }
   .rays::before { top: 54%; }
-  .howto { width: min(100vw - 24px, 760px); }
+  .howto { width: min(var(--wide) - 24px, 760px); }
   .howto ol { grid-template-columns: 1fr 1fr; gap: 8px 16px; }
   .howto .buttons, #menuDialog .buttons { grid-template-columns: 1fr 1fr; }
-  #menuDialog { width: min(100vw - 24px, 560px); }
+  #menuDialog { width: min(var(--wide) - 24px, 560px); }
   #menuDialog .buttons .btn:first-child { grid-column: 1 / -1; }
 
   .ending { grid-template: minmax(0, 1fr) / minmax(0, 1.25fr) minmax(280px, 1fr); align-items: center; padding-inline: calc(16px + var(--safe-l)) calc(24px + var(--safe-r)); gap: 12px; }
-  .podium { align-self: center; width: min(100%, 118vh); }
+  .podium { align-self: center; width: min(100%, var(--high) * 1.1); }
   .ending h2 { font-size: clamp(20px, 2.9vw, 36px); }
 }
 @media (orientation: landscape) and (max-height: 480px) {
@@ -566,8 +582,13 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .title .big { min-height: 54px; font-size: 23px; }
   .title .btn:not(.big) { min-height: 44px; font-size: 15px; }
   .ending .scroll { gap: 3px; padding: 10px 14px 14px; font-size: 14px; }
+  .match { --board: min(var(--high) - 10px, var(--wide) - 336px); column-gap: 10px; }
+  .match:not([data-kind="practice"]) { grid-template-columns: minmax(148px, 290px) auto minmax(148px, 290px); }
   .match .card { padding-block: 3px 7px; }
   .match .prompt { min-height: 46px; }
+  .rival-list { gap: 10px; }
+  .rival { padding-inline: 7px; }
+  .rinks { gap: 5px; }
   .rival .who b { font-size: 18px; }
   .rival .rink-button { min-height: 54px; }
   .rival .rink-button span { display: none; }
@@ -621,11 +642,10 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
   .rival-list { gap: 8px; }
   .rival { padding-inline: 4px; }
   .rinks { gap: 4px; }
-  .match { --board: min(var(--full) - 10px - var(--safe-t) - var(--safe-b), 100vw - 336px - var(--safe-l) - var(--safe-r)); column-gap: 10px; }
+  .match { --board: min(var(--high) - 10px, var(--wide) - 336px); column-gap: 10px; }
   .match:not([data-kind="practice"]) { grid-template-columns: minmax(148px, 1fr) auto minmax(148px, 1fr); }
-  .match:not([data-kind="practice"]) .bar h2 { visibility: hidden; }
   .match:not([data-kind="practice"]) .prompt { font-size: clamp(12px, 1.85vw, 14px); }
-  .card .face { width: min(100%, 31vh); }
+  .card .face { width: min(100%, var(--high) * .31); }
   .rival .who { gap: 4px; }
   .rival .who b { font-size: 15px; white-space: nowrap; }
   .rival .who small { padding-inline: 6px; font-size: 11px; }
