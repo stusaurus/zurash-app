@@ -1,0 +1,156 @@
+// All sounds are synthesised, so there is nothing to download or to license.
+// Every recipe takes (context, output, start time) and can therefore also be
+// rendered offline, which is how the tests check loudness and length.
+
+function noise(context) {
+  const cached = noise.cache.get(context);
+  if (cached) return cached;
+  const buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  noise.cache.set(context, buffer);
+  return buffer;
+}
+noise.cache = new WeakMap();
+
+/** A gain that rises to a peak and falls away to silence. */
+function envelope(context, out, at, { attack = 0.005, hold = 0, fall = 0.2, peak = 0.2 }) {
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(peak, at + attack);
+  gain.gain.setValueAtTime(peak, at + attack + hold);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + attack + hold + fall);
+  gain.connect(out);
+  return gain;
+}
+
+function tone(context, out, at, { from, to = from, type = "sine", glide = 0.05, ...shape }) {
+  const oscillator = context.createOscillator();
+  oscillator.type = type;
+  oscillator.frequency.setValueAtTime(from, at);
+  if (to !== from) oscillator.frequency.exponentialRampToValueAtTime(to, at + glide);
+  oscillator.connect(envelope(context, out, at, shape));
+  oscillator.start(at);
+  oscillator.stop(at + (shape.attack ?? 0.005) + (shape.hold ?? 0) + (shape.fall ?? 0.2) + 0.03);
+}
+
+function hiss(context, out, at, { filter = "bandpass", sweep, q = 1, ...shape }) {
+  const source = context.createBufferSource();
+  source.buffer = noise(context);
+  source.loop = true;
+  const tint = context.createBiquadFilter();
+  tint.type = filter;
+  tint.Q.value = q;
+  const length = (shape.attack ?? 0.005) + (shape.hold ?? 0) + (shape.fall ?? 0.2);
+  sweep.forEach((hz, i) => {
+    const when = at + (length * i) / Math.max(1, sweep.length - 1);
+    if (i === 0) tint.frequency.setValueAtTime(hz, when);
+    else tint.frequency.linearRampToValueAtTime(hz, when);
+  });
+  source.connect(tint).connect(envelope(context, out, at, shape));
+  source.start(at, Math.random() * 0.5);
+  source.stop(at + length + 0.03);
+}
+
+/** A small glass bell: a fundamental with two quieter, shorter partials. */
+function bell(context, out, at, hz, peak = 0.14, fall = 0.45) {
+  tone(context, out, at, { from: hz, peak, fall, attack: 0.004 });
+  tone(context, out, at, { from: hz * 2.01, peak: peak * 0.32, fall: fall * 0.55, attack: 0.003 });
+  tone(context, out, at, { from: hz * 3.9, peak: peak * 0.10, fall: fall * 0.25, attack: 0.002 });
+}
+
+const C5 = 523.25, E5 = 659.26, G5 = 783.99, A5 = 880, C6 = 1046.5, D6 = 1174.7,
+  E6 = 1318.5, G6 = 1568, C7 = 2093, E7 = 2637;
+
+export const RECIPES = {
+  button(c, out, t) {
+    tone(c, out, t, { from: 620, to: 930, glide: 0.05, peak: 0.16, fall: 0.09 });
+    hiss(c, out, t, { filter: "highpass", sweep: [4500], peak: 0.03, fall: 0.03 });
+  },
+  pick(c, out, t) {
+    bell(c, out, t, 1480, 0.10, 0.14);
+  },
+  refuse(c, out, t) {
+    tone(c, out, t, { from: 230, to: 185, type: "triangle", peak: 0.22, fall: 0.08 });
+    tone(c, out, t + 0.1, { from: 200, to: 150, type: "triangle", peak: 0.2, fall: 0.1 });
+  },
+  wall(c, out, t) {
+    hiss(c, out, t, { sweep: [700, 1150, 520], q: 1.4, attack: 0.03, hold: 0.1, fall: 0.13, peak: 0.5 });
+    hiss(c, out, t, { filter: "highpass", sweep: [5200, 3600], attack: 0.03, hold: 0.07, fall: 0.12, peak: 0.05 });
+    tone(c, out, t + 0.21, { from: 175, to: 82, glide: 0.08, peak: 0.42, fall: 0.13 });
+    bell(c, out, t + 0.215, 2350, 0.04, 0.12);
+  },
+  slide(c, out, t, seconds = 0.35) {
+    hiss(c, out, t, { sweep: [900, 2500, 1700], q: 0.8, attack: 0.05, hold: seconds * 0.55, fall: seconds * 0.4, peak: 0.3 });
+    hiss(c, out, t, { filter: "highpass", sweep: [6500, 5200], attack: 0.03, hold: seconds * 0.6, fall: seconds * 0.35, peak: 0.05 });
+  },
+  stop(c, out, t) {
+    hiss(c, out, t, { filter: "highpass", sweep: [2600, 4200], peak: 0.17, attack: 0.004, fall: 0.12 });
+    tone(c, out, t, { from: 150, to: 72, glide: 0.07, peak: 0.42, fall: 0.12 });
+  },
+  star(c, out, t) {
+    [C6, E6, G6, C7].forEach((hz, i) => bell(c, out, t + i * 0.065, hz, 0.15 + i * 0.012, 0.42));
+  },
+  theirs(c, out, t) {
+    [G5, E5, C5 * 1.1892].forEach((hz, i) => bell(c, out, t + i * 0.09, hz, 0.14, 0.3));
+  },
+  win(c, out, t) {
+    [[C5, 0], [E5, 0.12], [G5, 0.24], [C6, 0.36], [G5, 0.54], [C6, 0.66]].forEach(([hz, d]) => {
+      tone(c, out, t + d, { from: hz, type: "triangle", peak: 0.2, attack: 0.01, hold: 0.05, fall: 0.2 });
+      bell(c, out, t + d, hz * 2, 0.06, 0.3);
+    });
+    [C5, E5, G5, C6].forEach((hz) =>
+      tone(c, out, t + 0.82, { from: hz, type: "triangle", peak: 0.12, attack: 0.02, hold: 0.3, fall: 0.7 }));
+    [E6, G6, C7, E7].forEach((hz, i) => bell(c, out, t + 0.86 + i * 0.07, hz, 0.07, 0.6));
+  },
+  lose(c, out, t) {
+    [[A5 / 2, 0], [G5 / 2, 0.24], [E5 / 2, 0.48]].forEach(([hz, d], i) =>
+      tone(c, out, t + d, { from: hz, to: hz * 0.97, glide: 0.2, type: "triangle", peak: 0.24, attack: 0.02, hold: 0.08, fall: i === 2 ? 0.6 : 0.16 }));
+  },
+  crystal(c, out, t) {
+    [G6, C7, D6 * 2, E7].forEach((hz, i) => bell(c, out, t + i * 0.085, hz, 0.085, 0.7));
+    hiss(c, out, t, { filter: "highpass", sweep: [6000, 9000], attack: 0.08, hold: 0.1, fall: 0.4, peak: 0.03 });
+  },
+};
+
+export function createSound({ enabled = () => true } = {}) {
+  const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+  let context = null;
+  let output = null;
+
+  /** Must first run inside a tap or key press; browsers stay silent before. */
+  function unlock() {
+    if (!Context || !enabled()) return;
+    try {
+      if (!context) {
+        context = new Context();
+        const limiter = context.createDynamicsCompressor();
+        limiter.threshold.value = -14;
+        limiter.ratio.value = 6;
+        output = context.createGain();
+        output.gain.value = 0.8;
+        output.connect(limiter).connect(context.destination);
+      }
+      if (context.state !== "running" && !document.hidden) context.resume().catch(() => {});
+    } catch {
+      context = null; // Sound is a bonus: never let it stop the game.
+    }
+  }
+
+  function play(name, ...options) {
+    if (!context || !enabled() || document.hidden || context.state !== "running") return;
+    try {
+      RECIPES[name](context, output, context.currentTime + 0.005, ...options);
+    } catch { /* see unlock */ }
+  }
+
+  if (typeof document !== "undefined") {
+    for (const type of ["pointerdown", "pointerup", "keydown"])
+      document.addEventListener(type, unlock, { capture: true, passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (!context) return;
+      (document.hidden ? context.suspend() : enabled() ? context.resume() : Promise.resolve()).catch(() => {});
+    });
+  }
+  return { play, unlock };
+}

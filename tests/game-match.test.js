@@ -1,0 +1,318 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { LAYOUTS, actions, apply, initial, key, slideOptions } from "../src/engine.js";
+import { choose, seeded } from "../src/ai.js";
+import { turnSeed } from "../src/cpu-seed.js";
+import {
+  canUndo, createMatch, isOver, isRivalTurn, playAction, playSlide, restore,
+  seenPositions, serialize, shiftWall, slideMoves, undo, wallMoves,
+} from "../src/game/match.js";
+import {
+  CRYSTALS, RINKS, RIVALS, allBeaten, nextMatch, unlocked, winKey,
+} from "../src/game/rivals.js";
+import { LESSONS } from "../src/game/lessons.js";
+import { openSave } from "../src/game/save.js";
+import { createRivalBrain } from "../src/game/rival-brain.js";
+
+const cpuMatch = (options = {}) =>
+  createMatch({ mode: "cpu", rival: "soda", layout: 0, seed: 7, ...options });
+
+function playOut(match, rng, plies = Infinity) {
+  for (let i = 0; i < plies && !isOver(match); i++) {
+    const all = actions(match.base);
+    match = playAction(match, all[Math.floor(rng() * all.length)]);
+  }
+  return match;
+}
+
+test("rivals use the four official levels on the three official rinks", () => {
+  assert.deepEqual(RIVALS.map((r) => r.level), ["random", "greedy", "search", "strong"]);
+  assert.equal(new Set(RIVALS.map((r) => r.color)).size, 4);
+  assert.ok(!RIVALS.some((r) => r.color === "orange"));
+  assert.deepEqual(RINKS.map((r) => r.name), LAYOUTS.slice(0, 3).map((l) => l.name));
+  assert.equal(CRYSTALS, 12);
+});
+
+test("one win on any rink brings the next rival and four wins finish the story", () => {
+  const wins = new Set();
+  assert.deepEqual(RIVALS.map((_, i) => unlocked(wins, i)), [true, false, false, false]);
+  for (const [i, rival] of RIVALS.entries()) {
+    assert.equal(nextMatch(wins).rival, rival.id);
+    assert.equal(allBeaten(wins), false);
+    wins.add(winKey(rival.id, i % 3));
+    if (i < 3) assert.equal(unlocked(wins, i + 1), true);
+  }
+  assert.equal(allBeaten(wins), true);
+  // Afterwards the suggestions fill in the missing crystals, one each.
+  const visited = new Set();
+  while (wins.size < CRYSTALS) {
+    const { rival, layout } = nextMatch(wins);
+    const id = winKey(rival, layout);
+    assert.ok(!wins.has(id) && !visited.has(id));
+    visited.add(id);
+    wins.add(id);
+  }
+  assert.ok(RIVALS.some((r) => r.id === nextMatch(wins).rival));
+});
+
+test("a turn follows the engine exactly, with and without a wall shift", () => {
+  const rng = seeded(11);
+  for (const { layout } of RINKS) {
+    let match = cpuMatch({ layout });
+    let state = initial(layout, 0);
+    for (let i = 0; i < 40 && !isOver(match); i++) {
+      const all = actions(state);
+      const action = all[Math.floor(rng() * all.length)];
+      if (action.wall) {
+        match = shiftWall(match, action.wall);
+        assert.equal(wallMoves(match).length, 0, "only one wall per turn");
+        assert.throws(() => shiftWall(match, action.wall));
+      }
+      assert.deepEqual(slideMoves(match), slideOptions(match.state));
+      match = playSlide(match, action.dir);
+      state = apply(state, action);
+      assert.deepEqual(match.base, state);
+      assert.equal(match.shifted, null);
+    }
+  }
+});
+
+test("undo first restores the wall and then returns to your own previous turn", () => {
+  let match = cpuMatch();
+  assert.equal(canUndo(match), false);
+  assert.equal(undo(match), match);
+  const wall = wallMoves(match)[0];
+  const shifted = shiftWall(match, wall);
+  assert.ok(canUndo(shifted));
+  assert.deepEqual(undo(shifted).state, match.state);
+
+  const start = match.base;
+  match = playSlide(shifted, slideMoves(shifted)[0].dir);
+  assert.ok(isRivalTurn(match));
+  match = playAction(match, actions(match.base)[0]);
+  assert.equal(match.base.turn, 0);
+  assert.deepEqual(undo(match).base, start);
+  assert.equal(undo(match).log.length, 0);
+
+  // Two people take back one turn at a time.
+  let pair = createMatch({ mode: "pair", layout: 1, seed: 1 });
+  const first = pair.base;
+  pair = playSlide(pair, slideMoves(pair)[0].dir);
+  const second = pair.base;
+  pair = playSlide(pair, slideMoves(pair)[0].dir);
+  assert.deepEqual(undo(pair).base, second);
+  assert.deepEqual(undo(undo(pair)).base, first);
+});
+
+test("undo also works from a lost match, and never on the rival's behalf", () => {
+  const rng = seeded(5);
+  let match;
+  do match = playOut(cpuMatch({ seed: Math.floor(rng() * 1e6) }), rng);
+  while (match.base.winner !== 1);
+  const back = undo(match);
+  assert.equal(isOver(back), false);
+  assert.equal(back.base.turn, 0);
+  assert.equal(isRivalTurn(back), false);
+  // When the rival opens, there is nothing of yours to take back yet.
+  let opened = cpuMatch({ starter: 1 });
+  opened = playAction(opened, actions(opened.base)[0]);
+  assert.equal(opened.base.turn, 0);
+  assert.equal(canUndo(opened), false);
+});
+
+test("a saved match comes back exactly, including a wall already shifted", () => {
+  const rng = seeded(21);
+  for (const mode of ["cpu", "pair"]) {
+    for (let plies = 0; plies < 9; plies++) {
+      let match = playOut(
+        createMatch({ mode, rival: mode === "cpu" ? "cola" : null, layout: 2, seed: 99 }),
+        rng, plies,
+      );
+      if (isOver(match)) continue;
+      const wall = wallMoves(match)[0];
+      for (const saved of [match, shiftWall(match, wall)]) {
+        const again = restore(JSON.parse(JSON.stringify(serialize(saved))));
+        assert.deepEqual(again, saved);
+        assert.deepEqual(undo(again), undo(saved));
+      }
+    }
+  }
+});
+
+test("a damaged or finished save is dropped instead of breaking the game", () => {
+  const good = serialize(playOut(cpuMatch(), seeded(3), 4));
+  assert.ok(restore(good));
+  const broken = [
+    null, undefined, 1, "x", [], {},
+    { ...good, version: 2 }, { ...good, mode: "net" }, { ...good, rival: "nobody" },
+    { ...good, layout: 3 }, { ...good, layout: 99 }, { ...good, starter: 5 },
+    { ...good, seed: "a" }, { ...good, log: null },
+    { ...good, log: [{ wall: null, dir: 9 }] },
+    { ...good, log: [...good.log, { wall: { wall: 0, to: 0 }, dir: 0 }] },
+    { ...good, shifted: { wall: 77, to: 3 } },
+    { ...good, mode: "pair" },
+  ];
+  for (const data of broken) assert.equal(restore(data), null, JSON.stringify(data));
+  const over = playOut(cpuMatch(), seeded(4));
+  assert.ok(isOver(over));
+  assert.equal(restore(serialize(over)), null);
+});
+
+test("random play never reaches a position without a legal action", () => {
+  const rng = seeded(77);
+  let plies = 0;
+  for (let game = 0; game < 60; game++) {
+    let match = createMatch({ mode: "pair", layout: game % 3, seed: 1 });
+    for (let i = 0; i < 60 && !isOver(match); i++) {
+      const all = actions(match.base);
+      assert.ok(all.length > 0);
+      match = playAction(match, all[Math.floor(rng() * all.length)]);
+      plies++;
+    }
+  }
+  assert.ok(plies > 600);
+});
+
+test("each lesson is solved by its answer, and only the wall makes lesson two work", () => {
+  for (const { id, board, answer } of LESSONS) {
+    const start = initial(board, 0);
+    assert.equal(apply(start, answer).scores[0], 1, id);
+    const plain = slideOptions(start).map(({ dir }) => apply(start, { wall: null, dir }).scores[0]);
+    assert.equal(plain.includes(1), id !== "wall", id);
+  }
+  const [, wall] = LESSONS;
+  const start = initial(wall.board, 0);
+  const passed = slideOptions(start).find((m) => m.dir === wall.answer.dir);
+  assert.ok(passed.to > wall.board.stars[0], "the first slide passes over the star");
+});
+
+function fakeStorage(limit = Infinity) {
+  const data = new Map();
+  let writes = 0;
+  return {
+    data,
+    getItem: (k) => data.get(k) ?? null,
+    setItem(k, v) { if (++writes > limit) throw Error("QuotaExceeded"); data.set(k, String(v)); },
+    removeItem: (k) => { data.delete(k); },
+  };
+}
+
+test("progress lasts, never shrinks, and ignores what it does not know", () => {
+  const storage = fakeStorage();
+  const save = openSave(storage);
+  assert.equal(save.lasting, true);
+  assert.equal(save.addWin("melon", 0), true);
+  assert.equal(save.addWin("melon", 0), false, "a second win is not a second crystal");
+  save.markPracticed();
+  // A second tab wins somewhere else; both wins survive.
+  const other = openSave(storage);
+  other.addWin("soda", 2);
+  save.addWin("melon", 1);
+  const later = openSave(storage);
+  assert.deepEqual([...later.wins].sort(), ["melon-0", "melon-1", "soda-2"]);
+  assert.equal(later.practiced, true);
+  storage.setItem("zurash-game-progress-v1", '{"wins":["melon-0","ghost-7",3],"crowned":"yes"}');
+  const cleaned = openSave(storage);
+  assert.deepEqual([...cleaned.wins], ["melon-0"]);
+  assert.equal(cleaned.crowned, false);
+  storage.setItem("zurash-game-progress-v1", "{broken");
+  assert.equal(openSave(storage).wins.size, 0);
+});
+
+test("a match in progress is kept and dropped; settings survive a reset", () => {
+  const storage = fakeStorage();
+  const save = openSave(storage);
+  assert.equal(save.loadMatch(), null);
+  const match = playOut(cpuMatch(), seeded(8), 3);
+  save.keepMatch(match);
+  assert.deepEqual(openSave(storage).loadMatch(), match);
+  save.changeSettings({ sound: false, motion: "calm" });
+  save.addWin("melon", 0);
+  save.reset();
+  const fresh = openSave(storage);
+  assert.equal(fresh.loadMatch(), null);
+  assert.equal(fresh.wins.size, 0);
+  assert.deepEqual(fresh.settings, { sound: false, motion: "calm" });
+  assert.ok([...storage.data.keys()].every((k) => k.startsWith("zurash-game-")));
+});
+
+test("a device without storage, or one that fills up, still plays on", () => {
+  const save = openSave(null);
+  assert.equal(save.lasting, false);
+  save.addWin("melon", 0);
+  save.keepMatch(cpuMatch());
+  assert.ok(save.wins.has("melon-0"));
+  assert.ok(save.loadMatch());
+  const full = openSave(fakeStorage(1));
+  full.addWin("melon", 0);
+  assert.equal(full.lasting, true);
+  full.addWin("soda", 0);
+  assert.equal(full.lasting, false);
+  assert.deepEqual([...full.wins].sort(), ["melon-0", "soda-0"]);
+});
+
+const legal = (state, action) =>
+  actions(state).some((a) => a.dir === action.dir &&
+    a.wall?.wall === action.wall?.wall && a.wall?.to === action.wall?.to);
+class FakeWorker {
+  constructor(answer) { this.answer = answer; this.dead = false; FakeWorker.all.push(this); }
+  postMessage(data) { this.asked = data; queueMicrotask(() => this.answer(this, data)); }
+  terminate() { this.dead = true; }
+}
+FakeWorker.all = [];
+
+test("the rival's answer from the Worker is used when it is legal", async () => {
+  const match = playAction(cpuMatch(), actions(cpuMatch().base)[0]);
+  const wanted = actions(match.base).at(-1);
+  const brain = createRivalBrain({
+    spawn: () => new FakeWorker((w, { id }) => w.onmessage({ data: { id, action: wanted } })),
+  });
+  assert.deepEqual(await brain.think(match), wanted);
+  const { asked } = FakeWorker.all.at(-1);
+  assert.equal(asked.level, "greedy");
+  assert.equal(asked.seed, 7);
+  assert.deepEqual(new Map(asked.history), seenPositions(match));
+  assert.equal(new Map(asked.history).get(key(match.base)), 1);
+});
+
+test("without a working Worker the rival plays the very same move", async () => {
+  for (const rival of RIVALS) {
+    const start = cpuMatch({ rival: rival.id, seed: 1234 });
+    const match = playAction(start, actions(start.base)[2]);
+    const expected = choose(match.base, {
+      level: rival.level,
+      seen: seenPositions(match),
+      rng: seeded(turnSeed(1234, match.base.ply)),
+    });
+    for (const spawn of [
+      () => { throw Error("blocked"); },
+      () => new FakeWorker((w) => w.onerror({})),
+      () => new FakeWorker((w, { id }) => w.onmessage({ data: { id, error: "boom" } })),
+      () => new FakeWorker((w, { id }) => w.onmessage({ data: { id, action: { wall: null, dir: 77 } } })),
+    ]) assert.deepEqual(await createRivalBrain({ spawn }).think(match), expected);
+  }
+});
+
+test("a silent Worker is replaced in time and late or cancelled answers are ignored", async () => {
+  const match = playAction(cpuMatch(), actions(cpuMatch().base)[1]);
+  const silent = createRivalBrain({ timeout: 20, spawn: () => new FakeWorker(() => {}) });
+  const action = await silent.think(match);
+  assert.ok(legal(match.base, action));
+  assert.equal(FakeWorker.all.at(-1).dead, true);
+
+  let worker;
+  const brain = createRivalBrain({ timeout: 200, spawn: () => (worker = new FakeWorker(() => {})) });
+  const first = brain.think(match);
+  const firstId = worker.asked.id;
+  const second = brain.think(match);
+  assert.equal(await first, null, "the older request is cancelled");
+  const wanted = actions(match.base)[3];
+  worker.onmessage({ data: { id: firstId, action: actions(match.base)[0] } });
+  worker.onmessage({ data: { id: worker.asked.id, action: wanted } });
+  assert.deepEqual(await second, wanted);
+  worker.onmessage({ data: { id: worker.asked.id, action: actions(match.base)[0] } });
+  const third = brain.think(match);
+  brain.stop();
+  assert.equal(await third, null);
+  assert.equal(worker.dead, true);
+});
