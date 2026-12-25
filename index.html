@@ -11,6 +11,52 @@
   <link rel="preload" href="./assets/game/zurash-rounded-900.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./game.css">
   <link rel="stylesheet" href="./house.css">
+  <!-- Every module that main.js leads to, so that they need not be found out one after the other (tests/game-start.test.js) -->
+  <link rel="modulepreload" href="./src/ai.js">
+  <link rel="modulepreload" href="./src/cpu-seed.js">
+  <link rel="modulepreload" href="./src/engine.js">
+  <link rel="modulepreload" href="./src/game/advice.js">
+  <link rel="modulepreload" href="./src/game/board.js">
+  <link rel="modulepreload" href="./src/game/flight.js">
+  <link rel="modulepreload" href="./src/game/house.js">
+  <link rel="modulepreload" href="./src/game/lessons.js">
+  <link rel="modulepreload" href="./src/game/match.js">
+  <link rel="modulepreload" href="./src/game/passage.js">
+  <link rel="modulepreload" href="./src/game/pictures.js">
+  <link rel="modulepreload" href="./src/game/puzzle-table.js">
+  <link rel="modulepreload" href="./src/game/puzzle.js">
+  <link rel="modulepreload" href="./src/game/rival-brain.js">
+  <link rel="modulepreload" href="./src/game/rivals.js">
+  <link rel="modulepreload" href="./src/game/save.js">
+  <link rel="modulepreload" href="./src/game/snow.js">
+  <link rel="modulepreload" href="./src/game/sound.js">
+  <link rel="modulepreload" href="./src/game/stages.js">
+  <link rel="modulepreload" href="./src/game/story.js">
+  <link rel="modulepreload" href="./src/game/table.js">
+  <link rel="modulepreload" href="./src/game/text.js">
+  <link rel="modulepreload" href="./src/game/touch.js">
+  <link rel="modulepreload" href="./src/game/waiting.js">
+  <link rel="modulepreload" href="./src/geometry.js">
+  <link rel="modulepreload" href="./src/house-art.js">
+  <link rel="modulepreload" href="./src/house-expansion-art.js">
+  <link rel="modulepreload" href="./src/house-furniture-contact.js">
+  <link rel="modulepreload" href="./src/house-interior-wear.js">
+  <link rel="modulepreload" href="./src/house-layered-art.js">
+  <link rel="modulepreload" href="./src/house-room-legacy.js">
+  <link rel="modulepreload" href="./src/house-scenes.js">
+  <link rel="modulepreload" href="./src/learning.js">
+  <link rel="modulepreload" href="./src/puzzle/campaign.js">
+  <link rel="modulepreload" href="./src/puzzle/catalog.js">
+  <link rel="modulepreload" href="./src/puzzle/challenge-grade.js">
+  <link rel="modulepreload" href="./src/puzzle/chapter-one-challenges.js">
+  <link rel="modulepreload" href="./src/puzzle/engine.js">
+  <link rel="modulepreload" href="./src/puzzle/house-designs.js">
+  <link rel="modulepreload" href="./src/puzzle/house.js">
+  <link rel="modulepreload" href="./src/puzzle/progress.js">
+  <link rel="modulepreload" href="./src/puzzle/schema.js">
+  <link rel="modulepreload" href="./src/research-layouts.js">
+  <link rel="modulepreload" href="./src/route-ai.js">
+  <link rel="modulepreload" href="./src/trial-layouts.js">
   <script type="module" src="./src/game/main.js"></script>
 </head>
 <body data-screen="boot">
@@ -91,7 +137,7 @@
     <header class="bar">
       <button id="houseBack" class="round" type="button" data-label="rivals.back"><i class="icon back"></i></button>
       <h2 id="houseTitle" tabindex="-1"></h2>
-      <p id="purse" class="purse" role="img"><img src="./assets/game/star.webp" alt=""><b></b></p>
+      <p id="purse" class="purse" role="img"><img data-src="./assets/game/star.webp" alt=""><b></b></p>
     </header>
     <nav id="rooms" class="rooms" data-label="house.rooms"></nav>
     <section id="housePanel" class="sheet"></section>
@@ -138,7 +184,7 @@
   <main id="finale" class="screen ending finale" hidden>
     <div class="frame" aria-hidden="true">
       <div id="finalePicture"></div>
-      <img class="host" src="./assets/game/triken-orange-win.webp" alt="" draggable="false">
+      <img class="host" data-src="./assets/game/triken-orange-win.webp" alt="" draggable="false">
     </div>
     <div class="scroll">
       <h2 data-text="house.finale.title" tabindex="-1"></h2>
@@ -161,11 +207,11 @@
   </dialog>
 
   <dialog id="clearDialog" class="panel result" data-outcome="win" aria-labelledby="clearTitle">
-    <div class="pose" aria-hidden="true"><span class="rays"></span><img src="./assets/game/triken-orange-win.webp" alt="" draggable="false"></div>
+    <div class="pose" aria-hidden="true"><span class="rays"></span><img data-src="./assets/game/triken-orange-win.webp" alt="" draggable="false"></div>
     <div class="body">
       <p id="clearStage" class="which"></p>
       <h2 id="clearTitle" tabindex="-1" data-text="stage.clear.title"></h2>
-      <p id="clearPrize" class="prize"><img src="./assets/game/star.webp" alt=""><b></b></p>
+      <p id="clearPrize" class="prize"><img data-src="./assets/game/star.webp" alt=""><b></b></p>
       <p id="clearNews" class="news"></p>
       <div id="clearButtons" class="buttons"></div>
     </div>

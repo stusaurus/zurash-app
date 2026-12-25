@@ -273,8 +273,9 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 /* ---- Rink ------------------------------------------------------------------------------------- */
 
 /* What sticks out of the rink for a moment must not make the screen scroll. */
-.board { position: relative; contain: layout; width: var(--board); height: var(--board); filter: drop-shadow(0 8px 10px #0b2f6666); }
-.rink { position: absolute; inset: 0; width: 100%; height: 100%; }
+.board { position: relative; contain: layout; width: var(--board); height: var(--board); }
+/* The shadow is that of the ice alone: around the whole rink it would be drawn anew with whatever moves on it. */
+.rink { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 8px 10px #0b2f6666); }
 .field { --cell: calc(var(--board) * .1275514); position: absolute; inset: 5.357%; touch-action: none; }
 .field.aiming { cursor: pointer; }
 /* A swipe may begin anywhere beside the rink as well, unless that is needed to scroll. */
@@ -290,13 +291,18 @@ button { margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .wall { cursor: default; }
 .wall img { position: absolute; left: 0; bottom: 1.5%; width: 100%; transition: filter .15s, translate .12s; }
 .wall.movable { cursor: grab; }
-.open .wall.movable img { animation: glint 2.6s ease-in-out infinite; }
-@keyframes glint { 0%, 100% { filter: drop-shadow(0 0 0 #fff0); } 50% { filter: drop-shadow(0 0 3px #fffc) brightness(1.045); } }
+/* The light around a wall comes and goes as it is: nothing has to be painted again for it. */
+.wall::before { content: ""; position: absolute; inset: -10% 7% 7%; border-radius: 20%; box-shadow: 0 0 4px 2px #fff; opacity: 0; }
+.open .wall.movable::before { animation: glint 2.6s ease-in-out infinite; }
+@keyframes glint { 50% { opacity: .9; } }
 /* What the advice calls "the glowing wall" glows without moving, too. */
-.open .wall.called img, [data-armed="glove"] .wall.movable:not(.picked) img { filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 5px #ffd34d); animation: summon .9s ease-in-out infinite; }
-@keyframes summon { 50% { translate: 0 -4%; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 9px #ffd34d); } }
+.open .wall.called::before, [data-armed="glove"] .wall.movable:not(.picked)::before { box-shadow: 0 0 4px 3px #fff, 0 0 12px 7px #ffd34d; opacity: 1; animation: shine .9s ease-in-out infinite; }
+@keyframes shine { 0%, 100% { opacity: .55; } }
+.open .wall.called img, [data-armed="glove"] .wall.movable:not(.picked) img { animation: summon .9s ease-in-out infinite; }
+@keyframes summon { 50% { translate: 0 -4%; } }
 .wall.held img, .wall.picked img { animation: none !important; translate: 0 -6%; filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 5px #ffd34d) drop-shadow(0 5px 2px #0b2f6666); }
-.picking .wall:not(.picked) img { animation: none; }
+.picking .wall:not(.picked)::before { animation: none; opacity: 0; }
+.wall:is(.held, .picked)::before { display: none; }
 .wall:focus-visible { outline-offset: -2px; border-radius: 14%; }
 
 .star { display: grid; place-items: center; }

@@ -120,7 +120,8 @@ export async function open(page, storage = {}, address = "/") {
     sessionStorage.setItem("prepared", "yes");
     for (const [name, value] of entries) localStorage.setItem(name, value);
   }, Object.entries(storage));
-  await page.goto(address);
+  // Not until everything has been fetched: the game goes on fetching what comes later while the title is there.
+  await page.goto(address, { waitUntil: "commit" });
   await titleShown(page);
 }
 

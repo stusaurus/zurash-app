@@ -6,7 +6,7 @@ import { createAttempt, preparations, slides } from "../../src/game/puzzle.js";
 import { TEXT, phrases } from "../../src/game/text.js";
 import { TASKS, beginRepair, finishRepair } from "../../src/puzzle/house.js";
 import { fingers } from "./fingers.js";
-import { expect, history, open, test, titleShown } from "./game-page.js";
+import { expect, farAway, firstSight, history, open, test, titleShown } from "./game-page.js";
 import { act, agrees, gentleRival, oneMoveBefore, saved, won, yourTurn } from "./match-page.js";
 import {
   HOUSE_WORDS, SOLUTIONS, STAGE, STAGE_WORDS, calmly, choose, enter, finished, houseShown, main, mode, onStage,
@@ -1418,3 +1418,162 @@ for (const [width, height] of [[390, 844], [320, 568], [768, 1024]])
     await page.waitForFunction(() => document.querySelector("#card0 .face img").src.endsWith("-lose.webp"));
     await expectSeen(["win", "lose"]);
   });
+
+// ---- 10. It is light ------------------------------------------------------------------------------------------------------------
+
+/**
+ * What the device has to paint again and again although nobody does anything. A finished picture is only moved about as
+ * long as nothing but these properties of it changes, and as long as nothing around it is filtered as a whole.
+ */
+const painted = (page) => page.evaluate(() => {
+  const free = ["opacity", "transform", "translate", "scale", "rotate", "offset", "computedOffset", "easing", "composite"];
+  const endless = document.getAnimations().filter((one) => one.effect.getTiming().iterations === Infinity);
+  const name = (one) => one.id || one.getAttribute("class") || one.tagName;
+  return {
+    moving: endless.length,
+    again: [...new Set(endless.flatMap(({ effect }) => {
+      const around = [];
+      for (let at = effect.target.parentElement; at; at = at.parentElement)
+        if (getComputedStyle(at).filter !== "none") around.push(`the filter of ${name(at)}`);
+      const changes = effect.getKeyframes().flatMap(Object.keys).filter((key) => !free.includes(key));
+      return [...changes, ...around].map((what) => `${name(effect.target.parentElement)}: ${what}`);
+    }))],
+  };
+});
+/** Things move, and still nothing is painted. */
+async function expectLight(page, where) {
+  const { moving, again } = await painted(page);
+  expect(moving, `${where}: something moves`).toBeGreaterThan(0);
+  expect(again, where).toEqual([]);
+}
+
+test("in a match and in every stage what moves on its own is only moved about, not painted anew", async ({ page }) => {
+  await stage(page, 10);
+  await expectLight(page, "a stage");
+  await page.locator('.tool[data-tool="ice"]').click();
+  await expect(page.locator(".socket.ready").first()).toBeVisible();
+  await expectLight(page, "with a block of ice in the hand");
+  await enter(page, 20);
+  await page.locator('.tool[data-tool="glove"]').click();
+  await expect(page.locator('#puzzleBoard .field[data-armed="glove"]')).toBeVisible();
+  await expectLight(page, "with the glove");
+  await enter(page, 30);
+  await page.locator('#puzzleBoard .stop[data-dir="1"], #puzzleBoard .stop[data-dir="2"]').first().click();
+  await onStageNow(page);
+  await expect(page.locator(".portal.ready").first()).toBeVisible();
+  await expectLight(page, "with a way through the portal");
+  await page.locator("#puzzleMenu").click();
+  await page.locator("#pauseQuit").click();
+  await page.locator("#houseBack").click();
+  await page.locator("#pairButton").click();
+  await page.locator('#pairRinks [data-layout="0"]').click();
+  await yourTurn(page);
+  await expectLight(page, "a match");
+});
+
+test("the wall that the practice speaks of glows without being painted anew", async ({ page }) => {
+  await open(page);
+  await page.locator("#playButton").click();
+  await yourTurn(page);
+  await page.locator('#board .stop[data-dir="1"]').click();
+  await page.locator("#lessonNext").click();
+  await yourTurn(page);
+  await expect(page.locator("#board .wall.called")).toBeVisible();
+  await expectLight(page, "the practice");
+});
+
+/** What the title shows, besides what makes the page itself. */
+const TITLE = /approved-logo|triken-orange-stand|mode-house|mode-match|crystal|icon-192|\.(js|css|woff2)$|\/$/;
+/** Everything that this browser has asked for and that has come, one after the other. */
+function letters(page) {
+  const post = [];
+  const path = (request) => new URL(request.url()).pathname;
+  page.on("request", (request) => post.push(["asked", path(request)]));
+  page.on("requestfinished", (request) => post.push(["there", path(request)]));
+  return post;
+}
+/** What the very first picture of the title shows, and when it was drawn. */
+const firstTitle = (page) => page.evaluate(() => new Promise((seen) => {
+  (function look() {
+    const title = document.querySelector("#title");
+    if (!title || title.hidden) return void requestAnimationFrame(look);
+    const [, scenery] = getComputedStyle(document.querySelector(".world")).backgroundImage.match(/url\("(.*)"\)/);
+    const files = performance.getEntriesByType("resource").filter(({ responseEnd }) => responseEnd > 0);
+    const shown = [scenery, ...[...title.querySelectorAll("img")].map((image) => image.src)];
+    seen({
+      missing: shown.filter((file) => !files.some(({ name }) => name === file)).map((file) => file.split("/").pop()),
+      waited: performance.now() - Math.max(...files.filter(({ name }) => shown.includes(name)).map(({ responseEnd }) => responseEnd)),
+    });
+  })();
+}));
+
+for (const [width, height, scenery] of [[390, 844, "ice-world-mobile"], [844, 390, "backdrop-wide"]]) {
+  farAway(`at ${width}×${height} the title waits for nothing that it does not show`, async ({ page, line }) => {
+    await page.setViewportSize({ width, height });
+    line.held = { test: (url) => !TITLE.test(url) && !url.includes(scenery) };
+    await page.goto(line.address, { waitUntil: "commit" });
+    const { missing, waited } = await firstTitle(page);
+    expect(missing).toEqual([]);
+    expect(waited, "milliseconds after the last thing it shows").toBeLessThan(3000);
+  });
+  farAway(`at ${width}×${height} the title comes together with its scenery`, async ({ page, line }) => {
+    await page.setViewportSize({ width, height });
+    line.held = { test: (url) => url.includes(scenery) };
+    const post = letters(page);
+    await page.goto(line.address, { waitUntil: "commit" });
+    const first = firstTitle(page);
+    await expect.poll(() => post.filter(([what, path]) => what === "there" && /approved-logo|mode-match/.test(path)).length).toBe(2);
+    await page.waitForTimeout(700);
+    line.release();
+    expect((await first).missing).toEqual([]);
+  });
+}
+
+farAway("the next stage and the rinks of the matches arrive before the large pictures of the house are even asked for", async ({ page, line }) => {
+  const post = letters(page);
+  await open(page, {}, line.address);
+  await expect.poll(() => post.some(([, path]) => path.includes("/assets/house/")), { timeout: 20000 }).toBe(true);
+  const early = post.slice(0, post.findIndex(([, path]) => path.includes("/assets/house/")))
+    .filter(([what]) => what === "there").map(([, path]) => path.split("/").pop());
+  expect(early).toEqual(expect.arrayContaining([
+    "wall.webp", "star.webp", "hand.svg", "rink-4x4.webp", "rink.webp", "chapter-01-1.json", "triken-orange-win.webp",
+    ...["stand", "slide", "push", "stop", "win", "lose"].map((pose) => `piece-orange-${pose}.webp`),
+  ]));
+});
+
+farAway("the next rival sets out as soon as the list of the rivals is open, whatever else is still on its way", async ({ page, line }) => {
+  line.held = /assets\/house/;
+  const post = letters(page);
+  await open(page, won([]), line.address);
+  await page.locator("#playButton").click();
+  await expect(page.locator("#rivals")).toBeVisible();
+  await expect.poll(() => post.filter(([what, path]) => what === "there" && path.includes("piece-green")).length, { timeout: 3000 }).toBe(6);
+  line.release();
+});
+
+for (const [what, held] of [["the ice", /\/rink(s\/|\.webp)/], ["the walls and the stars", /game\/(wall|star)\./], ["the piece", /piece-orange-slide/]]) {
+  farAway(`whoever plays a match sooner than ${what} can arrive waits, and then everything is there at once`, async ({ page, line }) => {
+    line.held = held;
+    await open(page, {}, line.address);
+    const missing = firstSight(page, "#match .piece");
+    await page.locator("#playButton").click();
+    await expect(page.locator("#waitDialog")).toBeVisible();
+    await expect(page.locator("#match")).toBeHidden();
+    line.release();
+    await yourTurn(page);
+    expect(await missing).toEqual([]);
+  });
+  farAway(`whoever plays a stage sooner than ${what} can arrive waits, and then everything is there at once`, async ({ page, line }) => {
+    line.held = held;
+    await open(page, {}, line.address);
+    await page.locator("#storyButton").click();
+    await houseShown(page);
+    const missing = firstSight(page, "#puzzleTitle small", STAGE_WORDS.name(1));
+    await main(page).click();
+    await expect(page.locator("#waitDialog")).toBeVisible();
+    await expect(page.locator("#puzzle")).toBeHidden();
+    line.release();
+    await onStage(page, 1);
+    expect(await missing).toEqual([]);
+  });
+}

@@ -4,6 +4,7 @@
 // A match has seven by seven cells. The stages bring their own shapes and three more things to do: placing
 // ice, shoving a wall two cells, and warping.
 import { DIRS } from "../engine.js";
+import { art } from "./pictures.js";
 import { createSnow } from "./snow.js";
 import { TEXT } from "./text.js";
 import { followFingers } from "./touch.js";
@@ -11,6 +12,10 @@ import { followFingers } from "./touch.js";
 /** The rink of every match. */
 const MATCH_RINK = { columns: 7, rows: 7, picture: "rink", flipped: false, sockets: [], portals: [], holes: [] };
 const POSES = ["stand", "slide", "push", "stop", "win", "lose"];
+const HAND = "./assets/game/hand.svg";
+/** Whatever is to be seen on a rink with pieces of these colours, besides the ice itself. */
+export const partsOf = (...colors) =>
+  [HAND, ...art("wall", "star", ...colors.flatMap((color) => POSES.map((pose) => `piece-${color}-${pose}`)))];
 const RIGHT = 1, LEFT = 3;
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -34,14 +39,14 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createBoard(root, { calm, sound, on }) {
   root.innerHTML = `
-    <img class="rink" src="./assets/game/rink.webp" alt="" draggable="false">
+    <img class="rink" alt="" draggable="false">
     <div class="field" role="group">
       <div class="floor" aria-hidden="true"></div>
       <svg class="paths" viewBox="0 0 7 7" aria-hidden="true"><g class="tracks"></g><g class="ways"></g></svg>
       <div class="marks"></div>
       <div class="things"></div>
       <canvas class="spray" aria-hidden="true"></canvas>
-      <div class="hand" hidden><img src="./assets/game/hand.svg" alt="" draggable="false"></div>
+      <div class="hand" hidden><img src="${HAND}" alt="" draggable="false"></div>
     </div>`;
   let { columns, rows } = MATCH_RINK;
   const column = (cell) => cell % columns;
@@ -580,8 +585,11 @@ export function createBoard(root, { calm, sound, on }) {
   let arriving = null;
   const rests = [0, 0];
 
+  /** How wide the ice is. To ask for it when a movement begins would have the whole page laid out in that very moment. */
+  let across = 0;
+  new ResizeObserver(([{ contentRect }]) => { across = contentRect.width; }).observe(field);
   /** Where a cell lies in pixels: the start or the end of a movement. */
-  const spot = (cell) => place(cell, `${field.getBoundingClientRect().width / columns}px`);
+  const spot = (cell) => place(cell, `${(across || field.getBoundingClientRect().width) / columns}px`);
 
   async function run(element, frames, options) {
     if (calm() || !options.duration) return;

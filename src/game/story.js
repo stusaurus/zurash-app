@@ -2,6 +2,7 @@
 // way between the house, the stages and the title.
 import { clearChapterStage } from "../puzzle/campaign.js";
 import { clears, homeComplete, nextRepairMission } from "../puzzle/house.js";
+import { partsOf } from "./board.js";
 import { createHouse } from "./house.js";
 import { LONG, art, pictures } from "./pictures.js";
 import { createPuzzleTable } from "./puzzle-table.js";
@@ -9,12 +10,12 @@ import { STAGES, openStages, rinkName, stageId } from "./stages.js";
 import { TEXT } from "./text.js";
 
 const TOOLS = { iceBlock: ["ice", "block"], powerGlove: ["glove", "mitten"], warpCrystal: ["warp", "portal"] };
-/** What a stage shows besides the pictures that are there from the start. */
-const picturesOf = ({ board, inventory, iceSockets, portals }) => art(
-  `rinks/${rinkName(board)}`,
+/** What a stage shows, from its first moment to the panel that opens when it is cleared. */
+const picturesOf = ({ board, inventory, iceSockets, portals }) => [...partsOf("orange"), ...art(
+  `rinks/${rinkName(board)}`, "triken-orange-stand", "triken-orange-win",
   ...Object.keys(TOOLS).filter((item) => inventory[item]).map((item) => TOOLS[item][1]),
   ...(iceSockets.length ? ["socket"] : []), ...(portals.length ? ["portal"] : []),
-);
+)];
 
 export function createStory({ $, save, sound, sky, calm, show, bring, openTitle, openHowto, openSettings }) {
   const words = TEXT.stage;
@@ -189,10 +190,10 @@ export function createStory({ $, save, sound, sky, calm, show, bring, openTitle,
       return { cleared, whole: homeComplete(state) && cleared === STAGES, begun: cleared > 0 || state.home.reached > 1 };
     },
     back() { house.back(); },
-    /** Fetches what the first screens need, while the title is on. */
+    /** Fetches what the first screens need, while the title is on: the small files of a stage before the large ones of the house. */
     async warm() {
+      await fetchStage(nextNumber()).catch(() => {}); // Without a connection it is asked for again when it is needed.
       await house.preload();
-      await fetchStage(nextNumber());
     },
     leaveStage() { puzzle?.stop(); },
     leaveHouse() { house.stop(); },

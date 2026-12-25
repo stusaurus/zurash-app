@@ -2,6 +2,7 @@
 // other half, the stages and the house, is started from here and lives in story.js.
 import { LAYOUTS } from "../engine.js";
 import { watchPointer } from "./advice.js";
+import { partsOf } from "./board.js";
 import { LESSONS } from "./lessons.js";
 import { createMatch, isUnderway } from "./match.js";
 import { createPassage } from "./passage.js";
@@ -65,9 +66,9 @@ for (const element of document.querySelectorAll("[data-label]"))
 
 // ---- Pictures ---------------------------------------------------------------
 
-const POSES = ["stand", "slide", "push", "stop", "win", "lose"];
-/** What shows these players from the first moment of a match on, and how they cheer and sulk later. */
-const players = (...all) => art(...all.flatMap(({ color }) => [`triken-${color}-stand`, ...POSES.map((pose) => `piece-${color}-${pose}`)]));
+/** What shows these players and their rink from the first moment of a match on, and how they cheer and sulk later. */
+const players = (...all) =>
+  [...partsOf(...all.map(({ color }) => color)), ...art("rink", ...all.map(({ color }) => `triken-${color}-stand`))];
 const moods = (...all) => art(...all.flatMap(({ color }) => [`triken-${color}-win`, `triken-${color}-lose`]));
 /** Nobody plays against someone who cannot be seen yet. */
 const arrivalOf = (...all) => () => pictures(players(...all), LONG);
@@ -161,6 +162,7 @@ function drawRivals() {
   $("crystals").querySelector("b").textContent = TEXT.rivals.count(wins.size, CRYSTALS);
   $("crystals").setAttribute("aria-label", TEXT.rivals.crystals(wins.size, CRYSTALS));
   const next = nextMatch(wins);
+  pictures(players(rivalById(next.rival))); // Most likely the one to be chosen.
   $("rivalList").innerHTML = RIVALS.map((rival, index) => {
     const open = unlocked(wins, index);
     const name = TEXT.names[rival.id];
@@ -456,21 +458,23 @@ document.addEventListener("keydown", (event) => {
 
 // ---- Start ------------------------------------------------------------------------------------
 
+/** What can be seen on the title. Which scenery belongs to this screen is up to its style. */
+function titlePictures() {
+  const [, scenery] = getComputedStyle(document.querySelector(".world")).backgroundImage.match(/"(.+?)"/) ?? [];
+  return [scenery, "./assets/zurash-approved-logo.webp", ...art("triken-orange-stand", "mode-house", "mode-match")].filter(Boolean);
+}
+
 async function start() {
   drawSettings();
-  const first = pictures([
-    "./assets/zurash-approved-logo.webp",
-    ...art("triken-orange-stand", "mode-house", "mode-match", "rink", "wall", "star", "crystal",
-      ...POSES.map((pose) => `piece-orange-${pose}`)),
-  ], 6000);
   const letters = document.fonts?.load('900 1em "Zurash Rounded"', "あ") ?? null;
   await Promise.race([
-    Promise.allSettled([first, letters]),
+    Promise.allSettled([pictures(titlePictures(), 6000), letters]),
     new Promise((resolve) => setTimeout(resolve, 6000)),
   ]);
   openTitle();
-  // The rest arrives while the title is on the screen, soonest needed first.
-  story.warm().catch(() => {}); // Without a connection it is asked for again when it is needed.
+  // The rest arrives while the title is on the screen, soonest needed first. Pictures of the page that had to wait for that:
+  for (const image of document.querySelectorAll("[data-src]")) image.src = image.dataset.src;
+  await Promise.all([pictures(players(YOU)), story.warm()]);
   await pictures(portraits);
   await pictures(players(rivalById(nextMatch(save.wins).rival), SECOND));
   await pictures(moods(YOU));

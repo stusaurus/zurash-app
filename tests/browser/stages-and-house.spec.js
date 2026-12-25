@@ -1406,7 +1406,12 @@ test("calm motion shows stages and house without anything moving on its own", as
   await page.locator("#hintButton").click();
   await expect.poll(moving).toBe(0);
   // What the advice calls glowing does so without moving.
-  await expect(page.locator("#puzzleBoard .wall.called img")).toHaveCSS("filter", /drop-shadow.*drop-shadow/);
+  const [light, opacity] = await page.locator("#puzzleBoard .wall.called").evaluate((wall) => {
+    const { boxShadow, opacity } = getComputedStyle(wall, "::before");
+    return [boxShadow, opacity];
+  });
+  expect(light).toContain("rgb(255, 211, 77)");
+  expect(Number(opacity)).toBe(1);
   await page.locator("#puzzleMenu").click();
   await page.locator("#pauseQuit").click();
 });
