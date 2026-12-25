@@ -28,6 +28,7 @@ test("you are off at once, and your friends follow one after the other", () => {
 
 test("whoever is pushed waits for the push", () => {
   const { steps, plan } = turn("Y..C../*.....", RIGHT);
+  assert.deepEqual(plan.map(({ pushed }) => pushed), [false, true]);
   assert.deepEqual(plan[1].after, [0]);
   assert.ok(plan[1].start >= slideTime(2));
   assert.equal(steps[1].who, 1);

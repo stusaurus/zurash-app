@@ -9,6 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image, ImageFilter
 
+import company
 import rinks
 import scenes
 from paint import blur, body, clean, resize, save, toned, SOURCE
@@ -39,9 +40,19 @@ def standing(name, original):
     return save(onto(256, body(original), (0.035, 0.02, 0.93, 0.93), (0.035, 0.02, 0.55)), name, 90)
 
 
-def tile(name):
+def tile(name, original=None):
     """What lies in the ice, in the tone of the ice around it."""
-    return save(onto(224, toned(body(name)), (0.015, 0.015, 0.97, 0.97)), name, 88)
+    return save(onto(224, toned(body(original or name)), (0.015, 0.015, 0.97, 0.97)), name, 88)
+
+
+def star(name, colour):
+    return save(resize(company.star(colour), (224, 224)), name, 90)
+
+
+def gate(name, shut):
+    if shut:
+        return save(onto(256, company.doors(), (0.035, 0.02, 0.93, 0.93), (0.035, 0.02, 0.55)), name, 90)
+    return save(onto(224, company.rails(), (0.015, 0.015, 0.97, 0.97)), name, 88)
 
 
 def thing(name):
@@ -98,6 +109,12 @@ def jobs():
         yield name, tile, (name,)
     for name in ("star", "mitten", "warp"):
         yield name, thing, (name,)
+    for colour in company.TINTS:
+        yield f"star-{colour}", star, (f"star-{colour}", colour)
+    yield "gate", gate, ("gate", True)
+    yield "gate-open", gate, ("gate-open", False)
+    yield "switch", tile, ("switch", "switch-red")
+    yield "switch-on", tile, ("switch-on", "switch-green")
     yield "button", button, ("button", True)
     yield "button-menu", button, ("button-menu", False)
     yield "icon-192", scenes.icon, ()

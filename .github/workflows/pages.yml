@@ -75,8 +75,10 @@ jobs:
             index.html \
             game.css \
             house.css \
+            friends.css \
             src/game/main.js \
             src/game/story.js \
+            src/game/friends.js \
             src/puzzle/house.js \
             assets/game/rink.webp \
             assets/game/rinks/rink-4x4.webp \
@@ -85,6 +87,7 @@ jobs:
             chapter-two.html \
             duel-boss.html \
             data/campaign.json \
+            data/friends/friends-v1.json \
             data/chapters/chapter-01/manifest.json \
             data/chapters/chapter-02/adventure-v1.json \
             src/chapter-fun-lab.js \

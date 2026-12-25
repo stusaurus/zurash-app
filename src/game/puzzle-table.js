@@ -1,15 +1,17 @@
-// Runs one stage of the house story: puzzle.js knows what is possible, board.js
-// shows it, and whoever opened the table hears when the stage is cleared.
+// Runs one stage, of the house story or with friends on the ice: puzzle.js knows what is
+// possible, board.js shows it, and whoever opened the table hears when the stage is cleared.
 import { createAdvice } from "./advice.js";
 import { createBoard } from "./board.js";
+import { COMPANY } from "./company.js";
 import { groundFlights, winStar } from "./flight.js";
 import {
   advice as solveOn, canUndo, createAttempt, glide, isCleared, isSpent, movesLeft,
   preparations, prepare, slides, undo,
 } from "./puzzle.js";
-import { YOU } from "./rivals.js";
+import { YOU, rivalOf } from "./rivals.js";
 import { rinkName, turned, turnedAction } from "./stages.js";
 import { TEXT, phrases } from "./text.js";
+import { schedule } from "./turns.js";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const TOOLS = [["ice", "iceBlock", "block"], ["glove", "powerGlove", "mitten"], ["warp", "warpCrystal", "warp"]];
@@ -20,19 +22,23 @@ const LARGEST = 104;
 const WORTHWHILE = 1.25;
 /** The bank of snow around the ice, in cells. */
 const BANK = 0.84;
+/** Whose places come first beside the rink: those of the stars for everybody, then friend after friend. */
+const PLACES = ["", ...COMPANY.map(({ color }) => color)];
+const nameOf = (color) => TEXT.names[rivalOf(color).id];
 
-/**
- * record(game, log) writes a cleared stage down and says what it brought;
- * onClear(game, prize) is called once that has been celebrated on the rink.
- */
-export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClear }) {
+export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, openSettings }) {
   const screen = $("puzzle");
   const room = screen.querySelector(".stage");
   const goal = $("goal");
   goal.querySelector(".face").innerHTML = '<img alt="" draggable="false">';
-  const words = TEXT.stage;
+  const words = TEXT.stage, company = TEXT.friends;
   const advice = createAdvice($("puzzlePrompt"), { calm });
-  /** What is played: {number, stage, moves, coached}. The stage is as it was drawn. */
+  /**
+   * What is played: {name, stage, moves, rules, coached, first, record, onClear, pause}. The stage is as it was drawn.
+   * "coached" lets the hand show the way, "first" has special words for it. record(log) writes the cleared stage down
+   * and says what it brought; onClear(prize) is called once that has been celebrated on the rink. The pause offers
+   * {list, quit, label}: another stage, if there is a list, and the way out.
+   */
   let game = null;
   let attempt = null;
   /** What was given up to start over, as long as nothing else has been done: {log, prep} on the stage as it was drawn. */
@@ -66,26 +72,40 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
       pick: onPick,
       refuse(reason) {
         sound.play("refuse");
-        advice.flash(words[{ wallDone: "onlyOne" }[reason] ?? reason] ?? TEXT.match[reason]);
+        // Without a move left there is one way on, whatever has been tried.
+        advice.flash(isSpent(attempt) ? spentWords() : words[{ wallDone: "onlyOne" }[reason] ?? reason] ?? TEXT.match[reason]);
+      },
+      /** Somebody or something new on the rink has been tapped. */
+      explain(what, whose) {
+        sound.play("pick");
+        advice.news(what === "star" ? company.star(nameOf(whose)) : company.rules[what], "", 2800);
       },
     },
   });
 
   // ---- Showing the position --------------------------------------------------------
 
-  /** The position in the words of the rink, which knows two players. */
-  const seen = ({ position, walls, stars, ice }) => ({ walls, stars, ice, players: [position], turn: 0 });
+  /** The position in the words of the rink: you are the first one on it, and your friends are the others. */
+  const seen = ({ position, friends = [], walls, stars, ice, open, last }) =>
+    ({ walls, stars, ice, open, last, players: [position, ...friends], turn: 0 });
+  /** You and your friends cheer, or hang your heads. */
+  const everybody = (pose) => [0, ...(attempt.stage.friends ?? [])].forEach((_, who) => board.pose(who, pose));
 
   const pop = (element) => {
     if (!calm()) element.animate([{ scale: "1.7" }, { scale: "1" }], { duration: 260, easing: "ease-out" });
   };
   function drawStars() {
-    const all = attempt.stage.stars.length;
-    const got = all - attempt.base.stars.length;
+    const { stars: cells, owners = [] } = attempt.stage;
+    // Whose they are, and of each kind first the ones that have been taken.
+    const all = cells.map((cell, i) => ({ whose: owners[i] ?? "", won: !attempt.base.stars.includes(cell) }))
+      .sort((one, other) => PLACES.indexOf(one.whose) - PLACES.indexOf(other.whose) || other.won - one.won);
     const stars = goal.querySelector(".stars");
-    if (stars.children.length !== all) stars.innerHTML = "<i></i>".repeat(all);
-    stars.setAttribute("aria-label", words.stars(got, all));
-    [...stars.children].forEach((slot, i) => slot.classList.toggle("won", i < got));
+    if (stars.children.length !== all.length) stars.innerHTML = "<i></i>".repeat(all.length);
+    stars.setAttribute("aria-label", words.stars(all.filter(({ won }) => won).length, all.length));
+    [...stars.children].forEach((place, i) => {
+      place.dataset.star = all[i].whose;
+      place.classList.toggle("won", all[i].won);
+    });
   }
   function drawMoves() {
     const left = String(movesLeft(attempt));
@@ -128,6 +148,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
 
   // ---- What can be done now -----------------------------------------------------------
 
+  const spentWords = () => words.spent(attempt.base.stars.length);
   function offerMove() {
     const { stage, state, base, prep } = attempt;
     const all = preparations(attempt);
@@ -149,7 +170,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     $("puzzleUndo").classList.remove("called");
     const spent = isSpent(attempt);
     if (spent) {
-      board.pose(0, "lose");
+      everybody("lose");
       face("lose");
     }
     clearTimeout(aheadTimer);
@@ -159,7 +180,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     if (help) return guide();
     if (spent) {
       $("puzzleUndo").classList.add("called");
-      return advice.say(words.spent(base.stars.length), "warn");
+      return advice.say(spentWords(), "warn");
     }
     if (prep) return advice.say(words.done[prep.type]);
     const { stage: { stars, chapter }, moves } = game;
@@ -182,7 +203,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     const { back, action } = help;
     const say = (name) => {
       told[name] ??= attempt.log.length;
-      const special = game.coached && told[name] === attempt.log.length && words.first[game.number]?.[name];
+      const special = game.coached && told[name] === attempt.log.length && game.first?.[name];
       advice.say(special || words.show[name]);
     };
     if (back || !action) {
@@ -192,9 +213,9 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     }
     const { prep, dir } = action;
     if (attempt.prep || prep.type === "none") {
-      const { to } = slides(attempt).find((option) => option.dir === dir);
+      const { to, steps } = slides(attempt).find((option) => option.dir === dir);
       board.point(to, dir);
-      return say(attempt.base.stars.includes(to) ? "star" : "slide");
+      return say(steps[0].who ? "push" : steps.some(({ star }) => star !== null) ? "star" : "slide");
     }
     if (prep.type === "ice" || prep.type === "warp") {
       if (board.armed !== prep.type) board.arm(prep.type);
@@ -262,65 +283,79 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   // ---- Sliding ---------------------------------------------------------------------------
 
   async function takeSlide(dir, id) {
-    const { to } = slides(attempt).find((option) => option.dir === dir);
-    const before = attempt.base.stars.length;
+    const { stage, state, rules } = attempt;
+    const { to, steps } = slides(attempt).find((option) => option.dir === dir);
+    // Friends who would like to slide as well, and have no room to.
+    const stuck = (rules.wishes?.(stage, state, dir) ?? []).filter(({ who }) => !steps.some((step) => step.who === who));
     clearTimeout(aheadTimer);
-    board.listen({ dir, to });
+    attempt = glide(attempt, dir);
+    // Alone nobody slides the same way twice. With a friend in front of you that can be just what you want.
+    const again = slides(attempt).some((option) => option.dir === dir);
+    board.listen({ dir: again ? null : dir, to });
     board.point(null);
     dropped = null;
-    attempt = glide(attempt, dir);
     help = null;
     asked = false;
     setBusy(true);
     drawTools();
-    const got = attempt.base.stars.length < before;
     const cleared = isCleared(attempt);
     // Remember the outcome before showing it: closing the page loses nothing.
-    if (cleared) prize = record(game, trace());
-    // The star itself still has to fly to its place.
+    if (cleared) prize = game.record(trace());
+    // The stars themselves still have to fly to their places.
     drawMoves();
     advice.say("");
-    await board.slide(0, dir, to);
+    const landings = [];
+    await board.play(steps, schedule(steps, stage, { calm: calm() }), {
+      stuck,
+      arrived(step) {
+        if (id === epoch && step.star !== null) landings.push(award(step, landings.length));
+      },
+    });
     if (id !== epoch) return;
-    $("puzzleLog").textContent = words.slid(dir, got, movesLeft(attempt));
-    const landing = got ? award(to) : null;
+    $("puzzleLog").textContent = tell(steps);
     board.sync(seen(attempt.base));
     drawStars();
-    if (cleared) return finish(id, landing);
+    if (cleared) return finish(id, landings);
     if (isSpent(attempt)) {
       // Nothing can be done on the rink any more, so everything may be seen first.
-      await Promise.all([landing, wait(calm() ? 0 : 320)]);
+      await Promise.all([...landings, wait(calm() ? 0 : 320)]);
       if (id !== epoch) return;
       sound.play("lose");
     }
     offerMove();
   }
 
-  /** Cheers for a star and sends it to its place. Resolves when it is there. */
-  function award(cell) {
-    const from = board.takeStar(cell);
-    sound.play("star");
-    board.pose(0, "win", { ms: 900 });
+  /** Cheers for a star, the first or a later one of this turn, and sends it to its place. Resolves when it is there. */
+  function award({ who, star }, nth) {
+    const from = board.takeStar(star);
+    const whose = attempt.stage.owners?.[attempt.stage.stars.indexOf(star)] ?? "";
+    sound.play("star", nth);
+    board.pose(who, "win", { ms: 900 });
     face("win", 1200);
-    const places = goal.querySelectorAll(".stars i");
-    return winStar(from, places[places.length - attempt.base.stars.length - 1], { calm });
+    if (nth) advice.news(company.together(nth + 1), "star", 1200);
+    const place = goal.querySelector(`.stars i[data-star="${whose}"]:not(.won)`);
+    return winStar(from, place, { calm, picture: whose ? `star-${whose}` : "star" });
   }
 
+  /** The turn in words, for whoever does not see it. */
+  const tell = (steps) => words.slid(steps.map(({ who, dir, star, gate }) =>
+    ({ name: who ? nameOf(attempt.stage.friends[who - 1].color) : null, dir, star: star !== null, gate })), movesLeft(attempt));
+
   /** The last star may still be landing: nobody cheers before it is there. */
-  async function finish(id, landing = null) {
+  async function finish(id, landings = []) {
     // The news comes soon after the stop, however long the star is under way, but there is time to cheer.
     const soon = wait(calm() ? 700 : 900);
     advice.say("");
-    board.pose(0, "win");
+    everybody("win");
     face("win");
-    await landing;
+    await Promise.all(landings);
     if (id !== epoch) return;
     sound.play("clear");
     sky.cheer();
     await Promise.all([soon, wait(calm() ? 0 : 200)]);
     if (id !== epoch) return;
     announced = true;
-    onClear(game, prize);
+    game.onClear(prize);
   }
 
   // ---- Room for the rink --------------------------------------------------------------------
@@ -358,7 +393,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   function replay({ log, prep }) {
     const shown = (action) => flipped ? turnedAction(action, game.stage.board) : action;
     const begin = (at, { prep }) => prep.type === "none" ? at : prepare(at, prep);
-    let at = createAttempt(attempt.stage, game.moves);
+    let at = createAttempt(attempt.stage, game.moves, game.rules);
     for (const action of log.map(shown)) at = glide(begin(at, action), action.dir);
     return prep ? begin(at, shown({ prep, dir: 0 })) : at;
   }
@@ -368,14 +403,17 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     const before = kept();
     const stage = flip ? turned(game.stage) : game.stage;
     flipped = flip;
-    attempt = createAttempt(stage, game.moves);
+    attempt = createAttempt(stage, game.moves, game.rules);
     attempt = replay(before);
     const { width, height, playableCells } = stage.board;
+    const { friends = [], owners = [], gate = null } = stage;
     board.mount(seen(attempt.state), {
-      colors: [YOU.color],
+      colors: [YOU.color, ...friends.map(({ color }) => color)],
+      signed: friends.length > 0,
       rink: {
         columns: width, rows: height, flipped, picture: `rinks/${rinkName(game.stage.board)}`,
         sockets: stage.iceSockets, portals: stage.portals.flat(),
+        gate, owners: Object.fromEntries(stage.stars.map((cell, i) => [cell, owners[i]]).filter(([, whose]) => whose)),
         holes: playableCells ? Array.from({ length: width * height }, (_, cell) => cell).filter((cell) => !playableCells.includes(cell)) : [],
       },
     });
@@ -403,9 +441,9 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     asked = announced = false;
     help = null;
     told = {};
-    const { number, stage, moves } = game;
+    const { name, stage, moves, rules } = game;
     const [small, large] = $("puzzleTitle").children;
-    small.textContent = words.name(number);
+    small.textContent = name;
     large.textContent = phrases(stage.chapter.title);
     $("tools").replaceChildren(...TOOLS.filter(([, key]) => stage.inventory[key]).map(([tool, , art]) => {
       const button = document.createElement("button");
@@ -415,7 +453,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
       button.innerHTML = `<img src="./assets/game/${art}.webp" alt="" draggable="false"><span>${words.tools[tool]}</span><b></b>`;
       return button;
     }));
-    attempt = createAttempt(stage, moves);
+    attempt = createAttempt(stage, moves, rules);
     flipped = false;
     lay(arrange());
     offerMove();
@@ -434,7 +472,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     sound.play("button");
     help = null;
     asked = false;
-    goTo(createAttempt(attempt.stage, game.moves), kept());
+    goTo(createAttempt(attempt.stage, game.moves, game.rules), kept());
   }
 
   function goTo(other, before = null) {
@@ -445,6 +483,21 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     face("stand");
     offerMove();
   }
+
+  function openPause() {
+    if (isCleared(attempt)) return; // The panel of the cleared stage is about to open.
+    $("pauseList").hidden = !game.pause.list;
+    $("pauseQuit").textContent = game.pause.label;
+    $("pauseDialog").showModal();
+  }
+  $("puzzleMenu").onclick = openPause;
+  $("pauseList").onclick = () => { $("pauseDialog").close(); game.pause.list(); };
+  $("pauseHowto").onclick = openHowto;
+  $("pauseSettings").onclick = openSettings;
+  $("pauseQuit").onclick = () => game.pause.quit();
+  $("puzzleUndo").onclick = takeBack;
+  $("restartStage").onclick = startOver;
+  $("hintButton").onclick = askForHelp;
 
   function askForHelp() {
     if (isCleared(attempt)) return;
@@ -516,8 +569,8 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     open,
     stop,
     takeBack,
-    startOver,
     askForHelp,
+    openPause,
     steer(dir) { board.steer(dir); },
     /** Puts a chosen wall or tool down again; false when there was none. */
     unpick() {
@@ -526,7 +579,6 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
       board.pick(null);
       return true;
     },
-    get game() { return game; },
     /** Cleared, and about to say so. */
     get finished() { return attempt !== null && isCleared(attempt); },
   };

@@ -4,31 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ズラッシュ！</title>
-  <meta name="description" content="壁を1つずらして、氷の上を滑って、星を取る。50のステージで家を直し、4人のライバルと対戦する、トリケンのパズル。">
+  <meta name="description" content="壁を1つずらして、氷の上を滑って、星を取る。50のステージで家を直し、4人のライバルと対戦し、なかまになったら いっしょに滑る、トリケンのパズル。">
   <meta name="theme-color" content="#0b2266">
   <link rel="icon" href="./assets/game/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/game/icon-192.png">
   <link rel="preload" href="./assets/game/zurash-rounded-900.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./game.css">
   <link rel="stylesheet" href="./house.css">
+  <link rel="stylesheet" href="./friends.css">
   <!-- Every module that main.js leads to, so that they need not be found out one after the other (tests/game-start.test.js) -->
   <link rel="modulepreload" href="./src/ai.js">
   <link rel="modulepreload" href="./src/cpu-seed.js">
   <link rel="modulepreload" href="./src/engine.js">
   <link rel="modulepreload" href="./src/game/advice.js">
   <link rel="modulepreload" href="./src/game/board.js">
+  <link rel="modulepreload" href="./src/game/circle.js">
+  <link rel="modulepreload" href="./src/game/company.js">
   <link rel="modulepreload" href="./src/game/data.js">
   <link rel="modulepreload" href="./src/game/flight.js">
+  <link rel="modulepreload" href="./src/game/friends.js">
   <link rel="modulepreload" href="./src/game/house.js">
   <link rel="modulepreload" href="./src/game/lessons.js">
   <link rel="modulepreload" href="./src/game/match.js">
   <link rel="modulepreload" href="./src/game/passage.js">
+  <link rel="modulepreload" href="./src/game/photo.js">
   <link rel="modulepreload" href="./src/game/pictures.js">
   <link rel="modulepreload" href="./src/game/puzzle-table.js">
   <link rel="modulepreload" href="./src/game/puzzle.js">
   <link rel="modulepreload" href="./src/game/rival-brain.js">
   <link rel="modulepreload" href="./src/game/rivals.js">
   <link rel="modulepreload" href="./src/game/save.js">
+  <link rel="modulepreload" href="./src/game/signs.js">
   <link rel="modulepreload" href="./src/game/snow.js">
   <link rel="modulepreload" href="./src/game/sound.js">
   <link rel="modulepreload" href="./src/game/stages.js">
@@ -36,6 +42,7 @@
   <link rel="modulepreload" href="./src/game/table.js">
   <link rel="modulepreload" href="./src/game/text.js">
   <link rel="modulepreload" href="./src/game/touch.js">
+  <link rel="modulepreload" href="./src/game/turns.js">
   <link rel="modulepreload" href="./src/game/waiting.js">
   <link rel="modulepreload" href="./src/geometry.js">
   <link rel="modulepreload" href="./src/house-art.js">
@@ -106,6 +113,11 @@
         <p id="matchNews"></p>
         <button id="playButton" class="btn" type="button" aria-labelledby="matchMode playButton"></button>
       </section>
+      <section id="friendsCard" class="mode wide" hidden>
+        <h2 id="friendsMode" data-text="friends.title"></h2>
+        <p id="friendsNews"></p>
+        <button id="friendsButton" class="btn" type="button" aria-labelledby="friendsMode friendsButton"></button>
+      </section>
       <div class="more">
         <button id="rivalsButton" class="btn ice" type="button" data-text="title.fresh"></button>
         <button id="pairButton" class="btn ice" type="button" data-text="title.pair"></button>
@@ -163,6 +175,17 @@
     </header>
     <nav id="rooms" class="rooms" data-label="house.rooms"></nav>
     <section id="housePanel" class="sheet"></section>
+  </main>
+
+  <main id="friends" class="screen friends" hidden>
+    <div class="desk"><div id="photo" class="photo"></div></div>
+    <header class="bar">
+      <button id="friendsBack" class="round" type="button" data-label="rivals.back"><i class="icon back"></i></button>
+      <h2 id="friendsTitle" tabindex="-1"></h2>
+      <p id="photos" class="purse" role="img"><i class="icon photos"></i><b></b></p>
+    </header>
+    <nav id="circle" class="rooms" data-label="friends.choose"></nav>
+    <section id="friendsPanel" class="sheet"></section>
   </main>
 
   <main id="puzzle" class="screen puzzle" hidden>
@@ -236,6 +259,30 @@
       <p id="clearPrize" class="prize"><img data-src="./assets/game/star.webp" alt=""><b></b></p>
       <p id="clearNews" class="news"></p>
       <div id="clearButtons" class="buttons"></div>
+    </div>
+  </dialog>
+
+  <dialog id="togetherDialog" class="panel result together" data-outcome="win" aria-labelledby="togetherTitle">
+    <div id="togetherPhoto" class="photo" aria-hidden="true"></div>
+    <div class="body">
+      <p id="togetherStage" class="which"></p>
+      <h2 id="togetherTitle" tabindex="-1"></h2>
+      <p id="togetherNews" class="news"></p>
+      <div id="togetherButtons" class="buttons"></div>
+    </div>
+  </dialog>
+
+  <dialog id="joinDialog" class="panel result" data-outcome="win" aria-labelledby="joinTitle">
+    <div class="pose" aria-hidden="true"><span class="rays"></span><img alt="" draggable="false"></div>
+    <div class="body">
+      <h2 id="joinTitle" tabindex="-1"></h2>
+      <p id="joinWords" class="words"></p>
+      <p id="joinRule" class="rule"></p>
+      <p id="joinAll" class="news" data-text="friends.joinedAll"></p>
+      <div class="buttons">
+        <button id="joinGo" class="btn" type="button" data-text="friends.go"></button>
+        <button id="joinLater" class="btn ice" type="button" data-text="friends.later"></button>
+      </div>
     </div>
   </dialog>
 
@@ -313,6 +360,7 @@
       <div class="tabs" role="group" aria-labelledby="howtoTitle">
         <button type="button" data-howto="house" data-text="title.house"></button>
         <button type="button" data-howto="match" data-text="title.match"></button>
+        <button type="button" data-howto="friends" data-text="friends.title" hidden></button>
       </div>
     </header>
     <ol id="howtoRules"></ol>

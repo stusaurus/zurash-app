@@ -2,9 +2,9 @@
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** from, to: boxes on the screen. Resolves on arrival, to false if it was taken out of the air before. */
-export async function flyStar(from, to, { duration = 480, delay = 0 } = {}) {
+export async function flyStar(from, to, { duration = 480, delay = 0, picture = "star" } = {}) {
   const star = new Image();
-  star.src = "./assets/game/star.webp";
+  star.src = `./assets/game/${picture}.webp`;
   star.alt = "";
   star.className = "flying";
   star.style.cssText = `left:${from.left}px;top:${from.top}px;width:${from.width}px`;
@@ -28,12 +28,12 @@ export async function flyStar(from, to, { duration = 480, delay = 0 } = {}) {
 }
 
 /** A star that has been won goes from where it lay to its place on a card, which looks empty until it is there. */
-export async function winStar(from, place, { calm }) {
+export async function winStar(from, place, { calm, picture }) {
   place.classList.add("won");
   const to = place.getBoundingClientRect();
   if (calm() || !from || !to.width) return;
   place.classList.add("coming");
-  if (!(await flyStar(from, to))) return;
+  if (!(await flyStar(from, to, { picture }))) return;
   place.classList.remove("coming");
   place.animate([{ scale: "1.7" }, { scale: "1" }], { duration: 260, easing: "ease-out" });
 }

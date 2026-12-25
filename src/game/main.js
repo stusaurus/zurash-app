@@ -3,14 +3,18 @@
 import { LAYOUTS } from "../engine.js";
 import { watchPointer } from "./advice.js";
 import { partsOf } from "./board.js";
+import { SETS } from "./company.js";
+import { createFriends } from "./friends.js";
 import { LESSONS } from "./lessons.js";
 import { createMatch, isUnderway } from "./match.js";
 import { createPassage } from "./passage.js";
 import { LONG, art, inTime, pictures } from "./pictures.js";
+import { createPuzzleTable } from "./puzzle-table.js";
 import {
   CRYSTALS, PARTNER, RINKS, RIVALS, SECOND, YOU, allBeaten, nextMatch, rivalById, unlocked, winKey,
 } from "./rivals.js";
 import { openSave } from "./save.js";
+import { sign } from "./signs.js";
 import { createSnow } from "./snow.js";
 import { createSound } from "./sound.js";
 import { STAGES } from "./stages.js";
@@ -57,7 +61,24 @@ watchPointer();
 const table = createTable({ $, save, sound, sky, calm, onResult: showResult, onLesson });
 const { bring, forget } = createWaiting($, { around });
 const passage = createPassage({ calm });
-const story = createStory({ $, save, sound, sky, calm, show, bring, openTitle, openHowto, openSettings });
+/** The rink of the stages, laid out when the first one is opened. */
+const puzzle = {
+  table: null,
+  open(game) {
+    this.table ??= createPuzzleTable({ $, sound, sky, calm, lasting: () => save.lasting, openHowto, openSettings });
+    this.table.open(game);
+    this.together = Boolean(game.rules);
+  },
+  /** Whether friends slide on it. */
+  together: false,
+  /** Cleared, and not opened again since. */
+  get finished() { return this.table?.finished ?? false; },
+  stop() { this.table?.stop(); },
+};
+const story = createStory({ $, save, sound, sky, calm, show, bring, puzzle, openTitle, onRoom: (goOn) => friends.welcome(goOn) });
+const friends = createFriends({
+  $, save, sound, sky, calm, show, bring, puzzle, openTitle, openRivals, openHouse: () => story.open(),
+});
 
 // ---- Words -----------------------------------------------------------------
 
@@ -97,7 +118,7 @@ function show(name) {
   const fall = { title: 5, ending: 9, finale: 9 }[name];
   if (fall) snow.snowfall(fall);
   if (name !== "match") table.stop();
-  if (name !== "puzzle") story.leaveStage();
+  if (name !== "puzzle") puzzle.stop();
   if (name !== "house") story.leaveHouse();
 }
 
@@ -110,6 +131,10 @@ function openTitle() {
   $("storyButton").textContent = begun ? TEXT.title.resume : TEXT.title.begin;
   $("houseNews").textContent = whole ? TEXT.title.whole : TEXT.title.stages(cleared, STAGES);
   $("rivalsButton").hidden = !kept;
+  const news = friends.news();
+  $("friendsCard").hidden = !news.any;
+  $("friendsButton").textContent = news.begun ? TEXT.title.resume : TEXT.title.begin;
+  $("friendsNews").textContent = news.newest ? TEXT.friends.came(news.newest) : TEXT.friends.news(news.photos, SETS.length);
   $("forgetful").hidden = save.lasting;
 }
 
@@ -121,6 +146,7 @@ $("playButton").onclick = () => {
 };
 $("rivalsButton").onclick = () => (save.practiced ? openRivals() : startPractice("play"));
 $("storyButton").onclick = () => story.open();
+$("friendsButton").onclick = () => friends.open();
 // The whole card is there to be tapped, not only the button on it.
 for (const card of document.querySelectorAll(".mode"))
   card.onclick = (event) => { if (!event.target.closest("button")) card.querySelector("button").click(); };
@@ -279,9 +305,11 @@ function showResult({ match, winner, fresh, draw }) {
   $("resultPrize").hidden = !fresh;
   $("resultPrize").querySelector("b").textContent = TEXT.result.crystal(save.wins.size, CRYSTALS);
 
+  /** Whoever has lost to you for the first time has something to say before it goes on. */
+  const after = (action) => () => friends.welcome(action);
   const again = (primary) => button(
     primary && !won && !draw ? TEXT.result.revenge : TEXT.result.again,
-    () => (pair ? startPair(match.layout, 1 - match.starter) : startMatch(match.rival, match.layout)),
+    after(() => (pair ? startPair(match.layout, 1 - match.starter) : startMatch(match.rival, match.layout))),
     primary,
   );
   const next = nextMatch(save.wins);
@@ -305,9 +333,9 @@ function showResult({ match, winner, fresh, draw }) {
     crowning ? button(TEXT.result.ending, openEnding, true)
       : save.wins.size === CRYSTALS ? again(true)
       : button(next.rival === match.rival ? TEXT.result.nextRink : TEXT.result.next,
-        () => startMatch(next.rival, next.layout), true),
+        after(() => startMatch(next.rival, next.layout)), true),
     ...(save.wins.size === CRYSTALS && !crowning ? [] : [again(false)]),
-    button(TEXT.result.choose, openRivals),
+    button(TEXT.result.choose, after(openRivals)),
   ] : [
     again(true),
     button(TEXT.result.back, () => { show("match"); table.playOn(); }),
@@ -343,29 +371,45 @@ function drawEnding() {
   sky.cheer();
   setTimeout(() => { if (document.body.dataset.screen === "ending") sky.cheer(); }, 1300);
 }
-$("endingClose").onclick = openTitle;
+// The celebration is not interrupted: the last of the friends waits for its end.
+$("endingClose").onclick = () => friends.welcome(openTitle);
 
 // ---- Dialogs ----------------------------------------------------------------------------
 
-const HOWTO_PICTURES = [
-  '<img src="./assets/game/star.webp" alt=""><img src="./assets/game/star.webp" alt=""><img src="./assets/game/star.webp" alt="">',
-  `<img class="t" src="./assets/game/piece-${YOU.color}-slide.webp" alt=""><i class="dots"></i><img src="./assets/game/wall.webp" alt="">`,
-  `<img class="t" src="./assets/game/piece-${YOU.color}-stop.webp" alt=""><img src="./assets/game/star.webp" alt=""><i class="ok"></i>`,
-  '<img src="./assets/game/wall.webp" alt=""><i class="arrow"></i><img class="faint" src="./assets/game/wall.webp" alt="">',
-  '<img src="./assets/game/star.webp" alt=""><i class="arrow"></i><img class="home" src="./assets/game/home.webp" alt="">',
+const sketch = (name, kind = "") => `<img${kind && ` class="${kind}"`} src="./assets/game/${name}.webp" alt="">`;
+const ALONE = [
+  sketch("star") + sketch("star") + sketch("star"),
+  `${sketch(`piece-${YOU.color}-slide`, "t")}<i class="dots"></i>${sketch("wall")}`,
+  `${sketch(`piece-${YOU.color}-stop`, "t")}${sketch("star")}<i class="ok"></i>`,
+  `${sketch("wall")}<i class="arrow"></i>${sketch("wall", "faint")}`,
+  `${sketch("star")}<i class="arrow"></i>${sketch("home", "home")}`,
 ];
+const HOWTO_PICTURES = {
+  house: ALONE,
+  match: ALONE,
+  friends: [
+    sketch("star") + sketch("star-orange") + sketch("star-blue"),
+    `${sketch(`piece-${YOU.color}-slide`, "t")}${sketch("piece-orange-slide", "t")}<i class="sign" data-color="orange">${sign("orange")}</i>`,
+    `${sketch("piece-orange-stop", "t")}${sketch("star-orange")}<i class="ok"></i>`,
+    `${sketch(`piece-${YOU.color}-stop`, "t")}<i class="dots"></i>${sketch(`piece-${YOU.color}-stop`, "t faint")}`,
+    `${sketch("switch-on")}<i class="arrow"></i>${sketch("gate-open")}`,
+  ],
+};
 function drawHowto(mode) {
   $("howtoDialog").dataset.mode = mode;
   $("howtoRules").innerHTML = TEXT.howto.rules[mode].map((rule, i) =>
-    `<li><span class="sketch" aria-hidden="true">${HOWTO_PICTURES[i]}</span><span>${rule}</span></li>`).join("");
-  for (const tab of document.querySelectorAll("[data-howto]"))
+    `<li><span class="sketch" aria-hidden="true">${HOWTO_PICTURES[mode][i]}</span><span>${rule}</span></li>`).join("");
+  for (const tab of document.querySelectorAll("[data-howto]")) {
     tab.setAttribute("aria-pressed", String(tab.dataset.howto === mode));
-  $("practiceButton").hidden = mode === "house";
+    if (tab.dataset.howto === "friends") tab.hidden = !friends.news().any;
+  }
+  $("practiceButton").hidden = mode !== "match";
 }
 for (const tab of document.querySelectorAll("[data-howto]")) tab.onclick = () => drawHowto(tab.dataset.howto);
 
 function openHowto() {
-  drawHowto(document.body.dataset.screen === "match" ? "match" : "house");
+  const { screen } = document.body.dataset;
+  drawHowto(screen === "match" ? "match" : screen === "friends" || (screen === "puzzle" && puzzle.together) ? "friends" : "house");
   $("howtoDialog").showModal();
 }
 $("howtoButton").onclick = $("menuHowto").onclick = openHowto;
@@ -440,7 +484,7 @@ document.addEventListener("click", (event) => {
     if (event.clientX < box.left || event.clientX > box.right ||
       event.clientY < box.top || event.clientY > box.bottom) event.target.close();
   }
-  if (event.target.closest(".btn, .round, .rink-button, .choice button, .tabs button, .link, .stage-list button, .room, .spot") &&
+  if (event.target.closest(".btn, .round, .rink-button, .choice button, .tabs button, .link, .stage-list button, .room, .spot, .shard") &&
     !event.target.closest("#undo, .controls"))
     sound.play("button");
 }, true);
@@ -451,8 +495,8 @@ const ARROWS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 };
 document.addEventListener("keydown", (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   if (document.querySelector("dialog[open]")) return;
-  const rink = { match: table, puzzle: story.puzzle }[document.body.dataset.screen];
-  if (event.key === "Escape" && document.body.dataset.screen === "house") story.back();
+  const rink = { match: table, puzzle: puzzle.table }[document.body.dataset.screen];
+  if (event.key === "Escape") ({ house: story, friends })[document.body.dataset.screen]?.back();
   if (!rink) return;
   if (event.key in ARROWS) {
     event.preventDefault();
@@ -462,7 +506,7 @@ document.addEventListener("keydown", (event) => {
     if (!event.repeat) rink.takeBack();
   } else if (event.key === "Escape") {
     event.preventDefault(); // Otherwise the same key press closes the menu again.
-    if (!rink.unpick()) (rink === table ? openMenu : story.openPause)();
+    if (!rink.unpick()) (rink === table ? openMenu : rink.openPause)();
   } else if (event.key === "m" || event.key === "M") toggleSound();
   else if (event.key === "h" || event.key === "H") rink.askForHelp?.();
 });

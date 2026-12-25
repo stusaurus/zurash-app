@@ -5,7 +5,6 @@ import { clears, homeComplete, nextRepairMission } from "../puzzle/house.js";
 import { partsOf } from "./board.js";
 import { createHouse } from "./house.js";
 import { LONG, art, pictures } from "./pictures.js";
-import { createPuzzleTable } from "./puzzle-table.js";
 import { YOU } from "./rivals.js";
 import { STAGES, openStages, rinkName, stageId } from "./stages.js";
 import { TEXT } from "./text.js";
@@ -18,14 +17,11 @@ const picturesOf = ({ board, inventory, iceSockets, portals }) => [...partsOf(YO
   ...(iceSockets.length ? ["socket", "socket-gold"] : []), ...(portals.length ? ["portal", "portal-gold"] : []),
 )];
 
-export function createStory({ $, save, sound, sky, calm, show, bring, openTitle, openHowto, openSettings }) {
+/** "puzzle" is the rink of the stages. */
+export function createStory({ $, save, sound, sky, calm, show, bring, puzzle, openTitle, onRoom }) {
   const words = TEXT.stage;
-  /** The rink of the stages, laid out when the first one is opened. */
-  let puzzle = null;
-  const makeTable = () =>
-    createPuzzleTable({ $, sound, sky, calm, lasting: () => save.lasting, record, onClear });
   const house = createHouse({
-    $, save, sound, sky, calm, show, bring, onStage: openStage, onList: openList, onBack: openTitle, onFinale: openFinale,
+    $, save, sound, sky, calm, show, bring, onStage: openStage, onList: openList, onBack: openTitle, onFinale: openFinale, onRoom,
   });
 
   // ---- The stages ------------------------------------------------------------------
@@ -59,8 +55,13 @@ export function createStory({ $, save, sound, sky, calm, show, bring, openTitle,
     save.changeHome((state) =>
       ({ ...state, home: { ...state.home, reached: Math.max(state.home.reached, number) } }));
     show("puzzle");
-    puzzle ??= makeTable();
-    puzzle.open({ number, stage, moves, coached: fresh && number in words.first });
+    puzzle.open({
+      name: words.name(number), stage, moves,
+      coached: fresh && number in words.first, first: words.first[number],
+      record: (log) => record({ stage, moves }, log),
+      onClear: (prize) => onClear({ number, stage }, prize),
+      pause: { list: openList, quit: () => house.open(), label: words.menu.house },
+    });
     if (fresh && stage.chapter.tutorialItem) introduce(...TOOLS[stage.chapter.tutorialItem]);
     // The next one arrives while this one is being solved.
     if (number < STAGES) fetchStage(number + 1).catch(() => {});
@@ -166,22 +167,7 @@ export function createStory({ $, save, sound, sky, calm, show, bring, openTitle,
     openStage(Number(stage));
   };
 
-  function openPause() {
-    if (puzzle.finished) return; // The panel of the cleared stage is about to open.
-    $("pauseDialog").showModal();
-  }
-  $("puzzleMenu").onclick = openPause;
-  $("pauseList").onclick = () => { $("pauseDialog").close(); openList(); };
-  $("pauseHowto").onclick = openHowto;
-  $("pauseSettings").onclick = openSettings;
-  $("pauseQuit").onclick = () => house.open();
-  $("puzzleUndo").onclick = () => puzzle.takeBack();
-  $("restartStage").onclick = () => puzzle.startOver();
-  $("hintButton").onclick = () => puzzle.askForHelp();
-
   return {
-    get puzzle() { return puzzle; },
-    openPause,
     openStage,
     /** The painting of the house may come a little later than its screen, but not the night around it. */
     open() { bring(async () => true, house.open); },
@@ -197,7 +183,6 @@ export function createStory({ $, save, sound, sky, calm, show, bring, openTitle,
       await fetchStage(nextNumber()).catch(() => {}); // Without a connection it is asked for again when it is needed.
       await house.preload();
     },
-    leaveStage() { puzzle?.stop(); },
     leaveHouse() { house.stop(); },
   };
 }

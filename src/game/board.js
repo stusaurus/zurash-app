@@ -5,12 +5,14 @@
 // ice, shoving a wall two cells, and warping.
 import { DIRS } from "../engine.js";
 import { art } from "./pictures.js";
+import { sign } from "./signs.js";
 import { createSnow } from "./snow.js";
 import { TEXT } from "./text.js";
 import { followFingers } from "./touch.js";
+import { slideTime } from "./turns.js";
 
-/** The rink of every match. */
-const MATCH_RINK = { columns: 7, rows: 7, picture: "rink", flipped: false, sockets: [], portals: [], holes: [] };
+/** The rink of every match. "gate" is {cell, switch}, and "owners" tells whose a star is, by its cell. */
+const MATCH_RINK = { columns: 7, rows: 7, picture: "rink", flipped: false, sockets: [], portals: [], holes: [], gate: null, owners: {} };
 const POSES = ["stand", "slide", "push", "stop", "win", "lose"];
 const HAND = "./assets/game/hand.svg";
 /** Whatever is to be seen on a rink with pieces of these colours, besides the ice itself. */
@@ -28,8 +30,7 @@ const PULLED = 0.38;
 /** A second tap at the same place within so many milliseconds is still the first one. */
 const TWICE = 350;
 
-/** How long movements take, in milliseconds. */
-const slideTime = (cells) => Math.min(110 + cells * 48, 440);
+/** How long movements take, in milliseconds; a slide is in turns.js. */
 const shiftTime = (cells) => 60 + cells * 120;
 const BACK = 150;
 /** Off at once and then as fast to the very end, as on ice. */
@@ -72,6 +73,9 @@ export function createBoard(root, { calm, sound, on }) {
 
   let walls = [], stars = new Map(), pieces = [], blocks = new Map();
   let holes = new Set();
+  /** The doors of the gate, and what lies in the ice of the rink with it; null without one. */
+  let gate = null;
+  let owners = {};
   let position = null;
   let offer = null;
   let picked = null;
@@ -103,34 +107,53 @@ export function createBoard(root, { calm, sound, on }) {
   }
 
   /** Lays out the ice and what never moves on it. */
-  function lay({ columns: wide, rows: high, picture: name, flipped, sockets, portals, holes: gaps }) {
+  function lay({ columns: wide, rows: high, picture: name, flipped, sockets, portals, holes: gaps, gate: way = null, owners: whose = {} }) {
     columns = wide;
     rows = high;
     holes = new Set(gaps);
+    owners = whose;
     spray.span(columns);
     root.style.setProperty("--columns", columns);
     root.style.setProperty("--rows", rows);
     root.classList.toggle("flipped", flipped);
     picture.src = `./assets/game/${name}.webp`;
     paths.setAttribute("viewBox", `0 0 ${columns} ${rows}`);
+    const tile = (kind, cell, ...pictures) => {
+      const spot = document.createElement("div");
+      spot.className = kind;
+      spot.dataset.cell = cell;
+      spot.style.transform = place(cell);
+      spot.innerHTML = pictures.map((name) => `<img src="./assets/game/${name}.webp" alt="" draggable="false">`).join("");
+      return spot;
+    };
+    // The golden one lies over it and is only seen while this one can be used.
     floor.replaceChildren(...[["socket", sockets], ["portal", portals]].flatMap(([kind, cells]) =>
-      cells.map((cell) => {
-        const spot = document.createElement("div");
-        spot.className = kind;
-        spot.dataset.cell = cell;
-        spot.style.transform = place(cell);
-        // The golden one lies over it and is only seen while this one can be used.
-        spot.innerHTML = [kind, `${kind}-gold`].map((name) => `<img src="./assets/game/${name}.webp" alt="" draggable="false">`).join("");
-        return spot;
-      })));
+      cells.map((cell) => tile(kind, cell, kind, `${kind}-gold`))));
+    gate = null;
+    if (!way) return;
+    // The doors stand on the ice. What they leave behind when they are gone lies in it, and so does the switch.
+    const plate = tile("switch", way.switch, "switch", "switch-on");
+    floor.append(tile("rails", way.cell, "gate-open"), plate);
+    const doors = tile("doors", way.cell, "gate");
+    gate = { cell: way.cell, open: false, doors, plate };
   }
 
-  function mount(state, { colors, rival = true, rink = MATCH_RINK }) {
+  /** Shows the gate as it is now. Whoever stands in it stands on the ice, not on its doors. */
+  function setGate(open) {
+    if (!gate) return;
+    gate.open = open;
+    gate.doors.classList.toggle("open", open);
+    gate.plate.classList.toggle("on", open);
+  }
+
+  /** "signed" is a rink with friends, who show at their feet how they slide. */
+  function mount(state, { colors, rival = true, signed = false, rink = MATCH_RINK }) {
     halt();
     drop();
     propose(null);
     lay(rink);
-    things.replaceChildren();
+    things.replaceChildren(...(gate ? [gate.doors] : []));
+    if (gate) put(gate.doors, gate.cell);
     clearTrail();
     point(null);
     walls = state.walls.map((cell, index) => {
@@ -151,11 +174,14 @@ export function createBoard(root, { calm, sound, on }) {
       piece.dataset.player = player;
       piece.dataset.color = color;
       piece.dataset.pose = "stand";
-      piece.dataset.face = player ? "left" : "right";
+      // Rivals stand across from each other; friends all look at you.
+      const across = signed ? column(state.players[player]) >= column(state.players[0]) : true;
+      piece.dataset.face = player && across ? "left" : "right";
       piece.hidden = player === 1 && !rival;
       piece.innerHTML = `<span class="ring"></span><span class="shade"></span>
         <span class="body"><span class="flip">${POSES.map((pose) =>
-          `<img data-pose="${pose}" src="./assets/game/piece-${color}-${pose}.webp" alt="" draggable="false">`).join("")}</span></span>`;
+          `<img data-pose="${pose}" src="./assets/game/piece-${color}-${pose}.webp" alt="" draggable="false">`).join("")}</span></span>${
+        signed && player ? '<span class="sign"></span>' : ""}`;
       things.append(piece);
       return piece;
     });
@@ -169,7 +195,11 @@ export function createBoard(root, { calm, sound, on }) {
     // One that is still on its way there keeps its place above the others.
     for (const [index, wall] of walls.entries())
       if (!wall.classList.contains("moving")) putWall(wall, state.walls[index]);
-    for (const [player, piece] of pieces.entries()) put(piece, state.players[player], 2);
+    for (const [player, piece] of pieces.entries()) {
+      put(piece, state.players[player], 2);
+      drawSign(piece);
+    }
+    setGate(Boolean(state.open));
     for (const [cell, star] of stars) if (!state.stars.includes(cell)) {
       star.remove();
       stars.delete(cell);
@@ -177,7 +207,7 @@ export function createBoard(root, { calm, sound, on }) {
     for (const cell of state.stars) if (!stars.has(cell)) {
       const star = document.createElement("div");
       star.className = "star";
-      star.innerHTML = '<span></span><img src="./assets/game/star.webp" alt="" draggable="false">';
+      star.innerHTML = `<span></span><img src="./assets/game/${starOf(cell)}.webp" alt="" draggable="false">`;
       star.style.setProperty("--late", `${(cell * 137) % 1700}ms`);
       put(star, cell, 1);
       things.append(star);
@@ -189,6 +219,19 @@ export function createBoard(root, { calm, sound, on }) {
       blocks.delete(cell);
     }
     for (const cell of ice) if (!blocks.has(cell)) addBlock(cell);
+  }
+
+  /** The picture of the star that lies here. */
+  const starOf = (cell) => (owners[cell] ? `star-${owners[cell]}` : "star");
+  /** One who does what you did before shows which way that will be. */
+  function drawSign(piece) {
+    const plate = piece.querySelector(".sign");
+    if (!plate) return;
+    const { color } = piece.dataset;
+    const dir = color === "purple" ? position.last ?? null : null;
+    if (plate.dataset.dir === String(dir)) return;
+    plate.dataset.dir = dir;
+    plate.innerHTML = sign(color, dir);
   }
 
   function addBlock(cell) {
@@ -208,7 +251,8 @@ export function createBoard(root, { calm, sound, on }) {
    * they were ahead of this turn's wall shift; changed ones stay as a shadow.
    * On a stage also {ice, warp, dark}: the cells that take a block of ice, the
    * portal you could step out of, and the portals that lead nowhere now. Its
-   * walls may be moved "far", by two cells.
+   * walls may be moved "far", by two cells, and its slides say what comes of
+   * them: "steps", who slides from where to where and takes which star.
    */
   function propose(next) {
     const last = wish;
@@ -260,13 +304,23 @@ export function createBoard(root, { calm, sound, on }) {
     shadow.innerHTML = `<i></i><b>${TEXT.match.before}</b>`;
     return shadow;
   }
-  function dots(dir, from, to, color) {
+  /** Dots along the way of a slide. A friend's belong to the slide of yours, "turn", that sets the friend off. */
+  function dots(dir, from, to, color, turn = null) {
     const way = document.createElementNS(SVG, "g");
-    way.setAttribute("class", "way");
-    Object.assign(way.dataset, { dir, color });
+    way.setAttribute("class", turn === null ? "way" : "way mate");
+    Object.assign(way.dataset, { dir: turn ?? dir, color });
     way.innerHTML = between(dir, from, to).map((cell) =>
       `<circle cx="${column(cell) + 0.5}" cy="${row(cell) + 0.5}" r=".09"/>`).join("");
     return way;
+  }
+  /** Where a friend will stop after this slide of yours. */
+  function mate(turn, cell, color, star) {
+    const spot = document.createElement("div");
+    spot.className = star ? "mate gold" : "mate";
+    spot.style.transform = place(cell);
+    Object.assign(spot.dataset, { dir: turn, color });
+    spot.innerHTML = `<i>${sign(color)}</i>`;
+    return spot;
   }
   /** The cells that a slide passes before it stops. */
   function between(dir, from, to) {
@@ -320,11 +374,18 @@ export function createBoard(root, { calm, sound, on }) {
       const { color } = pieces[state.turn].dataset;
       for (const old of before)
         if (slides.find(({ dir }) => dir === old.dir)?.to !== old.to) marked.set(`ghost ${old.to}`, () => ghost(old.to));
-      for (const { dir, to } of slides) {
-        const star = state.stars.includes(to);
-        marked.set(`stop ${dir} ${to} ${star} ${color}`, () =>
-          mark(star ? "stop gold" : "stop", to, TEXT.match.slideTo(dir, star), { dir, color }));
+      for (const { dir, to, steps = [] } of slides) {
+        const star = steps.length ? steps.some(({ who, star }) => who === 0 && star !== null) : state.stars.includes(to);
+        // Whoever stands beside a friend who waits for a push stays there and sends the friend off.
+        const push = steps.length > 0 && steps[0].who !== 0;
+        marked.set(`stop ${dir} ${to} ${star} ${push} ${color}`, () =>
+          mark(`stop${star ? " gold" : ""}${push ? " push" : ""}`, to, push ? TEXT.match.pushTo(dir) : TEXT.match.slideTo(dir, star), { dir, color }));
         dotted.set(`way ${dir} ${from} ${to} ${color}`, () => dots(dir, from, to, color));
+        for (const { who, dir: way, from: start, to: end, star: won } of steps) if (who) {
+          const its = pieces[who].dataset.color;
+          marked.set(`mate ${dir} ${who} ${end} ${won !== null}`, () => mate(dir, end, its, won !== null));
+          dotted.set(`mate ${dir} ${who} ${start} ${end}`, () => dots(way, start, end, its, dir));
+        }
       }
       if (picked !== null)
         for (const { wall, to, far } of reach(picked)) {
@@ -357,7 +418,7 @@ export function createBoard(root, { calm, sound, on }) {
   }
 
   const emphasize = (dir) => {
-    for (const element of field.querySelectorAll(".stop, .way"))
+    for (const element of field.querySelectorAll(".stop, .way, .mate"))
       element.classList.toggle("aimed", element.dataset.dir === String(dir));
   };
 
@@ -398,8 +459,14 @@ export function createBoard(root, { calm, sound, on }) {
     for (const cell of ice) add(cell, () => on.place(cell), { near: free });
     if (picked !== null) return list;
     for (const cell of dark) add(cell, () => on.refuse("noWarp"), { remark: true });
-    for (const { dir, to } of slides)
-      for (const cell of between(dir, own, to)) if (state.stars.includes(cell)) add(cell, () => on.refuse("pass"), { remark: true });
+    // A star of your own that you would only pass. That a friend's star is none of yours is said below.
+    for (const { dir, to } of slides) for (const cell of between(dir, own, to))
+      if (state.stars.includes(cell) && !owners[cell]) add(cell, () => on.refuse("pass"), { remark: true });
+    // Whoever and whatever is new on a rink with friends explains itself.
+    for (const [player, cell] of state.players.entries())
+      if (pieces[player].querySelector(".sign")) add(cell, () => on.explain(pieces[player].dataset.color), { remark: true });
+    for (const cell of state.stars) if (owners[cell]) add(cell, () => on.explain("star", owners[cell]), { remark: true });
+    if (gate) for (const cell of [gate.cell, Number(gate.plate.dataset.cell)]) add(cell, () => on.explain("gate"), { remark: true });
     return list;
   }
 
@@ -553,6 +620,10 @@ export function createBoard(root, { calm, sound, on }) {
     targets().find((one) => one.cell === cell)?.act();
   });
 
+  // Whoever goes from mark to mark with the keyboard sees what a slide would bring as well.
+  marks.addEventListener("focusin", ({ target }) => { if (target.matches(".stop:focus-visible")) emphasize(target.dataset.dir); });
+  marks.addEventListener("focusout", () => emphasize(-1));
+
   /** An arrow key or a swipe: moves the chosen wall, otherwise slides. */
   const steer = (dir) => (offer ? go(dir) : remember(() => go(dir), { dir }));
   function go(dir) {
@@ -563,7 +634,7 @@ export function createBoard(root, { calm, sound, on }) {
     const inside = next >= 0 && next < columns * rows &&
       (dir % 2 === 0 || row(next) === row(state.players[state.turn]));
     const free = inside && !state.walls.includes(next) && !state.players.includes(next) &&
-      !blocks.has(next) && !holes.has(next);
+      !blocks.has(next) && !holes.has(next) && !(gate?.cell === next && !gate.open);
     nudge(state.turn, dir);
     on.refuse(free ? "trap" : "noSlide");
   }
@@ -584,7 +655,7 @@ export function createBoard(root, { calm, sound, on }) {
   let scene = 0;
   /** A wall or a block of ice that is still on its way: a slide waits for it. */
   let arriving = null;
-  const rests = [0, 0];
+  const rests = [];
 
   /** How wide the ice is. To ask for it when a movement begins would have the whole page laid out in that very moment. */
   let across = 0;
@@ -705,25 +776,86 @@ export function createBoard(root, { calm, sound, on }) {
   }
 
   /** Slides a piece to where it stops, as soon as nothing is in its way any more. Resolves on impact, before it settles. */
-  async function slide(player, dir, to) {
+  const slide = (player, dir, to) => play([{ who: player, dir, to, gate: null }], [{ start: 0, after: [], pushed: false }]);
+
+  /**
+   * Plays a turn: everybody in it sets out as the plan says, see turns.js. "stuck" are those who would like to slide,
+   * {who, dir}, and cannot. "arrived" hears of every step as it ends; resolves when all of them have.
+   */
+  async function play(steps, plan, { stuck = [], arrived = () => {} } = {}) {
     const mine = scene;
     if (arriving) {
       await arriving;
       if (scene !== mine) return;
     }
+    clearTrail();
+    const began = performance.now();
+    const over = [];
+    const inTurn = async ({ start }, act) => {
+      const rest = start - (performance.now() - began);
+      if (rest > 1) await wait(rest);
+      return scene === mine ? act() : null;
+    };
+    for (const [n, step] of steps.entries()) over.push((async () => {
+      const { after, pushed } = plan[n];
+      if (n === 0 && pushed) shove(0, step.dir);
+      if (after.length) await Promise.all(after.map((k) => over[k]));
+      await inTurn(plan[n], async () => {
+        if (pushed) bang(step);
+        await travel(step.who, step.dir, step.to);
+        if (scene !== mine) return;
+        if (step.gate !== null) turnGate(step.gate);
+        arrived(step);
+      });
+    })());
+    for (const { who, dir } of stuck) inTurn({ start: calm() ? 0 : 160 }, () => nudge(who, dir));
+    await Promise.all(over);
+  }
+
+  /** You push whoever stands beside you, and stay where you are. */
+  function shove(player, dir) {
+    pose(player, calm() ? "stand" : "push", { face: faceFor(dir), ms: 300 });
+    nudge(player, dir);
+  }
+  /** Somebody has run into a friend who waits for just that. */
+  function bang({ dir, who }) {
+    const { dx, dy } = DIRS[dir];
+    const cell = Number(pieces[who].dataset.cell);
+    sound.play("bump");
+    spray.burst({ x: column(cell) + 0.5 - dx * 0.45, y: row(cell) + 0.55 - dy * 0.45, count: 12, spread: Math.PI * 2, speed: 3.4,
+      shape: "spark", size: 0.08, drag: 3, spin: 5, life: 0.5, colors: ["#fff", "#ffe27a", "#ffc233"] });
+  }
+
+  /** The gate opens or shuts before everybody's eyes. */
+  function turnGate(open) {
+    const { cell, doors, plate } = gate;
+    setGate(open);
+    sound.play("gate", open);
+    const lit = Number(plate.dataset.cell);
+    for (const [spot, count] of [[lit, 10], [cell, 16]])
+      spray.burst({ x: column(spot) + 0.5, y: row(spot) + 0.6, count, spread: Math.PI * 2, speed: 2.8, shape: "spark", size: 0.07,
+        drag: 2.6, spin: 5, life: 0.6, colors: open ? ["#fff", "#8ff0c4", "#2fd39a"] : ["#fff", "#ffb3bd", "#f0506a"] });
+    const [up, down] = [{ translate: "0 0", scale: "1 1", opacity: 1 }, { translate: "0 34%", scale: "1 .1", opacity: 0 }];
+    run(doors.firstChild, open ? [up, { translate: "0 -5%", scale: "1.02 1.04", opacity: 1, offset: 0.25 }, down]
+      : [down, { translate: "0 -5%", scale: "1.02 1.04", opacity: 1, offset: 0.75 }, up], { duration: 240, easing: "ease-in-out" });
+  }
+
+  async function travel(player, dir, to) {
+    const mine = scene;
     const piece = pieces[player];
     const body = piece.querySelector(".body");
     const from = Number(piece.dataset.cell);
     const { dx, dy } = DIRS[dir];
     const cells = Math.abs(to - from) / Math.abs(delta(dir));
-    const travel = slideTime(cells);
+    const time = slideTime(cells);
     pose(player, "slide", { face: faceFor(dir) });
     const lean = dy * (piece.dataset.face === "left" ? -7 : 7);
-    sound.play("slide", travel / 1000);
-    clearTrail();
+    // Your own slide is the one to listen to.
+    const loud = piece.querySelector(".sign") ? 0.55 : 1;
+    sound.play("slide", time / 1000, loud);
     // The last slide may still be settling.
     for (const animation of moving) if (animation.effect.target === body) animation.cancel();
-    const pace = { duration: travel, easing: GLIDE };
+    const pace = { duration: time, easing: GLIDE };
     for (const line of trail(player, from, to))
       run(line, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], pace);
     put(piece, to, 2);
@@ -731,7 +863,7 @@ export function createBoard(root, { calm, sound, on }) {
     if (!calm()) {
       const started = performance.now();
       const puff = () => {
-        const t = (performance.now() - started) / travel;
+        const t = (performance.now() - started) / time;
         if (t >= 1 || scene !== mine) return;
         spray.burst({
           x: column(from) + 0.5 + dx * cells * t - dx * 0.25,
@@ -742,22 +874,22 @@ export function createBoard(root, { calm, sound, on }) {
         setTimeout(puff, 34);
       };
       puff();
-      run(body, [{ rotate: "0deg" }, { rotate: `${lean}deg`, offset: 0.3 }, { rotate: `${lean}deg` }], { duration: travel });
+      run(body, [{ rotate: "0deg" }, { rotate: `${lean}deg`, offset: 0.3 }, { rotate: `${lean}deg` }], { duration: time });
       // Crouches while it is off already.
-      run(body, [{ scale: "1 1" }, { scale: "1.08 .9", offset: 0.4 }, { scale: "1 1" }], { duration: Math.min(150, travel), easing: "ease-out" });
+      run(body, [{ scale: "1 1" }, { scale: "1.08 .9", offset: 0.4 }, { scale: "1 1" }], { duration: Math.min(150, time), easing: "ease-out" });
     }
     await run(piece, [{ transform: spot(from) }, { transform: spot(to) }], pace);
     if (scene !== mine) return;
     put(piece, to, 2);
     pose(player, "stop", { ms: 420 });
-    sound.play("stop");
+    sound.play("stop", loud);
     spray.burst({ x: column(to) + 0.5 + dx * 0.34, y: row(to) + 0.86 + dy * 0.1, count: 12,
       angle: Math.atan2(dy * 0.4 - 0.8, dx), spread: 1.7, speed: 3, size: 0.06, pull: 8, life: 0.5,
       colors: ["#fff", "#9edcf7", "#4fb4e6"] });
     // Whatever stopped the slide gives way a little.
     const beyond = to + delta(dir);
     const bumped = walls.find((wall) => Number(wall.dataset.cell) === beyond && beyond >= 0) ??
-      blocks.get(beyond) ??
+      blocks.get(beyond) ?? (gate && !gate.open && gate.cell === beyond ? gate.doors : null) ??
       pieces.find((other) => other !== piece && !other.hidden && Number(other.dataset.cell) === beyond);
     if (bumped && (dir % 2 === 0 || row(beyond) === row(to)))
       run(bumped.querySelector("img, .body"), [{ translate: "0 0" }, { translate: `${dx * 5}% ${dy * 5}%` }, { translate: "0 0" }], { duration: 190, easing: "ease-out" });
@@ -842,7 +974,7 @@ export function createBoard(root, { calm, sound, on }) {
   }
 
   return {
-    mount, sync, propose, listen, steer, pick, arm, cellAt, pose, shift, slide, putIce, leap, restore, takeStar, point, drop,
+    mount, sync, propose, listen, steer, pick, arm, cellAt, pose, shift, slide, play, putIce, leap, restore, takeStar, point, drop,
     /** For what is beside the rink: does it now, or right after the movement under way. */
     ask: (act) => (offer ? act() : remember(act, { beside: true })),
     get picked() { return picked; },

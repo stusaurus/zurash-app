@@ -77,7 +77,7 @@ export async function onStage(page, number) {
 }
 export const yourTurn = (page) => expect(page.locator("#puzzle")).toHaveAttribute("data-busy", "false");
 /** Your turn again, or the stage is cleared. */
-export const settled = (page) => page.waitForFunction(() => document.querySelector("#clearDialog").open ||
+export const settled = (page) => page.waitForFunction(() => document.querySelector("#clearDialog[open], #togetherDialog[open]") ||
   !document.querySelector("#puzzle").hidden && document.querySelector("#puzzle").dataset.busy === "false", null, { timeout: 15000 });
 
 /** Plays with a finger or a mouse, whichever this browser has, and only on what lies on the screen. */
@@ -118,7 +118,7 @@ export function player(page, hasTouch) {
     for (let step = 0; step < 40; step++) {
       await settled(page);
       // The panel of the stage before may still be dissolving.
-      if (await page.locator("#clearDialog[open]").count()) return;
+      if (await page.locator("#clearDialog[open], #togetherDialog[open]").count()) return;
       const pointing = page.locator("#puzzleBoard .hand");
       if (!(await pointing.isVisible())) await hit("#hintButton");
       await expect(pointing).toBeVisible();

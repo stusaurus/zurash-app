@@ -441,7 +441,7 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
 .result .btn.ice { font-size: clamp(13px, 4vw, 16px); padding-inline: 2px; white-space: nowrap; }
 .result .btn.ice:last-child:nth-child(even) { grid-column: 1 / -1; }
 
-.tabs { display: grid; grid-template-columns: 1fr 1fr; margin-top: 10px; border: 3px solid var(--line); border-radius: 15px; overflow: hidden; background: #fff; }
+.tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 10px; border: 3px solid var(--line); border-radius: 15px; overflow: hidden; background: #fff; }
 .tabs button { min-height: 44px; font-weight: 900; }
 .tabs button[aria-pressed="true"] { background: var(--line); color: #fff; }
 .tabs button:focus-visible { outline-offset: -5px; outline-color: var(--gold); box-shadow: none; }

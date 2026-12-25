@@ -5,6 +5,7 @@ on:
       - "index.html"
       - "game.css"
       - "house.css"
+      - "friends.css"
       - "assets/game/**"
       - "data/**"
       - "src/*.js"
@@ -13,6 +14,8 @@ on:
       - "tests/browser/feel.spec.js"
       - "tests/browser/fingers.js"
       - "tests/browser/finished-game.spec.js"
+      - "tests/browser/friends-page.js"
+      - "tests/browser/friends.spec.js"
       - "tests/browser/game-page.js"
       - "tests/browser/match-page.js"
       - "tests/browser/stage-page.js"
@@ -55,9 +58,9 @@ jobs:
         run: npx playwright install webkit
         timeout-minutes: 8
       - name: Play the finished game
-        run: npx playwright test tests/browser/feel.spec.js tests/browser/finished-game.spec.js tests/browser/stages-and-house.spec.js --project=${{ matrix.project }} --shard=${{ matrix.part }} --workers=2 --grep-invert @alone --trace off
+        run: npx playwright test tests/browser/feel.spec.js tests/browser/finished-game.spec.js tests/browser/friends.spec.js tests/browser/stages-and-house.spec.js --project=${{ matrix.project }} --shard=${{ matrix.part }} --workers=2 --grep-invert @alone --trace off
       # How soon something happens can only be measured while nothing else runs. These Macs stand still now
       # and then, which can only make it look slower than it is: the best of three counts.
       - name: Measure how soon it answers
         if: ${{ !cancelled() }}
-        run: npx playwright test tests/browser/feel.spec.js tests/browser/finished-game.spec.js tests/browser/stages-and-house.spec.js --project=${{ matrix.project }} --shard=${{ matrix.part }} --workers=1 --retries=2 --grep @alone --trace off
+        run: npx playwright test tests/browser/feel.spec.js tests/browser/finished-game.spec.js tests/browser/friends.spec.js tests/browser/stages-and-house.spec.js --project=${{ matrix.project }} --shard=${{ matrix.part }} --workers=1 --retries=2 --grep @alone --trace off

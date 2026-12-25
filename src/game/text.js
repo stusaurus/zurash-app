@@ -108,6 +108,7 @@ export const TEXT = breakable({
     forgetful: "この端末に|記録を|残せなくなったよ",
     board: "氷の盤",
     slideTo: (dir, star) => `${SIDES[dir]}へ滑る${star ? "（星が取れる）" : ""}`,
+    pushTo: (dir) => `${SIDES[dir]}へ押す`,
     wallAt: (row, column) => `上から${row}、左から${column}の壁`,
     shiftTo: (dir, far) => `壁を${SIDES[dir]}へ${far ? "2マス" : ""}ずらす`,
     told: (name, wall, dir, star) =>
@@ -169,7 +170,9 @@ export const TEXT = breakable({
     placeAt: (row, column) => `上から${row}、左から${column}に氷を置く`,
     warpTo: "もう一つのポータルへワープする",
     told: { wall: "壁をずらした。", glove: "壁を2マス動かした。", ice: "氷を置いた。", warp: "ワープした。" },
-    slid: (dir, star, left) => `${SIDES[dir]}へ滑った。${star ? "星を取った！" : ""}あと${left}手。`,
+    /** Everybody who has slid: {name, dir, star, gate}; you have no name, and the gate has opened (true), closed (false) or done nothing. */
+    slid: (moves, left) => `${moves.map(({ name, dir, star, gate }) =>
+      `${name ? `${name}が` : ""}${SIDES[dir]}へ滑った。${star ? "星を取った！" : ""}${gate === null ? "" : gate ? "門がひらいた。" : "門がしまった。"}`).join("")}あと${left}手。`,
 
     /** The hand on the rink, on demand. */
     show: {
@@ -181,6 +184,7 @@ export const TEXT = breakable({
       warp: "もう一つの|ポータルへ|ワープしよう",
       slide: "こっちへ滑ろう",
       star: "滑って|星を取ろう！",
+      push: "コーラを|押そう！",
       back: (n) => `この形からは、|もう解けないよ。|あと${n}回もどそう`,
     },
     /** The hand on the rink where something is new. */
@@ -223,6 +227,86 @@ export const TEXT = breakable({
       house: "家を見る",
       end: "家へかえる",
     },
+  },
+
+  /** Friends on the ice: your rivals, once they have lost to you. */
+  friends: {
+    title: "なかま",
+    choose: "だれと滑る？",
+    names: { all: "みんな" },
+    /** Whom you slide with, and what you do together. */
+    with: (name) => `${name}と`,
+    withAll: "みんなで",
+    sets: {
+      orange: "いっしょに|滑ろう", blue: "反対まわり", purple: "まねっこ", black: "ドーンと|いこう", all: "庭の門を|あけよう",
+    },
+    /** What they say when they come, and once the photo of you both is finished. */
+    hello: {
+      orange: "ねえ、|こんどは|いっしょに|滑ろうよ！",
+      blue: "反対まわりなら、|まけないよ！",
+      purple: "きみの滑り、|おぼえちゃった。",
+      black: "ふん……|ぶつかって|こい。",
+      all: "ぜんいん|そろったね！",
+    },
+    thanks: {
+      orange: "また、|いっしょに|滑ろうね！",
+      blue: "反対でも、|気持ちは|いっしょだね！",
+      purple: "つぎは、|きみが|まねしてね。",
+      black: "……|わるくない|写真だ。",
+      all: "みんな、|ずっと|なかまだよ！",
+    },
+    said: (words) => `「${words}」`,
+    /** Who, and what else is on the rink, in one sentence each. */
+    rules: {
+      orange: "オレンジは、|きみと同じ向きに|滑るよ",
+      blue: "ソーダは、|反対の向きに|滑るよ",
+      purple: "グレープは、|きみの1つ前の向きを|まねするよ",
+      black: "コーラは、|ぶつかると|滑っていくよ",
+      gate: "だれかが|スイッチに止まると、|門がひらくよ",
+    },
+    star: (name) => `この星は、|${name}だけが|取れるよ`,
+    together: (n) => `${n}つ|同時！`,
+    all: "いままでの|動きを、|ぜんぶ|使うよ",
+
+    stage: (who, n) => `${who} ${n}面`,
+    pieces: (n, all) => `割れた氷 ${n}／${all}`,
+    play: (n) => `${n}面へ`,
+    piece: (n, done) => `${n}面${done ? "（クリアずみ）" : ""}`,
+    frozen: (n) => `${n}面（まだひらいていない）`,
+    order: "1面から|じゅんばんに|割っていこう",
+    how: "1面ごとに、|写真の氷が|1枚割れるよ",
+    /** A photo without any ice left on it. */
+    whole: "写真が|できた！",
+    every: "ぜんぶの|写真が|そろった！",
+    again: "もう1回|遊ぶ",
+    look: "写真を|見る",
+    further: (name) => `${name}と|滑る`,
+    photos: (n, all) => `できた写真 ${n}／${all}`,
+    photo: (name) => `${name}と|撮った写真`,
+    photoOfAll: "みんなで|撮った写真",
+
+    /** Somebody who is not there yet, and how that changes. */
+    unknown: "まだ|来ていないよ",
+    comes: (name, place) => `対戦で|${name}に勝つか、|${place}を|直すと、|なかまに|なるよ`,
+    places: { orange: "家の外", blue: "リビング", purple: "キッチン", black: "寝室" },
+    allCome: (n) => `4人そろうと、|みんなで|滑れるよ。|いまは${n}人`,
+    match: "対戦する",
+    house: "家を直す",
+    seek: (name) => `${name}を|さがす`,
+
+    joined: (name) => `${name}が、|なかまになった！`,
+    joinedAll: "4人そろったから、|みんなでも|滑れるよ！",
+    go: "いっしょに|滑る",
+    later: "あとで",
+
+    clear: {
+      next: "つぎの面へ",
+      left: (n) => `写真まで、|あと${n}枚`,
+      back: "なかまの|画面へ",
+    },
+    /** On the title. */
+    news: (n, all) => `写真 ${n}／${all}`,
+    came: (name) => `${name}が|来たよ！`,
   },
 
   /** Between two screens. */
@@ -342,6 +426,13 @@ export const TEXT = breakable({
         "星の上で|止まると取れる。|通りすぎると|取れない。",
         "滑る前に、|壁を1つだけ、|1マスずらせる。",
       ],
+      friends: [
+        "決まった手数で、|みんなの星を|ぜんぶ|取るとクリア。",
+        "きみが滑ると、|なかまも滑る。|動きは、|足もとの印で|分かる。",
+        "色のついた星は、|その色の|なかまだけが|取れる。",
+        "丸い印を|押したままだと、|だれが|どこで止まるか、|先に見える。",
+        "だれかが|スイッチに|止まると、|門がひらく。",
+      ],
     },
     touch: "止まる場所を|タップすると滑る。|盤をスワイプしても|滑れる。|壁は、|指でずらせる。",
     keys: "止まる場所を|クリックすると滑る。|矢印キーでも滑れる。|壁は、|ドラッグでもずらせる。|Zキーで|1手もどす。",
@@ -358,7 +449,7 @@ export const TEXT = breakable({
     full: "ふつう",
     calm: "ひかえめ",
     erase: "記録を消す",
-    eraseAsk: "家とステージ、|勝った記録と|雪の結晶が、|ぜんぶ消えます。|本当に消しますか？",
+    eraseAsk: "家とステージ、|なかまの写真、|勝った記録と|雪の結晶が、|ぜんぶ消えます。|本当に消しますか？",
     eraseYes: "消す",
     eraseNo: "やめる",
     close: "とじる",

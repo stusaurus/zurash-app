@@ -32,6 +32,8 @@ def characters():
     for chunk in sorted((ROOT / "data/chapters/chapter-01/chunks").glob("*.json")):
         for stage in json.loads(chunk.read_text()):
             text += stage["chapter"]["title"] + stage["chapter"]["focus"]
+    for stage in json.loads((ROOT / "data/friends/friends-v1.json").read_text())["stages"]:
+        text += stage["name"] + stage["clue"]
     text += "".join(map(chr, range(32, 127)))
     return "".join(sorted({c for c in text if c >= " "}))
 

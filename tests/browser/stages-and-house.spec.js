@@ -338,6 +338,11 @@ test("only the fewest slides clear a stage, and its star is given once", async (
   await expect(page.locator("#puzzleUndo")).toHaveClass(/called/);
   await expect(page.locator("#puzzleBoard .stop")).toHaveCount(0);
   await expect(page.locator("#puzzleBoard .piece")).toHaveAttribute("data-pose", "lose");
+  // Whatever is tried now, there is just one way on.
+  for (const key of ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"]) {
+    await page.keyboard.press(key);
+    await expect(words).toHaveText(STAGE_WORDS.spent(missing));
+  }
   expect(clears(await saved(page))).toBe(2);
   await page.locator("#restartStage").click();
   await expect(page.locator("#goal .moves b")).toHaveText(String(moves));

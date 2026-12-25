@@ -21,7 +21,7 @@ function* rules(path) {
 
 test('nothing stands or points where only newer browsers would put it', () => {
   // "rotate" and "translate" of their own are known from Chrome 104 on. Movements may use them: without them it only moves less.
-  const wrong = ['game.css', 'house.css'].flatMap((path) => [...rules(path)])
+  const wrong = ['game.css', 'house.css', 'friends.css'].flatMap((path) => [...rules(path)])
     .filter(({selector}) => !/\.(held|picked|aimed)\b/.test(selector))
     .flatMap(({selector, declarations}) => declarations.filter((one) => /^(rotate|translate)\s*:/.test(one)).map((one) => `${selector} { ${one} }`));
   assert.deepEqual(wrong, []);

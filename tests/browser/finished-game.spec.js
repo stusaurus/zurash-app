@@ -9,7 +9,7 @@ import { RIVALS } from "../../src/game/rivals.js";
 import { TEXT } from "../../src/game/text.js";
 import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, loadedAnew, open, resize, test, titleShown } from "./game-page.js";
 import {
-  MATCH, PROGRESS, act, agrees, gentleRival, oneMoveBefore, playToTheEnd, saved, skipPractice, think, wins, won, yourTurn,
+  MATCH, PROGRESS, act, agrees, gentleRival, joins, oneMoveBefore, playToTheEnd, saved, skipPractice, think, wins, won, yourTurn,
 } from "./match-page.js";
 
 // Every test has a page of its own, so they may run side by side and be shared out.
@@ -136,11 +136,16 @@ test("rivals appear one after another and four of them lead to the ending", asyn
     await expect(page.locator("#resultDialog")).toHaveAttribute("data-outcome", "win");
     await expect(page.locator("#resultPrize")).toContainText(`${index + 1}／12`);
     expect(await wins(page)).toContain(`${id}-0`);
-    await goOn(page);
+    if (id === "cola") break;
+    await joins(page, id, () => page.locator("#resultButtons .btn").first().click());
+    await expect(page.locator("#resultDialog")).toBeHidden();
   }
+  // The celebration comes first, and the last of the four friends after it.
+  await goOn(page);
   await expect(page.locator("#ending")).toBeVisible();
   await expect(page.locator("#endingCrystals")).toContainText("4／12");
-  await page.locator("#endingClose").click();
+  await joins(page, "cola", () => page.locator("#endingClose").click());
+  await expect(page.locator("#title")).toBeVisible();
   await page.locator("#playButton").click();
   // The ending is shown once; afterwards all rinks stay open.
   await expect(page.locator(".rival.locked")).toHaveCount(0);

@@ -116,6 +116,14 @@ export async function playToTheEnd(page, level = "search") {
   throw new Error("The match did not end");
 }
 
+/** Whoever loses to you for the first time is a friend from then on, and says so before it goes on. */
+export async function joins(page, id, onward) {
+  await onward();
+  await expect(page.locator("#joinTitle")).toHaveText(TEXT.friends.joined(TEXT.names[id]));
+  await page.locator("#joinLater").click();
+  await expect(page.locator("#joinDialog")).toBeHidden();
+}
+
 export const isWonBy = (winner) => (match) => isOver(match) && match.base.winner === winner;
 /** A saved match in which the next action of `player` wins it, or reaches something else. */
 export function oneMoveBefore(player, options, levels = ["search", "random"], reached = isWonBy(player)) {

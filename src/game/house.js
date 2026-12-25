@@ -65,7 +65,7 @@ function drawing(state, scene) {
 const HOST = pictureOf(`triken-${YOU.color}-push`, `triken-${YOU.color}-win`);
 const filesOf = (markup) => [...new Set([...markup.matchAll(/<image href="([^"]+)"/g)].map(([, file]) => file))];
 
-export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, onList, onBack, onFinale }) {
+export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, onList, onBack, onFinale, onRoom }) {
   const words = TEXT.house;
   const view = $("housePicture");
   const panel = $("housePanel");
@@ -394,11 +394,13 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
   function onward() {
     const whole = mode === "built" && isWhole(save.home, scene);
     if (whole) return compare();
-    if (fresh && homeComplete(save.home) && !save.home.home.completionSeen) return onFinale();
-    const { place } = plan();
     if (!fresh) return redo();
-    scene = place;
-    goHome();
+    // A finished room may bring somebody, who has something to say before it goes on.
+    onRoom(() => {
+      if (homeComplete(save.home) && !save.home.home.completionSeen) return onFinale();
+      scene = plan().place;
+      goHome();
+    });
   }
 
   /** Changing the look of what has been repaired, as often as you like. */

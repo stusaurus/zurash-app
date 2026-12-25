@@ -17,11 +17,12 @@ function course({ dir, from, to }, board) {
 }
 
 /**
- * For each step of a turn {start, time, after}, in milliseconds from its beginning: "after" are the steps
- * that have to be over before this one begins, however long they take in the end.
+ * For each step of a turn {start, time, after, pushed}, in milliseconds from its beginning: "after" are the
+ * steps that have to be over before this one begins, however long they take in the end.
  */
-export function schedule(steps, { board, gate = null }, { calm = false } = {}) {
-  if (calm) return steps.map((_, n) => ({ start: n * PAUSE, time: 0, after: n ? [n - 1] : [] }));
+export function schedule(steps, { board, gate = null, friends = [] }, { calm = false } = {}) {
+  const pushed = ({ who }) => friends[who - 1]?.way === "bump";
+  if (calm) return steps.map((one, n) => ({ start: n * PAUSE, time: 0, after: n ? [n - 1] : [], pushed: pushed(one) }));
   const plan = [], courses = steps.map((one) => course(one, board));
   for (const [n, { who, dir, from }] of steps.entries()) {
     const { cells, beyond } = courses[n];
@@ -40,7 +41,7 @@ export function schedule(steps, { board, gate = null }, { calm = false } = {}) {
       } else if (met) start = Math.max(start, plan[k].start + BEHIND);
       else if (beyond === other.to) start = Math.max(start, end - time);
     }
-    plan.push({ start, time, after });
+    plan.push({ start, time, after, pushed: pushed(steps[n]) });
   }
   return plan;
 }

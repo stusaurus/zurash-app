@@ -82,16 +82,31 @@ export const RECIPES = {
     tone(c, out, t + seconds, { from: 175, to: 82, glide: 0.08, peak: 0.42, fall: 0.13 });
     bell(c, out, t + seconds + 0.005, 2350, 0.04, 0.12);
   },
-  slide(c, out, t, seconds = 0.35) {
-    hiss(c, out, t, { sweep: [900, 2500, 1700], q: 0.8, attack: 0.05, hold: seconds * 0.55, fall: seconds * 0.4, peak: 0.3 });
-    hiss(c, out, t, { filter: "highpass", sweep: [6500, 5200], attack: 0.03, hold: seconds * 0.6, fall: seconds * 0.35, peak: 0.05 });
+  /** Whoever slides along with somebody else is quieter. */
+  slide(c, out, t, seconds = 0.35, loud = 1) {
+    hiss(c, out, t, { sweep: [900, 2500, 1700], q: 0.8, attack: 0.05, hold: seconds * 0.55, fall: seconds * 0.4, peak: 0.3 * loud });
+    hiss(c, out, t, { filter: "highpass", sweep: [6500, 5200], attack: 0.03, hold: seconds * 0.6, fall: seconds * 0.35, peak: 0.05 * loud });
   },
-  stop(c, out, t) {
-    hiss(c, out, t, { filter: "highpass", sweep: [2600, 4200], peak: 0.32, attack: 0.004, fall: 0.15 });
-    tone(c, out, t, { from: 165, to: 78, glide: 0.07, peak: 0.85, fall: 0.17 });
+  stop(c, out, t, loud = 1) {
+    hiss(c, out, t, { filter: "highpass", sweep: [2600, 4200], peak: 0.32 * loud, attack: 0.004, fall: 0.15 });
+    tone(c, out, t, { from: 165, to: 78, glide: 0.07, peak: 0.85 * loud, fall: 0.17 });
   },
-  star(c, out, t) {
-    [C6, E6, G6, C7].forEach((hz, i) => bell(c, out, t + i * 0.065, hz, 0.15 + i * 0.012, 0.42));
+  /** Every further star of the same turn rings a third higher. */
+  star(c, out, t, nth = 0) {
+    const higher = 2 ** (Math.min(nth, 3) / 3);
+    [C6, E6, G6, C7].forEach((hz, i) => bell(c, out, t + i * 0.065, hz * higher, 0.15 + i * 0.012, 0.42));
+  },
+  /** Somebody runs into a friend, who is off at once. */
+  bump(c, out, t) {
+    tone(c, out, t, { from: 260, to: 92, glide: 0.08, type: "triangle", peak: 0.8, fall: 0.16 });
+    hiss(c, out, t, { sweep: [1500, 700], q: 1.1, peak: 0.42, fall: 0.07 });
+    [G6, D6 * 2].forEach((hz, i) => bell(c, out, t + 0.01 + i * 0.035, hz, 0.1, 0.2));
+  },
+  /** The gate sinks into the ice, or rises out of it. */
+  gate(c, out, t, open = true) {
+    hiss(c, out, t, { sweep: open ? [1100, 620] : [620, 1100], q: 1.6, attack: 0.03, hold: 0.09, fall: 0.1, peak: 0.42 });
+    tone(c, out, t + 0.2, { from: open ? 130 : 190, to: 74, glide: 0.08, peak: 0.6, fall: 0.15 });
+    (open ? [C6, G6, C7] : [G6, C6]).forEach((hz, i) => bell(c, out, t + 0.05 + i * 0.07, hz, 0.12, 0.34));
   },
   theirs(c, out, t) {
     [G5, E5, C5 * 1.1892].forEach((hz, i) => bell(c, out, t + i * 0.09, hz, 0.14, 0.3));
@@ -147,6 +162,13 @@ export const RECIPES = {
     [C5, E5, G5, C6].forEach((hz, i) =>
       tone(c, out, t + i * 0.05, { from: hz, type: "triangle", peak: 0.13, attack: 0.02, hold: 0.24, fall: 0.6 }));
     [G6, C7, E7, D6 * 2, C7 * 2].forEach((hz, i) => bell(c, out, t + 0.16 + i * 0.08, hz, 0.085, 0.55));
+  },
+  /** A piece of ice breaks and falls off. */
+  crack(c, out, t) {
+    hiss(c, out, t, { filter: "highpass", sweep: [2400, 5200], peak: 0.5, attack: 0.002, fall: 0.07 });
+    tone(c, out, t, { from: 520, to: 150, glide: 0.05, type: "triangle", peak: 0.5, fall: 0.09 });
+    hiss(c, out, t + 0.09, { filter: "highpass", sweep: [5200, 3400], peak: 0.2, attack: 0.004, fall: 0.2 });
+    [3951, 3136, 3520, 2637, 2349].forEach((hz, i) => bell(c, out, t + 0.05 + i * 0.06, hz, 0.1 - i * 0.012, 0.22));
   },
   crystal(c, out, t) {
     [G6, C7, D6 * 2, E7].forEach((hz, i) => bell(c, out, t + i * 0.085, hz, 0.12, 0.7));

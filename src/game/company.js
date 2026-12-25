@@ -33,6 +33,12 @@ const begin = (stage) => ({
 
 const solved = (state) => state.stars.length === 0;
 
+/** Which way each friend wants to go after you: {who, dir}. Whoever waits for a push is not among them. */
+const wishes = (stage, state, dir) => stage.friends.flatMap(({ way }, i) => {
+  const to = { same: dir, opposite: (dir + 2) % 4, echo: state.last }[way] ?? null;
+  return to === null ? [] : [{ who: i + 1, dir: to }];
+});
+
 /** Before sliding, one wall may go one cell, to where nothing and nobody is. */
 function preparations(stage, state) {
   const taken = new Set([...state.walls, ...state.stars, state.position, ...state.friends,
@@ -82,11 +88,7 @@ function turn(stage, state, prep, dir) {
   go(0, dir);
   if (!steps.length) return null;
   const to = steps[0].who === 0 ? at[0] : steps[0].from;
-  stage.friends.forEach(({ way }, i) => {
-    if (way === "same") go(i + 1, dir);
-    if (way === "opposite") go(i + 1, (dir + 2) % 4);
-    if (way === "echo" && state.last !== null) go(i + 1, state.last);
-  });
+  for (const wish of wishes(stage, state, dir)) go(wish.who, wish.dir);
   const [position, ...friends] = at;
   return { state: { ...state, position, friends, walls, stars, open, last: dir, ply: state.ply + 1 }, steps, to };
 }
@@ -128,7 +130,7 @@ function way(stage, state, left) {
 }
 
 /** The rules as an attempt takes them, see puzzle.js. */
-export const FRIENDS_RULES = Object.freeze({ begin, successors, solved, way });
+export const FRIENDS_RULES = Object.freeze({ begin, successors, solved, way, wishes });
 
 // ---- The forty stages -----------------------------------------------------------------------
 
