@@ -308,6 +308,8 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
 
   /** The last star may still be landing: nobody cheers before it is there. */
   async function finish(id, landing = null) {
+    // The news comes soon after the stop, however long the star is under way, but there is time to cheer.
+    const soon = wait(calm() ? 700 : 900);
     advice.say("");
     board.pose(0, "win");
     face("win");
@@ -315,7 +317,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     if (id !== epoch) return;
     sound.play("clear");
     sky.cheer();
-    await wait(calm() ? 700 : 400);
+    await Promise.all([soon, wait(calm() ? 0 : 200)]);
     if (id !== epoch) return;
     announced = true;
     onClear(game, prize);

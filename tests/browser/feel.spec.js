@@ -1076,16 +1076,20 @@ test("a repair that has been made in another tab meanwhile is not offered again"
   await expect(main(page)).toHaveText(HOUSE_WORDS.play(4));
 });
 
-/** How long after the last star has left the ice this panel opens, and whether the star has arrived by then. */
-const untilPanel = (page, panel, card) => page.evaluate(([panel, card]) => new Promise((done) => {
+/**
+ * How long after the last star has left the ice this panel opens, and whether the star has arrived by then.
+ * That it leaves keeps the phone busy for "work" milliseconds.
+ */
+const untilPanel = (page, panel, card, work) => page.evaluate(([panel, card, work]) => new Promise((done) => {
   let since = 0;
   const things = [...document.querySelectorAll(".things")].find((one) => one.getClientRects().length);
   new MutationObserver((changes) => {
-    if (changes.some(({ removedNodes }) => [...removedNodes].some((one) => one.className === "star"))) since ||= performance.now();
+    if (since || !changes.some(({ removedNodes }) => [...removedNodes].some((one) => one.className === "star"))) return;
+    for (since = performance.now(); performance.now() - since < work;);
   }).observe(things, { childList: true });
   new MutationObserver(() => done({ ms: Math.round(performance.now() - since), flying: flying(), places: places(card) }))
     .observe(document.querySelector(panel), { attributeFilter: ["open"] });
-}), [panel, card]);
+}), [panel, card, work]);
 /** Soon, but not before there was time to see it. */
 function expectSoon({ ms, flying, places }) {
   expect(ms).toBeLessThanOrEqual(1000);
@@ -1094,27 +1098,29 @@ function expectSoon({ ms, flying, places }) {
   expect(new Set(places)).toEqual(new Set(["filled"]));
 }
 
-test("a cleared stage says so within a second of the stop", { tag: "@alone" }, async ({ page }) => {
-  await stage(page, 1);
-  const panel = untilPanel(page, "#clearDialog", "#goal");
-  await page.evaluate(() => fingers.slide.swipe({ dir: 1 }));
-  expectSoon(await panel);
-});
-
-for (const [outcome, winner] of [["won", 0], ["lost", 1]])
-  test(`the result of a match that you have ${outcome} comes within a second of the last stop`, { tag: "@alone" }, async ({ page }) => {
-    const { action, storage } = oneMoveBefore(winner, { mode: "cpu", rival: "melon", layout: 0 });
-    await answering(page, action);
-    await open(page, { ...won([]), ...storage });
-    await page.locator("#playButton").click();
-    await expect(page.locator("#match")).toBeVisible();
-    const panel = untilPanel(page, "#resultDialog", `#card${winner}`);
-    if (winner === 0) {
-      await yourTurn(page);
-      await act(page, action);
-    }
+for (const [phone, work] of [["", 0], [", also on a phone that the star keeps busy for a tenth of a second", 100]]) {
+  test(`a cleared stage says so within a second of the stop${phone}`, { tag: "@alone" }, async ({ page }) => {
+    await stage(page, 1);
+    const panel = untilPanel(page, "#clearDialog", "#goal", work);
+    await page.evaluate(() => fingers.slide.swipe({ dir: 1 }));
     expectSoon(await panel);
   });
+
+  for (const [outcome, winner] of [["won", 0], ["lost", 1]])
+    test(`the result of a match that you have ${outcome} comes within a second of the last stop${phone}`, { tag: "@alone" }, async ({ page }) => {
+      const { action, storage } = oneMoveBefore(winner, { mode: "cpu", rival: "melon", layout: 0 });
+      await answering(page, action);
+      await open(page, { ...won([]), ...storage });
+      await page.locator("#playButton").click();
+      await expect(page.locator("#match")).toBeVisible();
+      const panel = untilPanel(page, "#resultDialog", `#card${winner}`, work);
+      if (winner === 0) {
+        await yourTurn(page);
+        await act(page, action);
+      }
+      expectSoon(await panel);
+    });
+}
 
 test("after your slide the rival has answered within a second and a half, and still one thing at a time", { tag: "@alone" }, async ({ page }) => {
   // You cross the whole rink. The rival moves a wall, slides four cells and takes no star.

@@ -251,6 +251,8 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
       await wait(1000);
     } else {
       const { winner } = outcome;
+      // The result comes soon after the stop, however long the star is under way, but there is time to cheer.
+      const soon = wait(calm() ? 700 : 900);
       board.pose(winner, "win");
       face(winner, "win");
       face(1 - winner, "lose");
@@ -260,7 +262,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
       const happy = match.mode === "pair" || winner === 0;
       sound.play(happy ? "win" : "lose");
       if (happy) sky.cheer();
-      await wait(calm() ? 700 : 400);
+      await Promise.all([soon, wait(calm() ? 0 : 200)]);
     }
     if (id === epoch) onResult({ match, ...outcome });
   }
