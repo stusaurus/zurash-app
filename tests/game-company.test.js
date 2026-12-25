@@ -79,12 +79,12 @@ test("Grape repeats what you did the turn before", () => {
   assert.equal(played("Y..*/G.../*...", RIGHT, DOWN), "..../...G/*..Y");
 });
 
-test("Cola goes only when he is run into, and that way", () => {
+test("Cola goes only when run into, and that way", () => {
   assert.equal(played("Y..../..C../*....", RIGHT), "....Y/..C../*....");
   assert.equal(played("Y.C..*", RIGHT), ".Y...C");
-  assert.equal(played("*YC..", RIGHT), "*Y..C", "a push from the cell beside him is enough");
-  assert.equal(played("O.C../Y..*.", RIGHT), ".O..C/...*Y", "a friend sends him off as well");
-  assert.equal(played("Y.CO./*....", RIGHT), ".YC.O/*....", "he moves nobody else, and stays where he cannot go on");
+  assert.equal(played("*YC..", RIGHT), "*Y..C", "a push from the cell beside is enough");
+  assert.equal(played("O.C../Y..*.", RIGHT), ".O..C/...*Y", "a friend sends Cola off as well");
+  assert.equal(played("Y.CO./*....", RIGHT), ".YC.O/*....", "Cola moves nobody else, and stays where there is no way on");
 });
 
 test("a slide is there as soon as you or Cola moves", () => {
@@ -92,14 +92,14 @@ test("a slide is there as soon as you or Cola moves", () => {
   assert.deepEqual(ways("Y.*/.../..O"), [[RIGHT, 2], [DOWN, 6]]);
   assert.deepEqual(ways("YC.*"), [[RIGHT, 1]], "the mark lies on the one who is pushed");
   assert.deepEqual(ways("YO.*"), [], "others alone are no reason to go");
-  assert.deepEqual(ways("Y*C"), [[RIGHT, 1]], "he cannot move, but you can");
+  assert.deepEqual(ways("Y*C"), [[RIGHT, 1]], "Cola cannot move, but you can");
   assert.deepEqual(ways("*YC").map(([dir]) => dir), [LEFT], "nobody moves to the right");
 });
 
 test("a golden star is for everybody, a coloured one only for its friend", () => {
   assert.equal(played("Y..o/O..*", RIGHT), "...Y/...O");
   const left = (rows, ...dirs) => { const stage = rink(rows); return after(stage, ...dirs).state.stars; };
-  assert.deepEqual(left("Y..o/O..*", RIGHT), [3], "his star stays under you");
+  assert.deepEqual(left("Y..o/O..*", RIGHT), [3], "Orange's star stays under you");
   assert.deepEqual(left("Y..*/O..o", RIGHT), []);
   assert.deepEqual(left("Y.*./O.o.", RIGHT), [2, 6], "whoever slides past gets nothing");
   assert.deepEqual(left("Y..../S...o/*...s", RIGHT), [9, 10, 14]);

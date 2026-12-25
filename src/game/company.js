@@ -134,7 +134,7 @@ export const FRIENDS_RULES = Object.freeze({ begin, successors, solved, way });
 
 /**
  * A stage from its line in the data. In the rows "Y" is you, a friend's letter that friend
- * and in lower case his star; "*" is a star for everybody, "#" a wall, "|" the gate,
+ * and in lower case that friend's star; "*" is a star for everybody, "#" a wall, "|" the gate,
  * "@" its switch, "." ice and "_" no ice at all.
  */
 export function stageFrom({ id, name, clue, rows, moves, right }) {
