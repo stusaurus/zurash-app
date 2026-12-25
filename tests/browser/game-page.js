@@ -58,6 +58,8 @@ export const farAway = test.extend({
     const waiting = [];
     const line = {
       address: "", slow: null, lost: null, held: null,
+      /** How many files are being held back. */
+      get kept() { return waiting.length; },
       /** What has been held back arrives after all. */
       release() {
         line.held = null;

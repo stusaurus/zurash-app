@@ -807,8 +807,11 @@ for (const [index, { id, level }] of RIVALS.entries())
 
 // ---- Older browsers ------------------------------------------------------------------------------------------------
 
+/** Whatever shows one of these rivals. By their colours, and those are up to the game. */
+const showing = (what, ...rivals) => new RegExp(`${what}-(${RIVALS.filter(({ id }) => rivals.includes(id)).map(({ color }) => color).join("|")})-`);
+
 farAway("on a slow connection nobody plays against a rival who is still on the way", async ({ page, line }) => {
-  line.slow = /(piece|triken)-(green|blue|purple|black)/;
+  line.slow = showing("(piece|triken)", "melon", "soda", "grape", "cola");
   await page.emulateMedia({ reducedMotion: "reduce" }); // The sign does not turn while it is measured.
   await open(page, won(["melon-0", "soda-0", "grape-0"]), line.address);
   let missing = firstSight(page, "#rivalList .rival");
@@ -817,9 +820,10 @@ farAway("on a slow connection nobody plays against a rival who is still on the w
   expect(await missing).toEqual([]);
   const rink = (rival) => page.locator(`[data-rival="${rival}"] .rink-button`).first();
   // The next rival is fetched ahead, an earlier one is not: a sign says that he is on his way.
-  line.held = /-green-/;
+  line.held = showing("(piece|triken)", "melon");
   await rink("melon").click();
   await expect(page.locator("#waitDialog")).toBeVisible();
+  await expect.poll(() => line.kept, "pictures of him that are being held back").toBeGreaterThan(0);
   await fits(page, "waiting for a rival");
   await page.keyboard.press("Escape");
   await expect(page.locator("#waitDialog")).toBeHidden();
@@ -834,7 +838,7 @@ farAway("on a slow connection nobody plays against a rival who is still on the w
   await page.locator("#quitButton").click();
   // One who does not arrive at all: a word about it, and another try when you like.
   await page.locator("#playButton").click();
-  line.lost = /piece-purple/;
+  line.lost = showing("piece", "grape");
   await rink("grape").click();
   await expect(page.locator("#brokenDialog")).toBeVisible();
   for (const size of EVERY_SIZE) {
@@ -861,7 +865,7 @@ farAway("the ending begins with all five of them on the podium", async ({ page, 
 
 farAway("whoever leaves a result by the browser's own way, and then does not wait for the rivals, is at the title", async ({ page, line }) => {
   const { action, storage } = oneMoveBefore(0, { mode: "cpu", rival: "melon", layout: 0 });
-  line.lost = /triken-(blue|purple|black)-stand/;
+  line.lost = showing("triken", "soda", "grape", "cola");
   await open(page, { ...won([]), ...storage }, line.address);
   await page.locator("#playButton").click();
   await yourTurn(page);
