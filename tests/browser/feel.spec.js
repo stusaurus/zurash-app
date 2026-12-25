@@ -1677,9 +1677,24 @@ farAway("the next stage and the rinks of the matches arrive before the large pic
     ...["stand", "slide", "push", "stop", "win", "lose"].map((pose) => `piece-green-${pose}.webp`),
   ]));
   expect(early.filter((name) => name.includes("wide")), "what is only seen once the phone is turned").toEqual([]);
+  // The house leads to its stage in two taps, a match begins with a practice.
+  const asked = post.filter(([what]) => what === "asked").map(([, path]) => path.split("/").pop());
+  expect(asked.indexOf("rink-4x4.webp"), "the ice of the next stage comes before that of the matches").toBeLessThan(asked.indexOf("rink.webp"));
   // That comes last of all, so that turning the phone shows it at once.
   await expect.poll(() => post.filter(([what]) => what === "there").map(([, path]) => path.split("/").pop()), { timeout: 20000 })
     .toEqual(expect.arrayContaining(["title-wide.webp", "world-wide.webp"]));
+});
+
+farAway("while the night is still on its way, it is found out already what the next stage looks like", async ({ page, line }) => {
+  line.held = /world-(tall|wide)/;
+  const post = letters(page);
+  const there = (file) => post.some(([what, path]) => what === "there" && file.test(path));
+  await open(page, {}, line.address);
+  await expect.poll(() => there(/chapter-01-1\.json/), { timeout: 5000 }).toBe(true);
+  await page.waitForTimeout(300);
+  expect(post.some(([, path]) => path.includes("/rinks/")), "every screen needs the night first").toBe(false);
+  line.release();
+  await expect.poll(() => there(/rinks\/rink-4x4/), { timeout: 5000 }).toBe(true);
 });
 
 for (const [screen, storage, press] of [["#rivals", won([]), "#playButton"], ["#house", {}, "#storyButton"], ["#match", {}, "#playButton"]])

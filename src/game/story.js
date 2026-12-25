@@ -178,11 +178,16 @@ export function createStory({ $, save, sound, sky, calm, show, bring, puzzle, op
       return { cleared, whole: homeComplete(state) && cleared === STAGES, begun: cleared > 0 || state.home.reached > 1 };
     },
     back() { house.back(); },
-    /** Fetches what the first screens need, while the title is on: the small files of a stage before the large ones of the house. */
+    /** Finds out what the next stage looks like. Those files are small, but they are asked for one after the other. */
+    async look() {
+      await (await stages()).get(nextNumber());
+    },
+    /** Fetches what the next stage shows, while the title is on. */
     async warm() {
       await fetchStage(nextNumber()).catch(() => {}); // Without a connection it is asked for again when it is needed.
-      await house.preload();
     },
+    /** The same for the house, whose paintings are large. */
+    warmHouse: () => house.preload(),
     leaveHouse() { house.stop(); },
   };
 }

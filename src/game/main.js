@@ -525,8 +525,12 @@ async function start() {
   openTitle();
   // The rest arrives while the title is on the screen, soonest needed first. Pictures of the page that had to wait for that:
   for (const image of document.querySelectorAll("[data-src]")) image.src = image.dataset.src;
+  story.look().catch(() => {});
   await around();
-  await Promise.all([pictures([...players(YOU), ...art("home")]), story.warm()]);
+  // Two taps lead to the next stage, and to a match through the practice. A stage that gets lost holds up nobody else.
+  await Promise.race([story.warm(), new Promise((resolve) => setTimeout(resolve, 4000))]);
+  await pictures([...players(YOU), ...art("home")]);
+  await story.warmHouse();
   await pictures(portraits);
   await pictures(players(rivalById(nextMatch(save.wins).rival), SECOND));
   await friends.warm();
