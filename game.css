@@ -112,7 +112,7 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
   background: url("./assets/game/button.webp") center / 100% no-repeat;
 }
 .round.menu { background-image: url("./assets/game/button-menu.webp"); }
-.round .icon { translate: 0 -5%; filter: drop-shadow(0 1px 1px #04206b); }
+.round .icon { transform: translateY(-5%); filter: drop-shadow(0 1px 1px #04206b); }
 .round:active { transform: translateY(2px); filter: brightness(.9); }
 .link { min-height: 44px; padding: 0 12px; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; font-size: 15px; }
 
@@ -251,7 +251,7 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
   position: relative; z-index: 5; margin-left: auto; padding: 4px 13px 5px; border-radius: 16px; border: 3px solid var(--line);
   background: #fff; font-size: clamp(13px, 3.8vw, 16px); line-height: 1.2; text-align: center; animation: pop .22s ease-out;
 }
-.say::before { content: ""; position: absolute; left: -9px; top: calc(50% - 7px); width: 13px; height: 13px; border: solid var(--line); border-width: 0 0 3px 3px; background: #fff; rotate: 45deg; }
+.say::before { content: ""; position: absolute; left: -9px; top: calc(50% - 7px); width: 13px; height: 13px; border: solid var(--line); border-width: 0 0 3px 3px; background: #fff; transform: rotate(45deg); }
 @keyframes pop { from { scale: .6; opacity: 0; } }
 
 /* Always as high as its longest words, so that nothing around it moves when it says something else. */
@@ -329,9 +329,9 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
   box-shadow: 0 0 0 max(2px, .3vmin) var(--deep), 0 3px 5px #0b2f6655; animation: beckon 1.5s ease-in-out infinite;
 }
 .stop i::before, .shift i::before { content: ""; width: 58%; height: 58%; background: #fff; -webkit-mask: var(--chevron) center / contain no-repeat; mask: var(--chevron) center / contain no-repeat; --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 15 7-7 7 7'/%3E%3C/svg%3E"); }
-[data-dir="1"] i::before { rotate: 90deg; }
-[data-dir="2"] i::before { rotate: 180deg; }
-[data-dir="3"] i::before { rotate: -90deg; }
+[data-dir="1"] i::before { transform: rotate(90deg); }
+[data-dir="2"] i::before { transform: rotate(180deg); }
+[data-dir="3"] i::before { transform: rotate(-90deg); }
 .stop.gold i { width: 96%; height: 96%; border-color: #ffc21a; background: radial-gradient(#fff6, #ffd45a66); box-shadow: 0 0 0 max(2px, .3vmin) #a86300, 0 0 12px 3px #ffb300aa; }
 .stop.gold i::before { display: none; }
 @keyframes beckon { 50% { scale: .92; } }
@@ -405,9 +405,9 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
 
 .result { padding-top: 6px; overflow: visible; }
 .result .pose { position: relative; height: min(176px, var(--full) * .23); }
-.result .pose img { position: absolute; left: 50%; bottom: -9%; height: 134%; max-width: none; transform-origin: 50% 92%; translate: -50% 0; }
+.result .pose img { position: absolute; left: -50%; right: -50%; bottom: -9%; height: 134%; max-width: none; margin: 0 auto; transform-origin: 50% 92%; }
 .result[data-outcome="win"] .pose img { animation: cheer .62s ease-in-out infinite; }
-@keyframes cheer { 40% { translate: -50% -9%; scale: .98 1.03; } 100% { translate: -50% 0; scale: 1.02 .97; } }
+@keyframes cheer { 40% { translate: 0 -9%; scale: .98 1.03; } 100% { translate: 0 0; scale: 1.02 .97; } }
 /* The light stays inside the panel; only Triken may rise above it. */
 .rays { position: absolute; inset: -6px -18px -70px; overflow: hidden; border-radius: 23px 23px 0 0; }
 .rays::before {
@@ -615,7 +615,7 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
   .them .face img { transform: scaleX(-1); }
   .match .stars i { --star: clamp(28px, min(7.5vh, (var(--side) - 36px) / 3), 52px); width: var(--star); height: var(--star); }
   .match .name { font-size: clamp(17px, 3.6vh, 26px); }
-  .say { position: absolute; left: 50%; bottom: calc(100% + 10px); translate: -50% 0; margin: 0; font-size: clamp(13px, min(1.6vw, (var(--side) - 41px) / 9.2), 19px); width: max-content; max-width: 100%; }
+  .say { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); margin: 0 auto; font-size: clamp(13px, min(1.6vw, (var(--side) - 41px) / 9.2), 19px); width: max-content; max-width: 100%; }
   .say::before { left: calc(50% - 7px); top: 100%; margin-top: -4px; border-width: 0 3px 3px 0; }
   .prompt { padding-inline: 2px; font-size: clamp(13px, min(max(14px, 1.55vw), (var(--side) - 4px) / 11.1), 24px); --lines: 3; }
   /* The band takes nothing from the narrow column: it reaches out of it, as far as the ring of a card. */
@@ -634,7 +634,7 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
   .result:is([open], .here) { display: flex; align-items: center; padding-block: 14px; }
   .result .body { flex: 1; min-width: 0; }
   .result .pose { flex: 0 0 38%; height: min(250px, var(--high) * .58); }
-  .result .pose img { height: auto; width: 116%; left: 46%; }
+  .result .pose img { height: auto; width: 116%; left: -54%; right: -46%; }
   .rays { inset: -14px 0 -16px -18px; border-radius: 23px 0 0 23px; }
   .rays::before { top: 54%; }
   .howto { width: min(var(--wide) - 24px, 760px); }

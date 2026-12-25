@@ -42,7 +42,7 @@
 .place.held i, .leap.held i { scale: 1.12; animation: none; }
 .place:focus-visible, .leap:focus-visible { outline-offset: -3px; border-radius: 30%; }
 .shift.far i { background: linear-gradient(#fff, #d9efff); }
-.shift.far i::before { width: 92%; height: 92%; background: url("./assets/game/mitten.webp") center / contain no-repeat; -webkit-mask: none; mask: none; rotate: none; }
+.shift.far i::before { width: 92%; height: 92%; background: url("./assets/game/mitten.webp") center / contain no-repeat; -webkit-mask: none; mask: none; transform: none; }
 [data-armed="ice"] .wall.movable, [data-armed="warp"] .wall.movable { cursor: default; }
 
 .goal { grid-area: goal; width: min(100%, 460px); justify-self: center; padding-right: 8px; }
