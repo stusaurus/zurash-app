@@ -154,6 +154,7 @@ export function createBoard(root, { calm, sound, on }) {
       return piece;
     });
     sync(state);
+    if (!calm()) field.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "ease-out" });
   }
 
   /** Puts everything where the position says, without any movement. */

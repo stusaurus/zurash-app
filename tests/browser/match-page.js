@@ -106,7 +106,7 @@ export async function gentleRival(page, { walls = false } = {}) {
 export async function playToTheEnd(page, level = "search") {
   for (let turn = 0; turn < 60; turn++) {
     await expect(page.locator('#match[data-busy="false"], #resultDialog[open]').first()).toBeVisible({ timeout: 15000 });
-    if (await page.locator("#resultDialog").isVisible()) return;
+    if (await page.locator("#resultDialog[open]").count()) return;
     const match = await saved(page);
     await act(page, think(match, level));
     // The game writes every slide down at once and drops the match with the last one. That the rink is

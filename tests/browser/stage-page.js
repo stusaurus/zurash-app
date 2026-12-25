@@ -67,7 +67,7 @@ export async function enter(page, number) {
   } else await act(page, "list");
   await page.locator(`[data-stage="${number}"]`).click();
   await onStage(page, number);
-  if (await page.locator("#toolDialog").isVisible()) await page.locator("#toolDialog [data-close]").click();
+  if (await page.locator("#toolDialog[open]").count()) await page.locator("#toolDialog [data-close]").click();
 }
 export async function onStage(page, number) {
   await expect(page.locator("#puzzleTitle small")).toHaveText(STAGE_WORDS.name(number));
@@ -116,7 +116,8 @@ export function player(page, hasTouch) {
   async function follow() {
     for (let step = 0; step < 40; step++) {
       await settled(page);
-      if (await page.locator("#clearDialog").isVisible()) return;
+      // The panel of the stage before may still be dissolving.
+      if (await page.locator("#clearDialog[open]").count()) return;
       const pointing = page.locator("#puzzleBoard .hand");
       if (!(await pointing.isVisible())) await hit("#hintButton");
       await expect(pointing).toBeVisible();

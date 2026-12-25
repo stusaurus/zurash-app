@@ -106,7 +106,7 @@ export async function history(page, selector, attribute = null) {
     const one = document.querySelector(selector);
     const seen = [];
     new MutationObserver(() => seen.push(attribute ? one.getAttribute(attribute) : one.textContent.replace(/[\u200b\ufeff]/g, "")))
-      .observe(one, attribute ? { attributeFilter: [attribute] } : { childList: true });
+      .observe(one, attribute ? { attributeFilter: [attribute] } : { childList: true, subtree: true });
     return seen;
   }, [selector, attribute]);
   return () => seen.jsonValue();
@@ -267,13 +267,15 @@ export async function fits(page, name, least = 44, advice = []) {
     };
     // Only a phone held sideways has no room for the name of the rink.
     report.named = (innerWidth > innerHeight && innerHeight <= 480) || shown(".match .bar h2, .puzzle .bar h2 small").every(visible);
-    const prompt = root.querySelector(".prompt");
-    if (prompt) {
+    // The line of advice keeps its place, the band behind the words is as large as they are.
+    const line = root.querySelector(".prompt");
+    if (line) {
+      const prompt = line.firstElementChild;
       const standing = prompt.textContent;
       const neighbours = shown(".card, .rink, .takeback, .skip, .bar button, .goal, .tool, .controls .btn");
       report.clumsy = advice.filter((line) => {
         prompt.textContent = line;
-        return torn(prompt) || root.scrollHeight > root.clientHeight || neighbours.some((one) => meet(box(one), words(prompt)));
+        return torn(prompt) || root.scrollHeight > root.clientHeight || neighbours.some((one) => meet(box(one), box(prompt)));
       });
       // The line has a place of its own: whatever it says, or nothing at all, the rest stays where it is.
       // Only the way on after a lesson belongs to the words it comes with.

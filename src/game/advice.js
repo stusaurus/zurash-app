@@ -12,9 +12,15 @@ function use(touch) {
 export function watchPointer() {
   use(matchMedia("(pointer: coarse)").matches);
   addEventListener("pointerdown", (event) => use(event.pointerType !== "mouse"), true);
+  // A finger that stays down for long is no wish for the menu of a picture.
+  addEventListener("contextmenu", (event) => { if (finger) event.preventDefault(); });
+  // An iPhone shows a button as pressed only where somebody listens for touches.
+  document.body.addEventListener("touchstart", () => {}, { passive: true });
 }
 
 export function createAdvice(line, { calm }) {
+  /** As large as the words, behind which it lies. */
+  const band = line.appendChild(document.createElement("span"));
   let standing = ["", ""];
   let timer = 0;
   /** Something that has just happened can still be read. */
@@ -24,7 +30,7 @@ export function createAdvice(line, { calm }) {
     clearTimeout(timer);
     telling = false;
     const text = finger ? words : TEXT.match.forMouse(words);
-    if (line.textContent !== text) line.textContent = text;
+    if (band.textContent !== text) band.textContent = text;
     line.dataset.tone = tone;
   }
   const passing = (ms) => { timer = setTimeout(() => show(...standing), ms); };

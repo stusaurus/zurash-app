@@ -1103,3 +1103,318 @@ test("after your slide the rival has answered within a second and a half, and st
   expect(times.pause, "between your stop and the wall of the rival").toBeGreaterThan(250);
   expect(times.wall, "for the wall, before the rival slides").toBeGreaterThan(250);
 });
+
+// ---- 7. One thing gives way to the next ---------------------------------------------------------------------------------
+
+/** To be put into the page: how something comes and something else goes, from the first picture after the press on. */
+function passage() {
+  const strength = (one) => (one.getClientRects().length && getComputedStyle(one).visibility === "visible" ? Number(getComputedStyle(one).opacity) : 0);
+  /** Whether a press in its middle reaches it. */
+  window.free = (one) => {
+    const { left, top, width, height } = one.getBoundingClientRect();
+    return one.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+  };
+  /** Each is a selector. "under" can be pressed once "press" has been. */
+  window.passage = async ({ press, goes, comes, under }) => {
+    const [old, next] = [goes, comes].map((one) => document.querySelector(one));
+    const open = (one) => (one.matches("dialog") ? one.open : !one.hidden);
+    const look = () => ({ goes: strength(old), comes: strength(next) });
+    const button = document.querySelector(press);
+    button.focus();
+    button.click();
+    await until(() => !open(old) && open(next));
+    const first = look();
+    const usable = free(document.querySelector(under)) && !old.contains(document.activeElement);
+    const changes = document.getAnimations().filter(({ effect }) => [old, next].includes(effect.target) && effect.getTiming().iterations === 1);
+    const ms = Math.max(0, ...changes.map(({ effect }) => effect.getComputedTiming().endTime));
+    await Promise.all(changes.map(({ finished }) => finished.catch(() => {})));
+    await until(() => look().goes === 0, 500);
+    return { first, usable, ms, last: look() };
+  };
+}
+const FROM_SCREEN_TO_SCREEN = [
+  { press: "#storyButton", goes: "#title", comes: "#house", under: "#houseBack" },
+  { press: '#housePanel [data-act="play"]', goes: "#house", comes: "#puzzle", under: "#puzzleMenu" },
+  { press: "#pauseQuit", goes: "#puzzle", comes: "#house", under: "#houseBack" },
+  { press: "#houseBack", goes: "#house", comes: "#title", under: "#storyButton" },
+  { press: "#playButton", goes: "#title", comes: "#rivals", under: "#rivalsBack" },
+  { press: '[data-rival="melon"] [data-layout="0"]', goes: "#rivals", comes: "#match", under: "#menuButton" },
+];
+
+test("each screen dissolves into the next one, which can be used at once", async ({ page }) => {
+  await page.addInitScript(passage);
+  await open(page, { ...won([]), ...record(played(1)) });
+  for (const step of FROM_SCREEN_TO_SCREEN) {
+    const { first, usable, ms, last } = await page.evaluate((step) => window.passage(step), step);
+    const name = `${step.goes} to ${step.comes}`;
+    expect(first.goes, `${name}: the old one is still there`).toBeGreaterThan(0.5);
+    expect(first.comes, `${name}: the new one only begins to show`).toBeLessThan(0.5);
+    expect(ms, `${name}: milliseconds`).toBeGreaterThan(80);
+    expect(ms, `${name}: milliseconds`).toBeLessThanOrEqual(200);
+    expect(usable, `${name}: ${step.under} can be pressed from the first moment on, and nothing of the old one`).toBe(true);
+    expect(last, name).toEqual({ goes: 0, comes: 1 });
+  }
+});
+
+test("in calm motion the next screen is simply there", async ({ page }) => {
+  await page.addInitScript(passage);
+  await open(page, { ...won([]), ...record(played(1)), ...calmly });
+  for (const step of FROM_SCREEN_TO_SCREEN)
+    expect(await page.evaluate((step) => window.passage(step), step), `${step.goes} to ${step.comes}`)
+      .toEqual({ first: { goes: 0, comes: 1 }, usable: true, ms: 0, last: { goes: 0, comes: 1 } });
+});
+
+for (const calm of [false, true])
+  test(`a panel ${calm ? "is gone at once in calm motion" : "dissolves"}, and what lay under it can be used at once`, async ({ page }) => {
+    await page.addInitScript(passage);
+    await stage(page, 1, { calm });
+    const close = async (step) => {
+      await expect(page.locator(step.goes)).toBeVisible();
+      const { first, usable, ms, last } = await page.evaluate(async (step) => {
+        await Promise.all(document.querySelector(step.goes).getAnimations().map(({ finished }) => finished)); // It has opened.
+        return window.passage({ comes: "#puzzle", ...step });
+      }, step);
+      expect([first.comes, last.comes, last.goes], step.goes).toEqual([1, 1, 0]);
+      expect(usable, `${step.under} can be pressed from the first moment on, and nothing of the panel`).toBe(true);
+      if (calm) return expect([first.goes, ms]).toEqual([0, 0]);
+      expect(first.goes, `${step.goes}: still there at first`).toBeGreaterThan(0.5);
+      expect(ms, `${step.goes}: milliseconds`).toBeGreaterThan(80);
+      expect(ms, `${step.goes}: milliseconds`).toBeLessThanOrEqual(200);
+    };
+    await page.locator("#puzzleMenu").click();
+    await close({ goes: "#pauseDialog", press: "#pauseDialog [data-close]", under: "#hintButton" });
+    await page.evaluate(() => fingers.slide.swipe({ dir: 1 }));
+    await close({ goes: "#clearDialog", press: "#clearButtons .btn", under: "#puzzleBoard .field" });
+    await onStage(page, 2);
+  });
+
+for (const [width, height] of [[390, 844], [844, 390]])
+  test(`a panel dissolves just as it stood there at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await stage(page, 1);
+    await page.evaluate(() => fingers.slide.swipe({ dir: 1 }));
+    await expect(page.locator("#clearDialog")).toBeVisible();
+    const changed = await page.evaluate(async () => {
+      const panel = document.querySelector("#clearDialog");
+      const all = () => panel.getAnimations({ subtree: true });
+      const endless = ({ effect }) => effect.getTiming().iterations === Infinity;
+      await Promise.all(all().filter((one) => !endless(one)).map(({ finished }) => finished)); // It has opened.
+      const hopping = all().filter(endless);
+      const restless = hopping.map(({ effect }) => effect.target);
+      const parts = [panel, ...panel.querySelectorAll("*")].filter((one) => !restless.some((other) => other.contains(one)));
+      const look = () => parts.map((one) => {
+        const { left, top, width, height } = one.getBoundingClientRect();
+        return [left, top, width, height, one === panel ? 1 : getComputedStyle(one).opacity].map((value) => Math.round(value * 10) / 10).join();
+      });
+      const before = look();
+      document.querySelector("#clearButtons .btn").click();
+      await until(() => !panel.open);
+      const after = look();
+      return {
+        moved: parts.filter((_, i) => before[i] !== after[i]).map((one) => one.id || one.className || one.tagName),
+        begunAnew: hopping.filter((one) => !all().includes(one)).length, hopping: hopping.length,
+      };
+    });
+    expect(changed).toEqual({ moved: [], begunAnew: 0, hopping: expect.any(Number) });
+    expect(changed.hopping, "Triken cheers on").toBeGreaterThan(0);
+  });
+
+test("the next rink of the practice comes in softly, and can be played at once", async ({ page }) => {
+  await page.addInitScript(passage);
+  await open(page);
+  await page.locator("#playButton").click();
+  await yourTurn(page);
+  await page.locator('#board .stop[data-dir="1"]').click();
+  await page.locator("#lessonNext").click({ trial: true });
+  const { first, usable, ms, last } = await page.evaluate(async () => {
+    const above = [];
+    for (let one = document.querySelector("#board .things"); one; one = one.parentElement) above.push(one);
+    const strength = () => above.reduce((all, one) => all * Number(getComputedStyle(one).opacity), 1);
+    // As soon as it lies there, before the first picture of it.
+    const laid = new Promise((done) => new MutationObserver(() => done([strength(), free(document.querySelector("#board .wall.movable"))]))
+      .observe(above[0], { childList: true }));
+    document.querySelector("#lessonNext").click();
+    const [first, usable] = await laid;
+    const movements = above.flatMap((one) => one.getAnimations());
+    await Promise.all(movements.map(({ finished }) => finished));
+    return { first, usable, ms: Math.max(...movements.map(({ effect }) => effect.getComputedTiming().endTime)), last: strength() };
+  });
+  expect(first).toBeLessThan(0.5);
+  expect(usable, "a wall can be taken from the first moment on").toBe(true);
+  expect(ms, "milliseconds").toBeLessThanOrEqual(200);
+  expect(last).toBe(1);
+});
+
+test("in calm motion a panel and the darkness around it are simply there", async ({ page }) => {
+  await stage(page, 1, { calm: true });
+  expect(await page.evaluate(async () => {
+    const panel = document.querySelector("#pauseDialog");
+    document.querySelector("#puzzleMenu").click();
+    await new Promise(requestAnimationFrame);
+    return [getComputedStyle(panel).opacity, getComputedStyle(panel, "::backdrop").opacity];
+  })).toEqual(["1", "1"]);
+});
+
+test("a panel that opens over another one, or in its place, does not make the light flicker", async ({ page }) => {
+  await stage(page, 1);
+  /** How dark it is around a panel, picture by picture, while another one opens. */
+  const light = (press, panel) => page.evaluate(async ([press, panel]) => {
+    const next = document.querySelector(panel);
+    const dark = () => Math.max(0, ...[...document.querySelectorAll("dialog[open]")].map((one) => Number(getComputedStyle(one, "::backdrop").opacity)));
+    const seen = [];
+    document.querySelector(press).click();
+    await until(() => next.open);
+    // Until it is dark, and at least as long as that takes on a quick device.
+    for (const since = performance.now(); performance.now() - since < 250 || dark() < 1 && performance.now() - since < 3000;) {
+      seen.push(dark());
+      await new Promise(requestAnimationFrame);
+    }
+    return [seen[0], Math.min(...seen), dark()];
+  }, [press, panel]);
+  const [first, , last] = await light("#puzzleMenu", "#pauseDialog");
+  expect(first, "it grows dark gently").toBeLessThan(0.5);
+  expect(last).toBe(1);
+  expect(await light("#pauseSettings", "#settingsDialog"), "over the menu").toEqual([1, 1, 1]);
+  await page.locator("#settingsDialog [data-close]").click();
+  expect(await light("#pauseList", "#stagesDialog"), "in place of the menu").toEqual([1, 1, 1]);
+});
+
+// ---- 8. What a hand expects of a phone ------------------------------------------------------------------------------------
+
+test("a finger never zooms by tapping twice and never opens a menu by staying down, and a mouse still has its menu", async ({ page }) => {
+  // An iPhone shows a button as pressed only if somebody listens for touches on the way up from it to the body.
+  await page.addInitScript(() => {
+    const { addEventListener } = EventTarget.prototype;
+    EventTarget.prototype.addEventListener = function (type, listener, options) {
+      if (type === "touchstart" && this === document.body) window.touched = options;
+      return addEventListener.call(this, type, listener, options);
+    };
+  });
+  await open(page);
+  expect(await page.evaluate(() => window.touched), "listening for touches holds up no scrolling").toEqual({ passive: true });
+  expect(await page.evaluate(() => {
+    const zooms = (one) => !one || getComputedStyle(one).touchAction === "auto" && zooms(one.parentElement);
+    return [...document.querySelectorAll("body *")].filter(zooms).map((one) => one.id || one.className);
+  })).toEqual([]);
+  const menu = (pointerType) => page.evaluate((pointerType) => {
+    const picture = document.querySelector(".hero");
+    picture.dispatchEvent(new PointerEvent("pointerdown", { pointerType, bubbles: true }));
+    return picture.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  }, pointerType);
+  expect([await menu("touch"), await menu("mouse")], "whether the menu of the browser opens").toEqual([false, true]);
+});
+
+// ---- 9. What is said and shown can be made out ----------------------------------------------------------------------------
+
+/** How well this line can be read where the brightest snow lies behind it: the ratio of the light of both, as in WCAG. */
+const reading = (page, prompt) => page.evaluate((prompt) => {
+  const words = document.querySelector(prompt).firstElementChild;
+  const numbers = (color) => color.match(/[\d.]+/g).map(Number);
+  /** The colours that this one lays behind what stands in it. */
+  const ground = (one) => {
+    const { backgroundColor, backgroundImage } = getComputedStyle(one);
+    return `${backgroundColor} ${backgroundImage}`.match(/rgba?\([^)]*\)/g).map(numbers).filter(([, , , strength = 1]) => strength > 0);
+  };
+  // A band of their own, or the panel in which they stand.
+  let behind = words;
+  while (!ground(behind).length) behind = behind.parentElement;
+  const light = (color) => color.map((value) => value / 255)
+    .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+  const own = light(numbers(getComputedStyle(words).color).slice(0, 3));
+  const letters = document.createRange();
+  letters.selectNodeContents(words);
+  const [inner, outer] = [letters, behind].map((one) => one.getBoundingClientRect());
+  return {
+    contrast: Math.min(...ground(behind).map(([red, green, blue, strength = 1]) => {
+      const other = light([red, green, blue].map((value) => value * strength + 255 * (1 - strength)));
+      return (Math.max(own, other) + 0.05) / (Math.min(own, other) + 0.05);
+    })),
+    words: words.textContent.length > 0,
+    covered: outer.left <= inner.left && outer.right >= inner.right && outer.top <= inner.top + 1 && outer.bottom >= inner.bottom - 1,
+  };
+}, prompt);
+
+/** Whatever the scenery is like, this line can be read. */
+async function expectReadable(page, prompt, tone) {
+  await expect(page.locator(prompt)).toHaveAttribute("data-tone", tone);
+  const { contrast, words, covered } = await reading(page, prompt);
+  expect([words, covered], `the tone "${tone}"`).toEqual([true, true]);
+  expect(contrast, `the tone "${tone}"`).toBeGreaterThan(4.5);
+}
+
+for (const [width, height] of [[390, 844], [320, 568], [844, 390], [1280, 720]])
+  test(`the advice can be read on the brightest snow at ${width}×${height}, and nothing moves when it is silent`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await stage(page, 2);
+    await expectReadable(page, "#puzzlePrompt", "");
+    const { before, after, silent } = await page.evaluate(async () => {
+      const line = document.querySelector("#puzzlePrompt");
+      const { width, height } = line.getBoundingClientRect();
+      await fingers.slide.swipe({ dir: 3 });
+      await until(() => line.textContent === "");
+      const [now, band] = [line, line.firstElementChild].map((one) => one.getBoundingClientRect());
+      return { before: [width, height], after: [now.width, now.height], silent: line.textContent === "" && band.width * band.height };
+    });
+    expect(silent, "without words there is no band").toBe(0);
+    expect(after, "and the line keeps its place").toEqual(before);
+  });
+
+test("the news of a star can be read, and so can a warning", async ({ page }) => {
+  const { action, storage } = oneMoveBefore(1, { mode: "cpu", rival: "melon", layout: 0 }, ["search", "random"], ({ base }) => base.scores[1] === 1);
+  await answering(page, action);
+  await open(page, { ...won([]), ...storage, ...record(finished()) });
+  await page.locator("#playButton").click();
+  await expectReadable(page, "#prompt", "star");
+  await yourTurn(page);
+  await expectReadable(page, "#prompt", "");
+  await page.locator("#menuButton").click();
+  await page.locator("#quitButton").click();
+  // A stage whose only move is spent on the wrong way.
+  await page.locator("#storyButton").click();
+  await houseShown(page);
+  await enter(page, 1);
+  await page.locator("#puzzleBoard .stop:not([data-dir='1'])").first().click();
+  await expectReadable(page, "#puzzlePrompt", "warn");
+});
+
+for (const [width, height] of [[390, 844], [1280, 720]])
+  test(`what Triken explains in the practice can be read at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await page.locator("#playButton").click();
+    await yourTurn(page);
+    await expectReadable(page, "#prompt", "");
+    await page.locator('#board .stop[data-dir="0"]').click();
+    await expectReadable(page, "#prompt", "warn");
+    await yourTurn(page);
+    await page.locator('#board .stop[data-dir="1"]').click();
+    await expectReadable(page, "#prompt", "star");
+  });
+
+/** Where the eyes are in the pictures of Triken, measured in the pictures themselves: in parts of their width and height. */
+const EYES = { stand: [0.738, 0.502], win: [0.727, 0.461], lose: [0.682, 0.682] };
+for (const [width, height] of [[390, 844], [320, 568], [768, 1024]])
+  test(`a face can be seen in its round frame, whatever has happened, at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const { action, storage } = oneMoveBefore(1, { mode: "cpu", rival: "melon", layout: 0 }, ["search", "random"], ({ base }) => base.scores[1] === 1);
+    await answering(page, action, 900);
+    await open(page, { ...won([]), ...storage });
+    await page.locator("#playButton").click();
+    await expect(page.locator("#match")).toBeVisible();
+    const faces = () => page.evaluate((eyes) => [...document.querySelectorAll("#match .face")].map((frame) => {
+      const [round, image] = [frame, frame.querySelector("img")].map((one) => one.getBoundingClientRect());
+      const [, pose] = frame.querySelector("img").src.match(/-(\w+)\.webp$/);
+      const eye = [image.left + eyes[pose][0] * image.width, image.top + eyes[pose][1] * image.height];
+      // From the middle of the frame, in parts of its radius.
+      return [pose, Math.hypot(eye[0] - round.left - round.width / 2, eye[1] - round.top - round.height / 2) / (round.width / 2)];
+    }), EYES);
+    const expectSeen = async (poses) => {
+      const seen = await faces();
+      expect(seen.map(([pose]) => pose)).toEqual(poses);
+      for (const [pose, off] of seen) expect(off, `the eye of "${pose}"`).toBeLessThan(0.6);
+    };
+    await expectSeen(["stand", "stand"]);
+    await page.waitForFunction(() => document.querySelector("#card0 .face img").src.endsWith("-lose.webp"));
+    await expectSeen(["win", "lose"]);
+  });

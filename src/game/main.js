@@ -4,6 +4,7 @@ import { LAYOUTS } from "../engine.js";
 import { watchPointer } from "./advice.js";
 import { LESSONS } from "./lessons.js";
 import { createMatch, isUnderway } from "./match.js";
+import { createPassage } from "./passage.js";
 import { LONG, art, inTime, pictures } from "./pictures.js";
 import {
   CRYSTALS, PARTNER, RINKS, RIVALS, SECOND, YOU, allBeaten, nextMatch, rivalById, unlocked, winKey,
@@ -51,6 +52,7 @@ const sky = {
 watchPointer();
 const table = createTable({ $, save, sound, sky, calm, onResult: showResult, onLesson });
 const { bring, forget } = createWaiting($);
+const passage = createPassage({ calm });
 const story = createStory({ $, save, sound, sky, calm, show, bring, openTitle, openHowto, openSettings });
 
 // ---- Words -----------------------------------------------------------------
@@ -77,7 +79,7 @@ const champions = art(...[YOU, ...RIVALS].map(({ color }) => `triken-${color}-wi
 function show(name) {
   forget(); // Whatever is still on its way was meant for the screen before.
   document.body.dataset.screen = name;
-  for (const screen of document.querySelectorAll(".screen")) screen.hidden = screen.id !== name;
+  passage.show(name);
   for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
   snow.clear();
   const fall = { title: 5, ending: 9, finale: 9 }[name];

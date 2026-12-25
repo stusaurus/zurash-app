@@ -75,7 +75,7 @@ test("advice speaks of clicking to a mouse and of tapping to a finger", async ({
   await page.evaluate(() => {
     window.said = [];
     const line = document.querySelector("#prompt");
-    new MutationObserver(() => said.push(line.textContent)).observe(line, { childList: true });
+    new MutationObserver(() => said.push(line.textContent)).observe(line, { childList: true, subtree: true });
   });
   for (const [pointerType, word, other] of [["mouse", "クリック", "タップ"], ["touch", "タップ", "クリック"]]) {
     await page.evaluate((type) => {
