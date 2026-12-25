@@ -63,7 +63,7 @@ missing = set()
 for file in out.rglob("*"):
     if file.suffix in {".js", ".css", ".html"}:
         for link in re.findall(r"""["'(](\.{1,2}/[\w./-]+\.(?:js|css|webp|png|svg|woff2|html|json))["')]""", file.read_text()):
-            base = out if link.startswith(("./assets", "./data")) else file.parent
+            base = out if link.startswith(("./assets/", "./data/")) else file.parent
             if link != OLDER and not (base / link).resolve().exists():
                 missing.add(f"{file.relative_to(out)} -> {link}")
 total = [p for p in out.rglob("*") if p.is_file()]

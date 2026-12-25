@@ -964,11 +964,17 @@ export function createBoard(root, { calm, sound, on }) {
 
   const clearTrail = () => tracks.replaceChildren();
 
+  /** Whether something lies here that has to be seen: a star, somebody, a gate or its switch. */
+  const shows = (cell) => position.stars.includes(cell) || position.players.some((at, player) => at === cell && !pieces[player].hidden) ||
+    Boolean(gate) && [gate.cell, Number(gate.plate.dataset.cell)].includes(cell);
+
   /** Shows the practice hand on a cell; dir makes it stroke that way. */
   function point(cell, dir = null) {
     hand.hidden = cell === null;
     for (const wall of walls) wall.classList.toggle("called", Number(wall.dataset.cell) === cell);
     if (cell === null) return;
+    // It comes from below, or from above where only that way it hides nothing.
+    hand.classList.toggle("above", shows(cell + columns) && !shows(cell - columns));
     hand.dataset.cell = cell;
     hand.style.transform = place(cell);
     hand.dataset.dir = dir ?? "";

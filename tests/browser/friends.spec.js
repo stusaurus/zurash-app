@@ -559,6 +559,37 @@ for (const [width, height] of [[390, 664], [320, 568], [844, 390]])
     }
   });
 
+for (const [width, height] of [[390, 664], [844, 390]])
+  test(`the hand hides neither a star nor anybody, if there is another way to point, at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(insidePage, WORDS.look);
+    await visit(page, together(4, EVERYTHING));
+    const { hidden, above, looks } = await page.evaluate(async (stages) => {
+      const { $, all, enter } = window.probe;
+      const hidden = [];
+      let above = 0, looks = 0;
+      for (const { set, number, name, id } of stages) {
+        await enter(set, number, name);
+        if ($("#puzzleBoard .hand").hidden) $("#hintButton").click();
+        const cell = $("#puzzleBoard .hand").getBoundingClientRect(), hand = $("#puzzleBoard .hand img").getBoundingClientRect();
+        // The fingertip is in this cell, and the hand itself reaches into the one below or above.
+        const from = hand.top + hand.height / 2 < cell.top + cell.height / 2 ? -1 : 1;
+        const lies = (y) => all("#puzzleBoard :is(.star, .piece:not([hidden]), .doors, .switch)").filter((one) => {
+          const box = one.getBoundingClientRect();
+          return Math.hypot(box.left - cell.left, box.top - cell.top - y * cell.height) < cell.height * 0.2;
+        }).map((one) => one.dataset.color ?? one.className);
+        looks++;
+        if (from < 0) above++;
+        if (lies(from).length && !lies(-from).length) hidden.push(`${id}: ${lies(from)}`);
+      }
+      return { hidden, above, looks };
+    }, SETS.flatMap(stagesOf));
+    expect(hidden).toEqual([]);
+    expect(looks).toBe(40);
+    expect(above, "now and then it has to come from above, but seldom").toBeGreaterThan(0);
+    expect(above).toBeLessThan(looks / 2);
+  });
+
 /** The stages with the longest answers, one of each set, turn by turn: how long each takes, and how long the news of the last star. */
 async function timeTurns([stages, work]) {
   const { $, all, settled, enter, rink } = window.probe;

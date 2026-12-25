@@ -7,6 +7,7 @@ import { DIRS, slideOptions } from "../../src/engine.js";
 import { createMatch, isOver, playAction, seenPositions, wallMoves } from "../../src/game/match.js";
 import { RIVALS } from "../../src/game/rivals.js";
 import { TEXT } from "../../src/game/text.js";
+import { together } from "./friends-page.js";
 import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, loadedAnew, open, resize, test, titleShown } from "./game-page.js";
 import {
   MATCH, PROGRESS, act, agrees, gentleRival, joins, oneMoveBefore, playToTheEnd, saved, skipPractice, think, wins, won, yourTurn,
@@ -817,7 +818,8 @@ const showing = (what, ...rivals) => new RegExp(`${what}-(${RIVALS.filter(({ id 
 farAway("on a slow connection nobody plays against a rival who is still on the way", async ({ page, line }) => {
   line.slow = showing("(piece|triken)", "melon", "soda", "grape", "cola");
   await page.emulateMedia({ reducedMotion: "reduce" }); // The sign does not turn while it is measured.
-  await open(page, won(["melon-0", "soda-0", "grape-0"]), line.address);
+  // Friends are fetched ahead as well, with the stage you go on with: here that is one with soda.
+  await open(page, together(3, { orange: 8 }), line.address);
   let missing = firstSight(page, "#rivalList .rival");
   await page.locator("#playButton").click();
   await expect(page.locator("#rivals")).toBeVisible();
@@ -840,11 +842,10 @@ farAway("on a slow connection nobody plays against a rival who is still on the w
   expect(await missing).toEqual([]);
   await page.locator("#menuButton").click();
   await page.locator("#quitButton").click();
-  // One who does not arrive at all: a word about it, and another try when you like. The friend who came last is
-  // fetched ahead, to slide with you, so this is the one before.
+  // One who does not arrive at all: a word about it, and another try when you like.
   await page.locator("#playButton").click();
-  line.lost = showing("piece", "soda");
-  await rink("soda").click();
+  line.lost = showing("piece", "grape");
+  await rink("grape").click();
   await expect(page.locator("#brokenDialog")).toBeVisible();
   for (const size of EVERY_SIZE) {
     await resize(page, size);
@@ -855,7 +856,7 @@ farAway("on a slow connection nobody plays against a rival who is still on the w
   await page.locator("#brokenRetry").click();
   await yourTurn(page);
   expect(await missing).toEqual([]);
-  await expect(page.locator("#card1 .name")).toHaveText(TEXT.names.soda);
+  await expect(page.locator("#card1 .name")).toHaveText(TEXT.names.grape);
 });
 
 farAway("the ending begins with all five of them on the podium", async ({ page, line }) => {
