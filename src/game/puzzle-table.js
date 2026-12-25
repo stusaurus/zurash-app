@@ -315,7 +315,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     if (id !== epoch) return;
     sound.play("clear");
     sky.cheer();
-    await wait(calm() ? 700 : 420);
+    await wait(calm() ? 700 : 400);
     if (id !== epoch) return;
     announced = true;
     onClear(game, prize);

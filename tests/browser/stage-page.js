@@ -61,7 +61,8 @@ export async function visit(page, state, more = {}, address = "/") {
 }
 /** Opens a stage from the list, as one would by hand. */
 export async function enter(page, number) {
-  if (await page.locator("#puzzle").isVisible()) {
+  // A stage that has just been left may still be dissolving.
+  if (await page.locator("#puzzle:not([hidden])").count()) {
     await page.locator("#puzzleMenu").click();
     await page.locator("#pauseList").click();
   } else await act(page, "list");

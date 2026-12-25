@@ -16,6 +16,10 @@ export async function flyStar(from, to, { duration = 480, delay = 0 } = {}) {
     { transform: "translate(0,-34%) scale(1.55) rotate(-12deg)", offset: 0.32, easing: "cubic-bezier(.5,0,.8,.5)" },
     { transform: `translate(${x}px,${y}px) scale(${to.width / from.width}) rotate(360deg)` },
   ], { duration, delay, easing: "ease-out", fill: "both" });
+  // It takes off once everything that comes together with it is done: nobody sees it before.
+  flight.pause();
+  await wait(0);
+  flight.play();
   // A hidden tab may hold animations back; the game must not wait for it.
   await Promise.race([flight.finished.catch(() => {}), wait(delay + duration + 260)]);
   const arrived = star.isConnected;

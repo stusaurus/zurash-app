@@ -260,7 +260,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
       const happy = match.mode === "pair" || winner === 0;
       sound.play(happy ? "win" : "lose");
       if (happy) sky.cheer();
-      await wait(calm() ? 700 : 420);
+      await wait(calm() ? 700 : 400);
     }
     if (id === epoch) onResult({ match, ...outcome });
   }

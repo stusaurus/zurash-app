@@ -553,22 +553,26 @@ test("a slide that is asked for while the wall still moves waits for the wall", 
   const match = await pair(page);
   const [move] = wallMoves(match);
   const [option] = slideMoves(shiftWall(match, move));
-  const together = await page.evaluate(async ({ from, to, wall, option }) => {
-    const moves = (selector) => document.querySelector(selector).getAnimations().some(({ playState }) => playState === "running");
+  const times = await page.evaluate(async ({ from, to, wall, option }) => {
+    // Every movement is written down as it is begun: pictures may be missing just when it could be seen.
+    const begun = [];
+    const { animate } = Element.prototype;
+    Element.prototype.animate = function (...how) {
+      const movement = animate.apply(this, how);
+      begun.push([this, movement]);
+      return movement;
+    };
+    /** From when until when this has moved, each time that it did. */
+    const times = (selector) => begun.filter(([one]) => one.matches(selector))
+      .map(([, { startTime, effect }]) => [startTime, startTime + effect.getComputedTiming().endTime]);
     await fingers.tap(fingers.middle(from));
     await fingers.tap(fingers.middle(to), { after: 500 });
     await fingers.slide.tap(option);
-    let both = 0, wallSeen = 0, pieceSeen = 0;
-    for (const start = performance.now(); performance.now() - start < 1200;) {
-      const [one, other] = [moves(`#board .wall[data-wall="${wall}"]`), moves('#board .piece[data-player="0"]')];
-      wallSeen += one;
-      pieceSeen += other;
-      both += one && other;
-      await new Promise(requestAnimationFrame);
-    }
-    return { both, wall: wallSeen > 0, piece: pieceSeen > 0 };
+    await until(() => times('#board .piece[data-player="0"]').length && !busy());
+    return { wall: times(`#board .wall[data-wall="${wall}"]`), piece: times('#board .piece[data-player="0"]') };
   }, { from: match.state.walls[move.wall], to: move.to, wall: move.wall, option });
-  expect(together).toEqual({ both: 0, wall: true, piece: true });
+  expect(times).toEqual({ wall: [[expect.any(Number), expect.any(Number)]], piece: [[expect.any(Number), expect.any(Number)]] });
+  expect(times.piece[0][0], "the piece sets off when the wall has arrived").toBeGreaterThanOrEqual(times.wall[0][1]);
   expect((await saved(page)).log).toEqual([{ wall: { wall: move.wall, to: move.to }, dir: option.dir }]);
   await yourTurn(page);
   await agrees(page);
@@ -940,34 +944,39 @@ test("in calm motion a star is in its place at once", async ({ page }) => {
 
 for (const [name, work] of [["", 0], [", also when the star keeps a slow phone busy for half a second", 500]]) {
   test(`you may go on while the star of the rival is still flying, and read about it for a moment${name}`, async ({ page }) => {
-    const { match, action, storage } = oneMoveBefore(1, { mode: "cpu", rival: "melon", layout: 0 }, ["search", "random"], ({ base }) => base.scores[1] === 1);
+    const { action, storage } = oneMoveBefore(1, { mode: "cpu", rival: "melon", layout: 0 }, ["search", "random"], ({ base }) => base.scores[1] === 1);
     await answering(page, action);
     await open(page, { ...won([]), ...storage });
     await page.locator("#playButton").click();
-    const next = playAction(match, action);
     const news = TEXT.match.star(TEXT.names.melon);
-    const seen = await page.evaluate(async ([dir, news, work]) => {
+    const seen = await page.evaluate(async ([news, work]) => {
       const line = document.querySelector("#prompt");
       const watch = (then) => new MutationObserver(then).observe(line, { childList: true, subtree: true });
-      // Until everything that comes together with the words is done, nobody can see them.
+      // Until everything that comes together with the words is done, nobody can see anything of it.
       watch(() => {
         const since = performance.now();
         while (line.textContent === news && performance.now() - since < work);
       });
       const lines = [];
       watch(() => lines.push([line.textContent, performance.now()]));
-      await until(() => flying() && !busy());
-      const places = { at: window.places("#card1") };
+      const landed = new Promise((done) => new MutationObserver((changes) => {
+        if (changes.some(({ removedNodes }) => [...removedNodes].some((one) => one.className === "flying"))) done(performance.now());
+      }).observe(document.body, { childList: true }));
+      const [turn, first] = await fingers.when("#match", "data-busy", "false", async () => {
+        const now = { flying: flying(), places: places("#card1") };
+        // The time that a picture is stamped with may lie before everything that has kept it waiting.
+        return [now, await new Promise((done) => requestAnimationFrame(() => done(performance.now())))];
+      });
       // Nobody has to act while it is there, and its place is taken all the same.
-      await until(() => !flying());
-      places.later = window.places("#card1");
-      await new Promise((done) => setTimeout(done, 1800));
-      await fingers.slide.swipe({ dir });
-      return { places, lines };
-    }, [slideMoves(next)[0].dir, news, work]);
-    expect(seen.places).toEqual({ at: ["coming", "empty", "empty"], later: ["filled", "empty", "empty"] });
+      const flight = (await landed) - first;
+      const later = places("#card1");
+      await until(() => lines.at(-1)[0] !== news);
+      return { turn, flight, later, lines };
+    }, [news, work]);
+    expect(seen.turn, "when it is your turn").toEqual({ flying: 1, places: ["coming", "empty", "empty"] });
+    expect(seen.flight, "milliseconds from the first picture of the flying star to the last").toBeGreaterThan(470);
+    expect(seen.later).toEqual(["filled", "empty", "empty"]);
     const told = seen.lines.findIndex(([words]) => words === news);
-    expect(told).toBeGreaterThanOrEqual(0);
     const [[, from], [words, to]] = seen.lines.slice(told);
     expect(to - from, "milliseconds for reading it").toBeGreaterThan(1300);
     expect([TEXT.match.start, TEXT.match.forMouse(TEXT.match.start)]).toContain(words);
@@ -979,12 +988,11 @@ test("the word about a star gives way as soon as something is chosen", async ({ 
   await answering(page, action);
   await open(page, { ...won([]), ...storage });
   await page.locator("#playButton").click();
-  expect(await page.evaluate(async () => {
-    await until(() => flying() && !busy());
+  expect(await page.evaluate(() => fingers.when("#match", "data-busy", "false", () => {
     const before = document.querySelector("#prompt").textContent;
     document.querySelector("#board .wall.movable").click();
     return [before, document.querySelector("#prompt").textContent];
-  })).toEqual([TEXT.match.star(TEXT.names.melon), TEXT.match.forMouse(TEXT.match.picked)]);
+  }))).toEqual([TEXT.match.star(TEXT.names.melon), TEXT.match.forMouse(TEXT.match.picked)]);
 });
 
 for (const [when, ms, says] of [["at once", 20, false], ["after a while", 1600, true]])
@@ -1141,7 +1149,7 @@ test("after your slide the rival has answered within a second and a half, and st
 
 // ---- 7. One thing gives way to the next ---------------------------------------------------------------------------------
 
-/** To be put into the page: how something comes and something else goes, from the first picture after the press on. */
+/** To be put into the page: how something comes and something else goes, from the first moment on. */
 function passage() {
   const strength = (one) => (one.getClientRects().length && getComputedStyle(one).visibility === "visible" ? Number(getComputedStyle(one).opacity) : 0);
   /** Whether a press in its middle reaches it. */
@@ -1149,22 +1157,35 @@ function passage() {
     const { left, top, width, height } = one.getBoundingClientRect();
     return one.contains(document.elementFromPoint(left + width / 2, top + height / 2));
   };
-  /** Each is a selector. "under" can be pressed once "press" has been. */
-  window.passage = async ({ press, goes, comes, under }) => {
+  /** Each is a selector. "under" can be pressed once "press" has been. The change keeps the phone busy for "work" milliseconds. */
+  window.passage = async ({ press, goes, comes, under, work = 0 }) => {
     const [old, next] = [goes, comes].map((one) => document.querySelector(one));
     const open = (one) => (one.matches("dialog") ? one.open : !one.hidden);
     const look = () => ({ goes: strength(old), comes: strength(next) });
+    // In the same breath as the change: by the next picture that is made everything may be over.
+    const changed = new Promise((done) => {
+      const watch = new MutationObserver(() => {
+        if (open(old) || !open(next)) return;
+        watch.disconnect();
+        const first = look();
+        const usable = free(document.querySelector(under)) && !old.contains(document.activeElement);
+        const changes = document.getAnimations().filter(({ effect }) => [old, next].includes(effect.target) && effect.getTiming().iterations === 1);
+        const ms = Math.max(0, ...changes.map(({ effect }) => effect.getComputedTiming().endTime));
+        const over = Promise.all(changes.map(({ finished }) => finished.catch(() => {})));
+        for (const since = performance.now(); performance.now() - since < work;);
+        requestAnimationFrame(async (from = performance.now()) => {
+          await over;
+          done({ first, usable, ms, seen: ms && performance.now() - from });
+        });
+      });
+      for (const one of [old, next]) watch.observe(one, { attributeFilter: ["hidden", "open"] });
+    });
     const button = document.querySelector(press);
     button.focus();
     button.click();
-    await until(() => !open(old) && open(next));
-    const first = look();
-    const usable = free(document.querySelector(under)) && !old.contains(document.activeElement);
-    const changes = document.getAnimations().filter(({ effect }) => [old, next].includes(effect.target) && effect.getTiming().iterations === 1);
-    const ms = Math.max(0, ...changes.map(({ effect }) => effect.getComputedTiming().endTime));
-    await Promise.all(changes.map(({ finished }) => finished.catch(() => {})));
+    const seen = await changed;
     await until(() => look().goes === 0, 500);
-    return { first, usable, ms, last: look() };
+    return { ...seen, last: look() };
   };
 }
 const FROM_SCREEN_TO_SCREEN = [
@@ -1176,27 +1197,29 @@ const FROM_SCREEN_TO_SCREEN = [
   { press: '[data-rival="melon"] [data-layout="0"]', goes: "#rivals", comes: "#match", under: "#menuButton" },
 ];
 
-test("each screen dissolves into the next one, which can be used at once", async ({ page }) => {
-  await page.addInitScript(passage);
-  await open(page, { ...won([]), ...record(played(1)) });
-  for (const step of FROM_SCREEN_TO_SCREEN) {
-    const { first, usable, ms, last } = await page.evaluate((step) => window.passage(step), step);
-    const name = `${step.goes} to ${step.comes}`;
-    expect(first.goes, `${name}: the old one is still there`).toBeGreaterThan(0.5);
-    expect(first.comes, `${name}: the new one only begins to show`).toBeLessThan(0.5);
-    expect(ms, `${name}: milliseconds`).toBeGreaterThan(80);
-    expect(ms, `${name}: milliseconds`).toBeLessThanOrEqual(200);
-    expect(usable, `${name}: ${step.under} can be pressed from the first moment on, and nothing of the old one`).toBe(true);
-    expect(last, name).toEqual({ goes: 0, comes: 1 });
-  }
-});
+for (const [when, work] of [["", 0], [", also when that keeps a slow phone busy for half a second", 500]])
+  test(`each screen dissolves into the next one, which can be used at once${when}`, async ({ page }) => {
+    await page.addInitScript(passage);
+    await open(page, { ...won([]), ...record(played(1)) });
+    for (const step of FROM_SCREEN_TO_SCREEN) {
+      const { first, usable, ms, seen, last } = await page.evaluate((step) => window.passage(step), { ...step, work });
+      const name = `${step.goes} to ${step.comes}`;
+      expect(first.goes, `${name}: the old one is still there`).toBeGreaterThan(0.5);
+      expect(first.comes, `${name}: the new one only begins to show`).toBeLessThan(0.5);
+      expect(ms, `${name}: milliseconds`).toBeGreaterThan(80);
+      expect(ms, `${name}: milliseconds`).toBeLessThanOrEqual(200);
+      expect(seen, `${name}: milliseconds from the first picture on`).toBeGreaterThan(80);
+      expect(usable, `${name}: ${step.under} can be pressed from the first moment on, and nothing of the old one`).toBe(true);
+      expect(last, name).toEqual({ goes: 0, comes: 1 });
+    }
+  });
 
 test("in calm motion the next screen is simply there", async ({ page }) => {
   await page.addInitScript(passage);
   await open(page, { ...won([]), ...record(played(1)), ...calmly });
   for (const step of FROM_SCREEN_TO_SCREEN)
     expect(await page.evaluate((step) => window.passage(step), step), `${step.goes} to ${step.comes}`)
-      .toEqual({ first: { goes: 0, comes: 1 }, usable: true, ms: 0, last: { goes: 0, comes: 1 } });
+      .toEqual({ first: { goes: 0, comes: 1 }, usable: true, ms: 0, seen: 0, last: { goes: 0, comes: 1 } });
 });
 
 for (const calm of [false, true])
