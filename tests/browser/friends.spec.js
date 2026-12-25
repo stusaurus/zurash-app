@@ -237,6 +237,7 @@ function insidePage(look) {
     }
     await until("the friends", () => !$("#friends").hidden);
     if ($("#friends").dataset.color !== set) $(`#circle [data-with="${set}"]`).click();
+    await until(`the photo with ${set}`, () => $("#friends").dataset.color === set);
     if (!$("#friends").classList.contains("again")) $('#friendsPanel [data-act="again"]').click();
     $(`#photo .shard[data-number="${number}"]`).click();
     await until(name, () => !$("#puzzle").hidden && $("#puzzleTitle small").textContent === name);
@@ -519,6 +520,45 @@ test("as long as a mark is held everybody shows where they will stop, and only l
   })));
 });
 
+/** Where you stand beside a friend who can be pushed right at the beginning: up, right, left, down, and twice with a star next to them. */
+const BESIDE = [["black", 2], ["black", 4], ["black", 7], ["all", 2], ["all", 6], ["all", 8]];
+for (const [width, height] of [[390, 664], [320, 568], [844, 390]])
+  test(`the arrow of a push lies above everything and can be tapped at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await visit(page, together(4, { orange: 8, blue: 8, purple: 8, black: 7, all: 7 }));
+    const where = () => page.locator("#puzzleBoard .piece").evaluateAll((all) => Object.fromEntries(all.map((one) => [one.dataset.color, one.dataset.cell])));
+    for (const [set, number] of BESIDE) {
+      const id = idOf(set, number);
+      await tab(page, set).click();
+      await piece(page, number).click();
+      await onStage(page, set, number);
+      const arrow = page.locator("#puzzleBoard .stop.push i");
+      await expect(arrow, id).toHaveCount(1);
+      const seen = await arrow.evaluate((one) => {
+        const { left, top, width } = one.getBoundingClientRect();
+        const [x, y] = [left + width / 2, top + width / 2];
+        // Whoever lies on top there: the rink itself takes all the taps.
+        const all = document.head.appendChild(document.createElement("style"));
+        all.textContent = "#puzzleBoard :is(.floor, .marks, .things) * { pointer-events: auto !important; }";
+        const above = document.elementFromPoint(x, y);
+        all.remove();
+        const cell = document.querySelector("#puzzleBoard .piece").offsetWidth;
+        return { x, y, size: width / cell, free: one.contains(above), color: one.closest(".stop").dataset.color };
+      });
+      expect(seen, id).toMatchObject({ free: true, color: "black" });
+      expect(seen.size, `${id}: large enough to be seen`).toBeGreaterThan(0.4);
+      expect(seen.size, `${id}: smaller than the friend`).toBeLessThan(0.7);
+      const before = await where();
+      await page.mouse.click(seen.x, seen.y);
+      await settled(page);
+      const after = await where();
+      expect(after.black, id).not.toBe(before.black);
+      expect(after.green, id).toBe(before.green);
+      await page.locator("#puzzleMenu").click();
+      await page.locator("#pauseQuit").click();
+    }
+  });
+
 test("closing right after the last slide loses nothing", async ({ page }) => {
   await visit(page, together(1, { orange: 1 }));
   await main(page).click();
@@ -730,13 +770,24 @@ for (const size of EVERY_SIZE) {
     await resize(page, size);
     const small = await page.evaluate(async ([stages, least]) => {
       const { $, enter, rink } = window.probe;
+      const lines = (boxes) => boxes.reduce((all, { top }) => all.set(Math.round(top), (all.get(Math.round(top)) ?? 0) + 1), new Map());
       const seen = [];
       for (const { set, number, name, id } of stages) {
         await enter(set, number, name);
         const screen = $("#puzzle");
-        seen.push({ id, cell: rink().size, over: Math.max(screen.scrollHeight - screen.clientHeight, screen.scrollWidth - screen.clientWidth) });
+        // With whom you slide is one word, and stars stand in one row, or four and five of them in two even ones.
+        const who = document.createRange();
+        const [words] = $("#puzzleTitle small").childNodes;
+        who.setStart(words, 0);
+        who.setEnd(words, words.data.indexOf(" "));
+        const rows = [...lines([...$("#goal .stars").children].map((one) => one.getBoundingClientRect())).values()];
+        seen.push({
+          id, cell: rink().size, over: Math.max(screen.scrollHeight - screen.clientHeight, screen.scrollWidth - screen.clientWidth),
+          torn: lines([...who.getClientRects()]).size > 1, rows,
+        });
       }
-      return seen.filter(({ cell, over }) => cell < least || over > 0);
+      const uneven = (rows) => rows.length > 1 && (rows.length > 2 || rows[0] + rows[1] < 4 || rows[0] - rows[1] > 1);
+      return seen.filter(({ cell, over, torn, rows }) => cell < least || over > 0 || torn || uneven(rows));
     }, [SETS.flatMap(stagesOf), smallest(size)]);
     expect.soft(small).toEqual([]);
     // The largest one, which is the last, with every line that can stand below a rink.

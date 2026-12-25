@@ -20,17 +20,16 @@
 .mate svg { width: 100%; height: 100%; }
 .mate.gold i { box-shadow: 0 0 0 max(2px, .3vmin) #a86300, 0 0 0 max(5px, .9vmin) #ffc21a, 0 0 14px 6px #ffb300cc; }
 .way.mate circle, .way.mate.aimed circle { fill: var(--tint); stroke: #fff; stroke-width: .04; }
-/* Here somebody waits to be pushed. The ring goes around them, and where they will go stands beside them. */
-.stop.push { --x: 0; --y: 0; }
+/* Here somebody waits to be pushed. The arrow is in the colour of whoever will go, and lies above everything
+   at the side they leave by: board.js takes a tap on it there. */
+.stop.push { --x: 0; --y: 0; z-index: 140; }
 .stop.push[data-dir="0"] { --y: -1; }
 .stop.push[data-dir="1"] { --x: 1; }
 .stop.push[data-dir="2"] { --y: 1; }
 .stop.push[data-dir="3"] { --x: -1; }
-.stop.push i { width: 104%; height: 104%; background: #ffffff40; }
-.stop.push i::before, .stop.push i::after { content: ""; position: absolute; left: calc(50% + var(--x) * 66%); top: calc(50% + var(--y) * 66%); }
-.stop.push i::before { z-index: 1; width: 25%; height: 25%; margin: -12.5% 0 0 -12.5%; }
-.stop.push i::after { width: 44%; height: 44%; margin: -22% 0 0 -22%; border-radius: 50%; border: max(2px, .35vmin) solid #fff; background: radial-gradient(circle at 38% 28%, var(--light), var(--tint) 62%); box-shadow: 0 0 0 max(1.5px, .25vmin) var(--deep); }
-.stop.push.aimed i, .stop.push.held i { background: #ffffff8c; }
+.stop.push i { position: absolute; left: calc(24% + var(--x) * 52%); top: calc(24% + var(--y) * 52%); width: 52%; height: 52%; animation-name: nudge; }
+.stop.push i::before { width: 74%; height: 74%; }
+@keyframes nudge { 50% { translate: calc(var(--x) * 18%) calc(var(--y) * 18%); } }
 
 /* The gate stands on the ice as walls do. What it leaves lies in the ice. */
 .doors img { position: absolute; left: 0; bottom: 1.5%; width: 100%; }
@@ -44,10 +43,17 @@
 .stars i[data-star="black"] { background-image: url("./assets/game/star-black.webp"); }
 .stars i:is([data-star="orange"], [data-star="blue"], [data-star="purple"], [data-star="black"]):is(:not(.won), .coming) { filter: brightness(.94) opacity(.42); }
 .goal .stars { min-width: 0; }
-/* Five of them beside the moves of the smallest phones: in two rows. */
 @media (orientation: portrait) and (max-height: 620px) {
-  .goal .stars { flex-wrap: wrap; align-content: center; justify-content: center; gap: 0 1px; }
-  .goal .stars i:nth-last-child(n + 5):first-child, .goal .stars i:nth-last-child(n + 5):first-child ~ i { width: 20px; height: 20px; }
+  /* Four or five of them beside the moves of the smallest phones: in two rows. */
+  .goal .stars:is([data-count="4"], [data-count="5"]) { flex-wrap: wrap; align-content: center; justify-content: center; gap: 0 1px; }
+  .goal .stars[data-count="5"] i { width: 19px; height: 19px; }
+  /* Whom you slide with is one word. */
+  .accompanied .bar h2 { left: calc(60px + var(--safe-l)); width: 51px; letter-spacing: -.08em; }
+}
+/* Below the picture they stand in one row, however many there are. */
+@media (orientation: landscape) {
+  .puzzle .goal .stars { flex-wrap: nowrap; max-width: 100%; }
+  .puzzle .goal .stars i { flex: 0 1 auto; min-width: 0; }
 }
 
 /* ---- A photo under the ice (photo.js) --------------------------------------------------- */

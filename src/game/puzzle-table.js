@@ -100,7 +100,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
     const all = cells.map((cell, i) => ({ whose: owners[i] ?? "", won: !attempt.base.stars.includes(cell) }))
       .sort((one, other) => PLACES.indexOf(one.whose) - PLACES.indexOf(other.whose) || other.won - one.won);
     const stars = goal.querySelector(".stars");
-    if (stars.children.length !== all.length) stars.innerHTML = "<i></i>".repeat(all.length);
+    if (stars.children.length !== all.length) stars.innerHTML = "<i></i>".repeat(stars.dataset.count = all.length);
     stars.setAttribute("aria-label", words.stars(all.filter(({ won }) => won).length, all.length));
     [...stars.children].forEach((place, i) => {
       place.dataset.star = all[i].whose;
@@ -442,6 +442,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
     help = null;
     told = {};
     const { name, stage, moves, rules } = game;
+    screen.classList.toggle("accompanied", Boolean(rules));
     const [small, large] = $("puzzleTitle").children;
     small.textContent = name;
     large.textContent = phrases(stage.chapter.title);

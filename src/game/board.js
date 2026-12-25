@@ -27,6 +27,8 @@ const NEAR = 0.3;
 const SWIPE = 0.42;
 /** A wall that was pulled this far goes the rest of the way by itself. */
 const PULLED = 0.38;
+/** How far from a friend the arrow lies that sends them off, and how large it is for a finger. */
+const ARROW = { away: 0.52, reach: 0.32 };
 /** A second tap at the same place within so many milliseconds is still the first one. */
 const TWICE = 350;
 
@@ -322,6 +324,8 @@ export function createBoard(root, { calm, sound, on }) {
     spot.innerHTML = `<i>${sign(color)}</i>`;
     return spot;
   }
+  /** Whether this turn sends a friend beside you off while you stay where you are. */
+  const pushes = (steps = []) => steps.length > 0 && steps[0].who !== 0;
   /** The cells that a slide passes before it stops. */
   function between(dir, from, to) {
     const cells = [];
@@ -377,9 +381,10 @@ export function createBoard(root, { calm, sound, on }) {
       for (const { dir, to, steps = [] } of slides) {
         const star = steps.length ? steps.some(({ who, star }) => who === 0 && star !== null) : state.stars.includes(to);
         // Whoever stands beside a friend who waits for a push stays there and sends the friend off.
-        const push = steps.length > 0 && steps[0].who !== 0;
-        marked.set(`stop ${dir} ${to} ${star} ${push} ${color}`, () =>
-          mark(`stop${star ? " gold" : ""}${push ? " push" : ""}`, to, push ? TEXT.match.pushTo(dir) : TEXT.match.slideTo(dir, star), { dir, color }));
+        const push = pushes(steps);
+        const its = push ? pieces[steps[0].who].dataset.color : color;
+        marked.set(`stop ${dir} ${to} ${star} ${push} ${its}`, () =>
+          mark(`stop${star ? " gold" : ""}${push ? " push" : ""}`, to, push ? TEXT.match.pushTo(dir) : TEXT.match.slideTo(dir, star), { dir, color: its }));
         dotted.set(`way ${dir} ${from} ${to} ${color}`, () => dots(dir, from, to, color));
         for (const { who, dir: way, from: start, to: end, star: won } of steps) if (who) {
           const its = pieces[who].dataset.color;
@@ -432,7 +437,7 @@ export function createBoard(root, { calm, sound, on }) {
 
   /**
    * Everything a tap can be meant for now, first what comes first where two things lie in one cell:
-   * {cell, act, near, dir, lit}. "near" ones also take a tap beside them.
+   * {cell, act, near, dir, lit, arrow}. "near" ones also take a tap beside them, and "arrow" is a place of its own.
    */
   function targets() {
     const { state, slides, ice = [], warp = null, dark = [] } = offer;
@@ -450,7 +455,10 @@ export function createBoard(root, { calm, sound, on }) {
       if (reach(wall).length) add(cell, () => pick(wall), { near: free || (armed === "glove" && picked === null), lit: ".wall" });
       else add(cell, () => refuseWall(wall));
     }
-    for (const { dir, to } of slides) add(to, () => on.slide(dir), { near: free, lit: ".stop", dir });
+    for (const { dir, to, steps } of slides) {
+      const [x, y] = [DIRS[dir].dx, DIRS[dir].dy].map((way) => 0.5 + way * ARROW.away);
+      add(to, () => on.slide(dir), { near: free, lit: ".stop", dir, arrow: free && pushes(steps) ? [column(to) + x, row(to) + y] : null });
+    }
     if (warp !== null) {
       add(warp, () => on.warp(), { near: free, lit: ".leap" });
       add(own, () => on.warp());
@@ -475,7 +483,7 @@ export function createBoard(root, { calm, sound, on }) {
     const [x, y] = spot;
     const cell = cellOf(spot);
     const all = quiet ? targets().filter(({ remark }) => !remark) : targets();
-    const there = all.find((one) => one.cell === cell);
+    const there = all.find(({ arrow }) => arrow && Math.hypot(x - arrow[0], y - arrow[1]) <= ARROW.reach) ?? all.find((one) => one.cell === cell);
     if (there) return there;
     let best = null;
     for (const one of all) if (one.near) {
