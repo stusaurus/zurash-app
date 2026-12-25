@@ -5,7 +5,7 @@ import { FRIENDS_RULES, SETS } from "../../src/game/company.js";
 import { STAGES } from "../../src/game/stages.js";
 import { TEXT, phrases } from "../../src/game/text.js";
 import { fingers } from "./fingers.js";
-import { EVERY_SIZE, expect, fits, loadedAnew, open, resize, test } from "./game-page.js";
+import { EVERY_SIZE, expect, farAway, fits, loadedAnew, open, resize, test, titleShown } from "./game-page.js";
 import { act, oneMoveBefore, won, yourTurn } from "./match-page.js";
 import {
   calmly, choose, main as houseMain, mode, played, player, record, settled, visit as visitHouse,
@@ -544,6 +544,55 @@ test("without a connection a stage with friends says so, and comes as soon as th
   await page.unroute("**/friends-v1.json");
   await page.locator("#brokenRetry").click();
   await onStage(page, "orange", 1);
+});
+
+/** The names of the files that have come so far. */
+function arrivals(page) {
+  const came = [];
+  page.on("requestfinished", (request) => came.push(new URL(request.url()).pathname.split("/").pop()));
+  return came;
+}
+/** The last thing that is fetched while the title is on the screen: what is only seen once the phone is turned. */
+const everythingIsThere = (came) => expect.poll(() => came.includes("world-wide.webp") && came.includes("title-wide.webp"), { timeout: 20000 }).toBe(true);
+
+farAway("whoever goes on with a friend waits neither for the photo nor for the stage", async ({ page, line }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const came = arrivals(page);
+  await open(page, { ...calmly, ...together(2, { orange: 8, blue: 2 }) }, line.address);
+  await everythingIsThere(came);
+  // From here on nothing comes any more.
+  line.held = /./;
+  await page.locator("#friendsButton").click();
+  await expect(page.locator("#friends")).toBeVisible({ timeout: 1500 });
+  await expect(page.locator("#friendsTitle")).toHaveText(withWhom("blue"));
+  await main(page).click();
+  await expect(page.locator("#puzzle")).toBeVisible({ timeout: 1500 });
+  await onStage(page, "blue", 3);
+  line.release();
+});
+
+farAway("the photo with another friend comes as a whole, and until then the one before it stays", async ({ page, line }) => {
+  line.held = /photo-blue/;
+  await open(page, { ...calmly, ...together(2, { orange: 2 }) }, line.address);
+  await page.locator("#friendsButton").click();
+  await expect(page.locator("#friendsTitle")).toHaveText(withWhom("orange"));
+  await tab(page, "blue").click();
+  await expect(page.locator("#waitDialog")).toBeVisible();
+  await expect(page.locator("#friendsTitle")).toHaveText(withWhom("orange"));
+  line.release();
+  await expect(page.locator("#friendsTitle")).toHaveText(withWhom("blue"));
+  await expect(page.locator("#waitDialog")).toBeHidden();
+  expect(await page.locator("#photo .view > img").evaluate((image) => [image.src.split("/").pop(), image.complete && image.naturalWidth > 0]))
+    .toEqual(["photo-blue.webp", true]);
+});
+
+farAway("whoever has no friend yet fetches nothing for them", async ({ page, line }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  const came = arrivals(page);
+  await open(page, { ...calmly, ...won([]) }, line.address);
+  await everythingIsThere(came);
+  await titleShown(page);
+  expect(came.filter((name) => /^(photo-|star-|gate|switch|friends-v1)/.test(name))).toEqual([]);
 });
 
 test("friends, stages and photos can be reached with the keyboard alone", async ({ page, browserName }) => {

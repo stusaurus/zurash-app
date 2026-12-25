@@ -240,15 +240,17 @@ export function createFriends({ $, save, sound, sky, calm, show, bring, puzzle, 
     known.add(greeted);
     save.meet(greeted);
   }
+  /** From one friend to another: the photo is there as a whole, or not yet. */
+  const lookAt = (which) => bring(() => inTime(picturesFor(which)), () => turnTo(which));
   $("circle").onclick = ({ target }) => {
     const which = target.closest("button")?.dataset.with;
-    if (which) turnTo(which);
+    if (which) lookAt(which);
   };
   panel.onclick = ({ target }) => ({
     play: () => openStage(set, nextIn(set, cleared())),
     again: () => { again = !again; draw(); },
-    further: () => turnTo(further()),
-    seek: () => turnTo(COLORS.find((color) => !there().includes(color))),
+    further: () => lookAt(further()),
+    seek: () => lookAt(COLORS.find((color) => !there().includes(color))),
     match: openRivals,
     house: openHouse,
   })[target.closest("button")?.dataset.act]?.();
@@ -258,15 +260,23 @@ export function createFriends({ $, save, sound, sky, calm, show, bring, puzzle, 
     else openTitle();
   }
 
-  /** Opens the screen; without a wish, where there is something new or something left to do. */
-  function open(which = null) {
-    const came = here();
-    const goal = which ?? newcomers().at(-1) ?? [set, ...SETS].find((one) => came.includes(one) && !isWhole(one)) ?? set;
-    bring(() => inTime([...picturesOfPhoto(goal), ...art(...COLORS.map((color) => `triken-${color}-stand`),
-      `triken-${goal === "all" ? YOU.color : goal}-win`)]), () => {
+  /** Where there is something new, or something left to do. */
+  const goal = () => newcomers().at(-1) ?? [set, ...SETS].find((one) => here().includes(one) && !isWhole(one)) ?? set;
+  const picturesFor = (which) => [...picturesOfPhoto(which), ...art(...COLORS.map((color) => `triken-${color}-stand`),
+    `triken-${which === "all" ? YOU.color : which}-win`)];
+  /** Fetches what this screen and the stage to go on with show, before anybody asks for it. */
+  async function warm(which = goal()) {
+    if (!here().includes(which)) return;
+    await pictures(picturesFor(which));
+    await fetchStage(which, nextIn(which, cleared()) ?? 1).catch(() => {}); // Asked for again when it is needed.
+  }
+
+  /** Opens the screen of whoever it is about, or where it goes on. */
+  function open(which = goal()) {
+    bring(() => inTime(picturesFor(which)), () => {
       show("friends");
-      turnTo(goal);
-      if (isWhole(goal) && finished() === SETS.length) sky.cheer();
+      turnTo(which);
+      if (isWhole(which) && finished() === SETS.length) sky.cheer();
     });
   }
 
@@ -292,12 +302,14 @@ export function createFriends({ $, save, sound, sky, calm, show, bring, puzzle, 
     dialog.showModal();
     $("joinGo").focus({ preventScroll: true });
     sound.play("built");
+    warm(color);
   }
 
   return {
     open: () => open(),
     back,
     welcome,
+    warm: () => warm(),
     /** For the title: whether anybody is there, who is new, and how many photos are finished. */
     news() {
       // Once everything is erased, they can come again.

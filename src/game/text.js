@@ -260,13 +260,13 @@ export const TEXT = breakable({
     rules: {
       orange: "オレンジは、|きみと同じ向きに|滑るよ",
       blue: "ソーダは、|反対の向きに|滑るよ",
-      purple: "グレープは、|きみの1つ前の向きを|まねするよ",
+      purple: "グレープは、|きみの1つ前の向きに|滑るよ",
       black: "コーラは、|ぶつかると|滑っていくよ",
       gate: "だれかが|スイッチに止まると、|門がひらくよ",
     },
     star: (name) => `この星は、|${name}だけが|取れるよ`,
     together: (n) => `${n}つ|同時！`,
-    all: "いままでの|動きを、|ぜんぶ|使うよ",
+    all: "いままでの|動きを、|ぜんぶ使うよ",
 
     stage: (who, n) => `${who} ${n}面`,
     pieces: (n, all) => `割れた氷 ${n}／${all}`,
@@ -287,7 +287,7 @@ export const TEXT = breakable({
 
     /** Somebody who is not there yet, and how that changes. */
     unknown: "まだ|来ていないよ",
-    comes: (name, place) => `対戦で|${name}に勝つか、|${place}を|直すと、|なかまに|なるよ`,
+    comes: (name, place) => `対戦で|${name}に勝つか、|${place}を|直すと、|なかまになるよ`,
     places: { orange: "家の外", blue: "リビング", purple: "キッチン", black: "寝室" },
     allCome: (n) => `4人そろうと、|みんなで|滑れるよ。|いまは${n}人`,
     match: "対戦する",

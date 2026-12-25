@@ -529,6 +529,7 @@ async function start() {
   await Promise.all([pictures([...players(YOU), ...art("home")]), story.warm()]);
   await pictures(portraits);
   await pictures(players(rivalById(nextMatch(save.wins).rival), SECOND));
+  await friends.warm();
   await pictures(moods(YOU));
   // Whoever turns the phone finds everything there, too.
   await pictures(art(scenery("title", true), scenery("world", true)));
