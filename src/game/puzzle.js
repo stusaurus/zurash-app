@@ -1,20 +1,22 @@
 // One attempt at a stage as plain data: every action since the start, and the
 // preparation chosen for the next one. Positions only ever come from the rules,
 // so an illegal one cannot arise and "undo" is only a shorter list.
-import { applyPuzzle, solved, stateKey, successors } from "../puzzle/engine.js";
+import { solved, stateKey, successors } from "../puzzle/engine.js";
 import { initialPuzzle } from "../puzzle/schema.js";
 
 const NONE = Object.freeze({ type: "none" });
 const same = (a, b) => a.type === b.type && a.from === b.from && a.to === b.to;
+/** The rules of the fifty stages; those with friends are in company.js. */
+const SOLO = Object.freeze({ begin: initialPuzzle, successors, solved, way: wayFrom });
 
 /** moves: how many slides the stage allows, which is the fewest that clear it. */
-export const createAttempt = (stage, moves) => build({ stage, moves }, [], [initialPuzzle(stage)]);
+export const createAttempt = (stage, moves, rules = SOLO) => build({ stage, moves, rules }, [], [rules.begin(stage)]);
 
-function build({ stage, moves }, log, states, prep = null) {
+function build({ stage, moves, rules }, log, states, prep = null) {
   const base = states.at(-1);
-  const open = log.length < moves ? successors(stage, base) : [];
+  const open = log.length < moves ? rules.successors(stage, base) : [];
   return Object.freeze({
-    stage, moves, log, states, base, prep, open,
+    stage, moves, rules, log, states, base, prep, open,
     state: prep ? prepared(base, prep, open) : base,
   });
 }
@@ -27,15 +29,21 @@ function prepared(base, prep, open) {
   return { ...base, walls, ice, inventory, position: prep.type === "warp" ? prep.to : base.position };
 }
 
-export const isCleared = (attempt) => solved(attempt.base);
+export const isCleared = (attempt) => attempt.rules.solved(attempt.base);
 export const movesLeft = (attempt) => attempt.moves - attempt.log.length;
 /** Not cleared, and nothing more to be done but to go back. */
 export const isSpent = (attempt) => !isCleared(attempt) && attempt.open.length === 0;
 
-/** Where each way of sliding stops after a preparation (or without one). */
+/** Where each way of sliding stops after a preparation (or without one), and whom it moves: "steps". */
 export const slides = (attempt, prep = attempt.prep ?? NONE) => attempt.open
   .filter(({ action }) => same(action.prep, prep))
-  .map(({ action, state }) => ({ dir: action.dir, to: state.position }));
+  .map(({ action: { dir }, state, to = state.position, steps }) => ({
+    dir, to,
+    steps: steps ?? [{
+      who: 0, dir, from: attempt.state.position, to, gate: null,
+      star: state.stars.length < attempt.base.stars.length ? to : null,
+    }],
+  }));
 
 /** Every preparation that still leaves a way to slide; one per move. */
 export function preparations(attempt) {
@@ -50,9 +58,9 @@ export const prepare = (attempt, prep) => build(attempt, attempt.log, attempt.st
 
 /** Completes the move: slides, and takes the star where the slide stops. */
 export function glide(attempt, dir) {
-  const action = { prep: attempt.prep ?? NONE, dir };
-  return build(attempt, [...attempt.log, action],
-    [...attempt.states, applyPuzzle(attempt.stage, attempt.base, action)]);
+  const next = attempt.open.find(({ action }) => action.dir === dir && same(action.prep, attempt.prep ?? NONE));
+  if (!next) throw Error("この向きには滑れません");
+  return build(attempt, [...attempt.log, next.action], [...attempt.states, next.state]);
 }
 
 export const canUndo = (attempt) => attempt.prep !== null || attempt.log.length > 0;
@@ -107,15 +115,15 @@ function wayFrom(stage, state, depth) {
  * stage can still be cleared; "action" is the move that then leads there.
  */
 export function advice(attempt) {
-  const { stage, states, prep, open, moves } = attempt;
+  const { stage, states, prep, open, moves, rules: { way } } = attempt;
   if (isCleared(attempt)) return { back: 0, action: null };
   if (prep)
     for (const { action, state } of open)
-      if (same(action.prep, prep) && wayFrom(stage, state, movesLeft(attempt) - 1))
+      if (same(action.prep, prep) && way(stage, state, movesLeft(attempt) - 1))
         return { back: 0, action };
   for (let ply = states.length - 1; ply >= 0; ply--) {
-    const way = wayFrom(stage, states[ply], moves - ply);
-    if (way) return { back: states.length - 1 - ply + (prep ? 1 : 0), action: way[0] };
+    const found = way(stage, states[ply], moves - ply);
+    if (found) return { back: states.length - 1 - ply + (prep ? 1 : 0), action: found[0] };
   }
   return { back: attempt.log.length, action: null };
 }

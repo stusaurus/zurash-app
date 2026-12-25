@@ -142,6 +142,10 @@ def shapes():
             board = stage["board"]
             columns, rows, cells = board["width"], board["height"], board.get("playableCells")
             found[f"rinks/{name_of(columns, rows, cells)}"] = columns, rows, cells
+    for stage in json.loads((ROOT / "data/friends/friends-v1.json").read_text())["stages"]:
+        signs, columns, rows = "".join(stage["rows"]), len(stage["rows"][0]), len(stage["rows"])
+        cells = [cell for cell, sign in enumerate(signs) if sign != "_"] if "_" in signs else None
+        found[f"rinks/{name_of(columns, rows, cells)}"] = columns, rows, cells
     return found
 
 

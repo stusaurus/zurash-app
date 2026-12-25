@@ -10,7 +10,7 @@ const weight = (name) => statSync(at(`assets/game/${name}.webp`)).size;
 
 test("no rink weighs more than 90 KB", () => {
   const rinks = ["rink", ...readdirSync(at("assets/game/rinks")).map((name) => `rinks/${name.replace(/\.webp$/, "")}`)];
-  assert.equal(rinks.length, 44);
+  assert.equal(rinks.length, 54);
   assert.deepEqual(rinks.filter((name) => weight(name) > 90_000), []);
 });
 

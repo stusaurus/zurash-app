@@ -66,8 +66,23 @@ export function turned(stage) {
     fixed: stage.fixed.map(cell),
     iceSockets: stage.iceSockets.map(cell),
     portals: stage.portals.map((pair) => pair.map(cell)),
+    ...(stage.friends ? turnedCompany(stage, cell) : {}),
   };
 }
+
+/** The same for what only a stage with friends has. */
+const turnedCompany = ({ friends, gate, right }, cell) => ({
+  friends: friends.map((one) => ({ ...one, cell: cell(one.cell) })),
+  gate: gate && { cell: cell(gate.cell), switch: cell(gate.switch) },
+  right: right.map((layer) => layer.map((state) => ({
+    ...state,
+    position: cell(state.position),
+    friends: state.friends.map(cell),
+    walls: state.walls.map(cell),
+    stars: state.stars.map(cell),
+    last: state.last === null ? null : turnedDir(state.last),
+  }))),
+});
 
 /** An action on this board, as it reads on the board turned over. */
 export function turnedAction({ prep, dir }, board) {
