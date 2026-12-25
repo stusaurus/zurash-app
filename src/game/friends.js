@@ -286,7 +286,9 @@ export function createFriends({ $, save, sound, sky, calm, show, bring, puzzle, 
     $("joinRule").innerHTML = `<span class="sign">${sign(color)}</span><span>${words.rules[color]}</span>`;
     $("joinAll").hidden = !everybody;
     $("joinGo").onclick = () => open(color);
-    $("joinLater").onclick = () => { dialog.close(); welcome(goOn); };
+    $("joinLater").onclick = () => dialog.close();
+    // A browser may close it by itself. Whatever closed it, it goes on from there, unless the friends are next.
+    dialog.onclose = () => { if (document.body.dataset.screen !== "friends") welcome(goOn); };
     dialog.showModal();
     $("joinGo").focus({ preventScroll: true });
     sound.play("built");

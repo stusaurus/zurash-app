@@ -1,8 +1,10 @@
 // The stages and the house of the finished game, checked against
 // docs/design/2026-12-24-stages-and-house.md. What a stage allows and what the house
 // costs is asked of the certified modules in src/puzzle, never of the game itself.
+import { friendsThere } from "../../src/game/circle.js";
 import { TEXT, phrases } from "../../src/game/text.js";
 import { createAttempt, glide, preparations, slides } from "../../src/game/puzzle.js";
+import { RIVALS, rivalOf } from "../../src/game/rivals.js";
 import { STAGES, turnedAction } from "../../src/game/stages.js";
 import { ART_PLACEMENTS } from "../../src/house-layered-art.js";
 import { renderHouseScene } from "../../src/house-scenes.js";
@@ -11,6 +13,7 @@ import {
 } from "../../src/puzzle/house.js";
 import { balance } from "../../src/puzzle/progress.js";
 import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, loadedAnew, open, resize, test, titleShown } from "./game-page.js";
+import { joins } from "./match-page.js";
 import {
   HOUSE_WORDS, MATCH_WORDS, SOLUTIONS, STAGE, STAGE_WORDS, TENS, act, calmly, choose, enter, finished, houseShown, main,
   mode, numbers, onStage, played, player, record, saved, settled, visit, yourTurn,
@@ -90,7 +93,7 @@ for (const [from, to] of TENS)
       await page.locator(selector).first().click();
       await expect.poll(async () => JSON.stringify(await where()), { timeout: 15000 }).not.toBe(before);
     };
-    const solved = [];
+    const solved = [], joined = [];
     for (let step = 0; step < 200; step++) {
       const at = await where();
       if (at.screen === "finale") break;
@@ -98,7 +101,10 @@ for (const [from, to] of TENS)
         if (solved.length === to - from + 1 && await page.locator("#clearButtons .btn").first().textContent() === STAGE_WORDS.clear.next) break;
         await onward("#clearButtons .btn");
       } else if (at.dialog === "toolDialog") await onward("#toolDialog .btn");
-      else if (at.screen === "house") {
+      else if (at.dialog === "joinDialog") {
+        joined.push(await page.locator("#joinTitle").textContent());
+        await onward("#joinLater");
+      } else if (at.screen === "house") {
         if (at.mode === "work") {
           await mode(page, "built");
           continue;
@@ -117,6 +123,9 @@ for (const [from, to] of TENS)
     expect(solved).toEqual(numbers([from, to]));
     const state = await saved(page);
     const expected = played(to);
+    // Every room that has been finished on the way has brought its friend.
+    const friends = (state) => friendsThere({ wins: new Set(), home: state });
+    expect(joined).toEqual(friends(expected).slice(friends(played(from - 1)).length).map((color) => TEXT.friends.joined(TEXT.names[rivalOf(color).id])));
     expect(clears(state)).toBe(to);
     expect(state.home.done).toEqual(expected.home.done);
     expect(balance(state.progress)).toBe(balance(expected.progress));
@@ -492,7 +501,10 @@ test("all fifteen repairs show their three designs, can be left, and are paid fo
     await page.mouse.move(x + width * 0.25, y + height * 0.5, { steps: 4 });
     await page.mouse.up();
     await expect(slider).toHaveAttribute("aria-valuenow", "25");
-    await act(page, "onward");
+    // Four of the five rooms bring somebody.
+    const friend = RIVALS[Math.floor(index / 3)];
+    if (friend) await joins(page, friend.id, () => act(page, "onward"));
+    else await act(page, "onward");
   }
   await expect(page.locator("#finale")).toBeVisible();
   expect(homeComplete(await saved(page))).toBe(true);
@@ -1271,7 +1283,11 @@ test("the house can be used with the keyboard alone", async ({ page, browserName
   await page.keyboard.press("ArrowRight");
   await expect(page.locator(".divider")).toHaveAttribute("aria-valuenow", "60");
   await page.keyboard.press("Escape");
+  // The finished room brings a friend, who is heard before it goes on.
+  await expect(page.locator("#joinGo")).toBeFocused();
+  await page.keyboard.press("Escape");
   await mode(page, "home");
+  await expect(page.locator("#joinDialog")).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(page.locator("#title")).toBeVisible();
 });

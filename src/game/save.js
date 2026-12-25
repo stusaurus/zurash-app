@@ -3,7 +3,7 @@
 // same record. A device that refuses storage still plays; it only forgets on closing.
 import { HOME_KEY, loadHome, newHome, validateHome } from "../puzzle/house.js";
 import { EVERY_ID } from "./circle.js";
-import { COMPANY } from "./company.js";
+import { SETS } from "./company.js";
 import { RINKS, RIVALS, winKey } from "./rivals.js";
 import { isUnderway, restore, serialize } from "./match.js";
 
@@ -84,11 +84,11 @@ export function openSave(storage = browserStorage()) {
     write(PROGRESS, { ...progress, wins: [...progress.wins].sort() });
   }
 
-  /** The stages cleared together with friends, and the friends who have said hello. */
+  /** The stages cleared together with friends, and those who have said hello: each friend, and then everybody. */
   function readFriends() {
     const data = read(FRIENDS);
     const known = (list, all) => new Set((Array.isArray(list) ? list : []).filter((one) => all.includes(one)));
-    return { cleared: known(data?.cleared, EVERY_ID), met: known(data?.met, COMPANY.map(({ color }) => color)) };
+    return { cleared: known(data?.cleared, EVERY_ID), met: known(data?.met, SETS) };
   }
   let friends = readFriends();
   /** Adds to one of the two lists, and to what another tab has added meanwhile. */

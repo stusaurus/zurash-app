@@ -70,6 +70,12 @@ test("a cleared stage and a friend who has said hello are remembered", () => {
   assert.deepEqual([[...later.friends.cleared], [...later.friends.met]], [["1-1"], ["orange"]]);
 });
 
+test("everybody together says hello once, too", () => {
+  const storage = device();
+  openSave(storage).meet("all");
+  assert.deepEqual([...openSave(storage).friends.met], ["all"]);
+});
+
 test("two tabs lose nothing of it", () => {
   const storage = device();
   const [one, other] = [openSave(storage), openSave(storage)];

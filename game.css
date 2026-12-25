@@ -649,7 +649,7 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
   .howto ol { grid-template-columns: 1fr 1fr; gap: 8px 16px; }
   .howto li:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; }
   .howto .buttons, #menuDialog .buttons, #pauseDialog .buttons { grid-template-columns: 1fr 1fr; }
-  .howto[data-mode="house"] .buttons { grid-template-columns: 50%; justify-content: center; }
+  .howto:not([data-mode="match"]) .buttons { grid-template-columns: 50%; justify-content: center; }
   #menuDialog, #pauseDialog { width: min(var(--wide) - 24px, 560px); }
   #menuDialog .buttons .btn:first-child, #pauseDialog .buttons .btn:first-child { grid-column: 1 / -1; }
 

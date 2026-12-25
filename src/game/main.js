@@ -495,8 +495,11 @@ const ARROWS = { ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3 };
 document.addEventListener("keydown", (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   if (document.querySelector("dialog[open]")) return;
-  const rink = { match: table, puzzle: puzzle.table }[document.body.dataset.screen];
-  if (event.key === "Escape") ({ house: story, friends })[document.body.dataset.screen]?.back();
+  const { screen } = document.body.dataset;
+  const rink = { match: table, puzzle: puzzle.table }[screen], place = { house: story, friends }[screen];
+  // Otherwise the same key press closes the panel that it has just opened.
+  if (event.key === "Escape" && (rink || place)) event.preventDefault();
+  if (event.key === "Escape") place?.back();
   if (!rink) return;
   if (event.key in ARROWS) {
     event.preventDefault();
@@ -505,7 +508,6 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     if (!event.repeat) rink.takeBack();
   } else if (event.key === "Escape") {
-    event.preventDefault(); // Otherwise the same key press closes the menu again.
     if (!rink.unpick()) (rink === table ? openMenu : rink.openPause)();
   } else if (event.key === "m" || event.key === "M") toggleSound();
   else if (event.key === "h" || event.key === "H") rink.askForHelp?.();

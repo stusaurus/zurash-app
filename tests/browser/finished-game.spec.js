@@ -302,7 +302,7 @@ for (const [width, height, ...covered] of EVERY_SIZE)
     await expect(page.locator("#resultPrize b")).toHaveText(TEXT.result.crystal(1, 12));
     await page.locator("#resultPrize b").evaluate((element, longest) => { element.textContent = longest; }, TEXT.result.crystal(12, 12));
     await fits(page, "result");
-    await page.locator("#resultButtons .btn").last().click();
+    await joins(page, "melon", () => page.locator("#resultButtons .btn").last().click());
     await page.locator("#rivalsBack").click();
     await page.locator("#pairButton").click();
     await page.locator('#pairRinks [data-layout="2"]').click();
