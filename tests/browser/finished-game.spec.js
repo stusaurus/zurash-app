@@ -840,10 +840,11 @@ farAway("on a slow connection nobody plays against a rival who is still on the w
   expect(await missing).toEqual([]);
   await page.locator("#menuButton").click();
   await page.locator("#quitButton").click();
-  // One who does not arrive at all: a word about it, and another try when you like.
+  // One who does not arrive at all: a word about it, and another try when you like. The friend who came last is
+  // fetched ahead, to slide with you, so this is the one before.
   await page.locator("#playButton").click();
-  line.lost = showing("piece", "grape");
-  await rink("grape").click();
+  line.lost = showing("piece", "soda");
+  await rink("soda").click();
   await expect(page.locator("#brokenDialog")).toBeVisible();
   for (const size of EVERY_SIZE) {
     await resize(page, size);
@@ -854,7 +855,7 @@ farAway("on a slow connection nobody plays against a rival who is still on the w
   await page.locator("#brokenRetry").click();
   await yourTurn(page);
   expect(await missing).toEqual([]);
-  await expect(page.locator("#card1 .name")).toHaveText(TEXT.names.grape);
+  await expect(page.locator("#card1 .name")).toHaveText(TEXT.names.soda);
 });
 
 farAway("the ending begins with all five of them on the podium", async ({ page, line }) => {

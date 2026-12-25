@@ -559,6 +559,111 @@ for (const [width, height] of [[390, 664], [320, 568], [844, 390]])
     }
   });
 
+/** The stages with the longest answers, one of each set, turn by turn: how long each takes, and how long the news of the last star. */
+async function timeTurns([stages, work]) {
+  const { $, all, settled, enter, rink } = window.probe;
+  const turns = [], news = [];
+  for (const { set, number, name, answer } of stages) {
+    await enter(set, number, name);
+    const drawn = (one) => rink().drawn(Number(one.dataset.cell));
+    let stopped = 0;
+    // A star that leaves the ice keeps a slow phone busy.
+    const watch = new MutationObserver((changes) => {
+      if (!changes.some(({ removedNodes }) => [...removedNodes].some((one) => one.className === "star"))) return;
+      for (stopped = performance.now(); performance.now() - stopped < work;);
+    });
+    watch.observe($("#puzzleBoard .things"), { childList: true });
+    for (const [turn, { prep, dir }] of answer.entries()) {
+      if (prep.type === "wall") {
+        all("#puzzleBoard .wall").find((one) => drawn(one) === prep.from).click();
+        all("#puzzleBoard .shift").find((one) => drawn(one) === prep.to).click();
+        await settled();
+      }
+      const began = performance.now();
+      all("#puzzleBoard .stop").find((one) => rink().drawnDir(Number(one.dataset.dir)) === dir).click();
+      await settled();
+      if (turn < answer.length - 1) turns.push(Math.round(performance.now() - began));
+      else news.push(Math.round(performance.now() - stopped));
+    }
+    watch.disconnect();
+  }
+  return { turns, news };
+}
+for (const [phone, work] of [["", 0], [" on a phone that every star keeps busy for a tenth of a second", 100]])
+  test(`however many slide, a turn is over soon and the news comes within a second of the last stop${phone}`, { tag: "@alone" }, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.addInitScript(insidePage, WORDS.look);
+    const everything = Object.fromEntries(SETS.map((set) => [set, 8]));
+    await open(page, together(4, everything));
+    await page.locator("#friendsButton").click();
+    await expect(page.locator("#friends")).toBeVisible();
+    const longest = SETS.map((set, i) => ({ set, number: 8, name: WORDS.stage(withWhom(set), 8), answer: answer(`${i + 1}-8`) }));
+    const { turns, news } = await page.evaluate(timeTurns, [longest, work]);
+    expect(Math.max(...turns)).toBeLessThanOrEqual(1400 + work);
+    expect(turns.reduce((sum, one) => sum + one, 0) / turns.length).toBeLessThanOrEqual(900 + work);
+    expect(Math.max(...news)).toBeLessThanOrEqual(1000);
+    expect(Math.min(...news)).toBeGreaterThan(600);
+  });
+
+test("friends answer within 100 ms on a processor four times slower", { tag: "@alone" }, async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "Only Chromium can slow its processor down");
+  await page.setViewportSize({ width: 390, height: 664 });
+  await open(page, together(4, { orange: 8, blue: 8, purple: 8, black: 7, all: 7 })); // With every movement.
+  await page.locator("#friendsButton").click();
+  await expect(page.locator("#friends")).toBeVisible();
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+  const answers = {};
+  /** From this touch until the frame with the expected change has been drawn. */
+  const measure = async (name, touch, act, change) => {
+    await page.evaluate(([touch, selector]) => {
+      window.answer = new Promise((resolve) => addEventListener(touch, () => {
+        const since = performance.now();
+        const look = () => requestAnimationFrame(() => (document.querySelector(selector)
+          ? requestAnimationFrame(() => resolve(performance.now() - since)) : look()));
+        look();
+      }, { capture: true, once: true }));
+    }, [touch, change]);
+    await act();
+    (answers[name] ??= []).push(Math.round(await page.evaluate(() => window.answer)));
+  };
+  const click = (target) => () => page.locator(target).first().click();
+  for (let round = 0; round < 5; round++) {
+    await measure("another friend", "pointerup", click('#circle [data-with="blue"]'), '#friends[data-color="blue"]');
+    await measure("everybody", "pointerup", click('#circle [data-with="all"]'), '#friends[data-color="all"]');
+  }
+  // The fullest rink of all: everybody, a gate and five stars.
+  await main(page).click();
+  await onStage(page, "all", 8);
+  for (let round = 0; round < 5; round++) {
+    const { x, y, width, height } = await page.locator("#puzzleBoard .stop:not(.push)").first().boundingBox();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    await measure("show where everybody will stop", "pointerdown", () => page.mouse.down(), "#puzzleBoard .mate.aimed");
+    await measure("set them all off", "pointerup", () => page.mouse.up(), '#puzzleBoard .piece[data-pose="slide"]');
+    await settled(page);
+    await measure("ask for a hint", "pointerup", click("#hintButton"), "#puzzleBoard .hand:not([hidden]), #puzzleUndo.called");
+    await page.locator("#puzzleUndo").click({ force: true }); // It beckons, so it never stands still.
+    await settled(page);
+  }
+  await page.locator("#puzzleMenu").click();
+  await page.locator("#pauseQuit").click();
+  // The fullest one with a wall.
+  await tab(page, "black").click();
+  await expect(page.locator("#friends")).toHaveAttribute("data-color", "black");
+  await main(page).click();
+  await onStage(page, "black", 8);
+  for (let round = 0; round < 5; round++) {
+    await measure("pick the wall", "pointerup", click("#puzzleBoard .wall"), "#puzzleBoard .shift");
+    await measure("move it", "pointerup", click("#puzzleBoard .shift"), "#puzzleBoard:not(:has(.shift))");
+    await settled(page);
+    await page.locator("#puzzleUndo").click();
+    await settled(page);
+  }
+  // The computer does other things as well, so the middle one of five counts.
+  for (const [name, times] of Object.entries(answers))
+    expect.soft(times.toSorted((a, b) => a - b)[2], `${name}: ${times.join(", ")}`).toBeLessThan(100);
+});
+
 test("closing right after the last slide loses nothing", async ({ page }) => {
   await visit(page, together(1, { orange: 1 }));
   await main(page).click();
@@ -605,6 +710,11 @@ farAway("whoever goes on with a friend waits neither for the photo nor for the s
   await page.locator("#friendsButton").click();
   await expect(page.locator("#friends")).toBeVisible({ timeout: 1500 });
   await expect(page.locator("#friendsTitle")).toHaveText(withWhom("blue"));
+  // Whoever else is there can be looked at without waiting, too.
+  await expect(tab(page, "orange")).toBeVisible();
+  await tab(page, "orange").click();
+  await expect(page.locator("#friendsTitle")).toHaveText(withWhom("orange"), { timeout: 1500 });
+  await tab(page, "blue").click();
   await main(page).click();
   await expect(page.locator("#puzzle")).toBeVisible({ timeout: 1500 });
   await onStage(page, "blue", 3);

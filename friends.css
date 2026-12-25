@@ -46,6 +46,7 @@
 @media (orientation: portrait) and (max-height: 620px) {
   /* Four or five of them beside the moves of the smallest phones: in two rows. */
   .goal .stars:is([data-count="4"], [data-count="5"]) { flex-wrap: wrap; align-content: center; justify-content: center; gap: 0 1px; }
+  .goal .stars[data-count="4"] i { width: 20px; height: 20px; }
   .goal .stars[data-count="5"] i { width: 19px; height: 19px; }
   /* Whom you slide with is one word. */
   .accompanied .bar h2 { left: calc(60px + var(--safe-l)); width: 51px; letter-spacing: -.08em; }

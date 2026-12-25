@@ -309,7 +309,11 @@ export function createFriends({ $, save, sound, sky, calm, show, bring, puzzle, 
     open: () => open(),
     back,
     welcome,
-    warm: () => warm(),
+    /** Fetches ahead: where it goes on, then the photos with everybody else who is there. */
+    async warm() {
+      await warm();
+      await pictures(here().flatMap(picturesFor));
+    },
     /** For the title: whether anybody is there, who is new, and how many photos are finished. */
     news() {
       // Once everything is erased, they can come again.

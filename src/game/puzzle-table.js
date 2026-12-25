@@ -305,9 +305,11 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
     drawMoves();
     advice.say("");
     const landings = [];
+    let stopped = 0;
     await board.play(steps, schedule(steps, stage, { calm: calm() }), {
       stuck,
       arrived(step) {
+        stopped = performance.now();
         if (id === epoch && step.star !== null) landings.push(award(step, landings.length));
       },
     });
@@ -315,7 +317,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
     $("puzzleLog").textContent = tell(steps);
     board.sync(seen(attempt.base));
     drawStars();
-    if (cleared) return finish(id, landings);
+    if (cleared) return finish(id, landings, stopped);
     if (isSpent(attempt)) {
       // Nothing can be done on the rink any more, so everything may be seen first.
       await Promise.all([...landings, wait(calm() ? 0 : 320)]);
@@ -342,9 +344,10 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
     ({ name: who ? nameOf(attempt.stage.friends[who - 1].color) : null, dir, star: star !== null, gate })), movesLeft(attempt));
 
   /** The last star may still be landing: nobody cheers before it is there. */
-  async function finish(id, landings = []) {
-    // The news comes soon after the stop, however long the star is under way, but there is time to cheer.
-    const soon = wait(calm() ? 700 : 900);
+  async function finish(id, landings = [], stopped = performance.now()) {
+    // The news comes soon after the stop, however long the star is under way and however busy it keeps the phone,
+    // but there is time to cheer.
+    const soon = wait((calm() ? 700 : 900) - (performance.now() - stopped));
     advice.say("");
     everybody("win");
     face("win");

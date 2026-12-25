@@ -98,14 +98,14 @@ export const RECIPES = {
   },
   /** Somebody runs into a friend, who is off at once. */
   bump(c, out, t) {
-    tone(c, out, t, { from: 260, to: 92, glide: 0.08, type: "triangle", peak: 0.8, fall: 0.16 });
-    hiss(c, out, t, { sweep: [1500, 700], q: 1.1, peak: 0.42, fall: 0.07 });
-    [G6, D6 * 2].forEach((hz, i) => bell(c, out, t + 0.01 + i * 0.035, hz, 0.1, 0.2));
+    tone(c, out, t, { from: 260, to: 92, glide: 0.08, type: "triangle", peak: 1.15, fall: 0.16 });
+    hiss(c, out, t, { sweep: [1500, 700], q: 1.1, peak: 0.6, fall: 0.07 });
+    [G6, D6 * 2].forEach((hz, i) => bell(c, out, t + 0.01 + i * 0.035, hz, 0.13, 0.2));
   },
   /** The gate sinks into the ice, or rises out of it. */
   gate(c, out, t, open = true) {
     hiss(c, out, t, { sweep: open ? [1100, 620] : [620, 1100], q: 1.6, attack: 0.03, hold: 0.09, fall: 0.1, peak: 0.42 });
-    tone(c, out, t + 0.2, { from: open ? 130 : 190, to: 74, glide: 0.08, peak: 0.6, fall: 0.15 });
+    tone(c, out, t + 0.2, { from: open ? 130 : 190, to: 74, glide: 0.08, peak: 0.46, fall: 0.15 });
     (open ? [C6, G6, C7] : [G6, C6]).forEach((hz, i) => bell(c, out, t + 0.05 + i * 0.07, hz, 0.12, 0.34));
   },
   theirs(c, out, t) {
@@ -165,10 +165,10 @@ export const RECIPES = {
   },
   /** A piece of ice breaks and falls off. */
   crack(c, out, t) {
-    hiss(c, out, t, { filter: "highpass", sweep: [2400, 5200], peak: 0.5, attack: 0.002, fall: 0.07 });
-    tone(c, out, t, { from: 520, to: 150, glide: 0.05, type: "triangle", peak: 0.5, fall: 0.09 });
-    hiss(c, out, t + 0.09, { filter: "highpass", sweep: [5200, 3400], peak: 0.2, attack: 0.004, fall: 0.2 });
-    [3951, 3136, 3520, 2637, 2349].forEach((hz, i) => bell(c, out, t + 0.05 + i * 0.06, hz, 0.1 - i * 0.012, 0.22));
+    hiss(c, out, t, { filter: "highpass", sweep: [2400, 5200], peak: 0.72, attack: 0.002, fall: 0.07 });
+    tone(c, out, t, { from: 520, to: 150, glide: 0.05, type: "triangle", peak: 0.75, fall: 0.09 });
+    hiss(c, out, t + 0.09, { filter: "highpass", sweep: [5200, 3400], peak: 0.3, attack: 0.004, fall: 0.2 });
+    [3951, 3136, 3520, 2637, 2349].forEach((hz, i) => bell(c, out, t + 0.05 + i * 0.06, hz, 0.15 - i * 0.018, 0.22));
   },
   crystal(c, out, t) {
     [G6, C7, D6 * 2, E7].forEach((hz, i) => bell(c, out, t + i * 0.085, hz, 0.12, 0.7));
