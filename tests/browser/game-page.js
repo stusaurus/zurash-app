@@ -307,9 +307,17 @@ export async function fits(page, name, least = 44, advice = []) {
       const prompt = line.firstElementChild;
       const standing = prompt.textContent;
       const neighbours = shown(".card, .rink, .takeback, .skip, .bar button, .goal, .tool, .controls .btn");
+      // Whoever explains the practice has some air in front of the nose. The picture is empty at its edges, as measured in it.
+      const [tutor] = shown('[data-kind="practice"] .tutor');
+      const crowded = () => {
+        if (!tutor) return false;
+        const { left, top, width, height } = box(tutor);
+        const nose = { left: left + width * 0.06, right: left + width * 0.94 + 7, top: top + height * 0.16, bottom: top + height * 0.92 };
+        return meet(nose, words(prompt));
+      };
       report.clumsy = advice.filter((line) => {
         prompt.textContent = line;
-        return torn(prompt) || root.scrollHeight > root.clientHeight || neighbours.some((one) => meet(box(one), box(prompt)));
+        return torn(prompt) || crowded() || root.scrollHeight > root.clientHeight || neighbours.some((one) => meet(box(one), box(prompt)));
       });
       // The line has a place of its own: whatever it says, or nothing at all, the rest stays where it is.
       // Only the way on after a lesson belongs to the words it comes with.
