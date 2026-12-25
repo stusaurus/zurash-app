@@ -665,7 +665,10 @@ async function shown(page) {
     };
   });
 }
-/** Does one recorded action with the finger, or only its preparation, and takes it back after so many milliseconds. */
+/**
+ * Does one recorded action with the finger, or only its preparation, and takes it back after so many milliseconds;
+ * after 0 in the same breath, so that nothing can come in between, however busy the machine is.
+ */
 const takenBack = (page, action, { ms, slide = true, wish = null, caught = null }) => page.evaluate(async ({ action: { prep, dir }, ms, slide, wish, caught }) => {
   const { tap, middle } = fingers;
   const undo = () => document.querySelector("#puzzleUndo").click();
@@ -679,13 +682,14 @@ const takenBack = (page, action, { ms, slide = true, wish = null, caught = null 
   if (slide) await fingers.slide.swipe({ dir });
   if (wish !== null) await fingers.slide.swipe({ dir: wish });
   if (caught) return then;
-  await new Promise((done) => setTimeout(done, ms));
+  if (ms) await new Promise((done) => setTimeout(done, ms));
   undo();
 }, { action, ms, slide, wish, caught });
 
 for (const [moment, number, step, how] of [
   ["a slide", 44, 0, { ms: 60 }],
-  ["a slide after which another one was asked for", 8, 0, { ms: 60, wish: 3 }],
+  // A moment later the other slide may have begun, and would be what is taken back. That way is open from the start as well.
+  ["a slide after which another one was asked for", 46, 0, { ms: 0, wish: 3 }],
   ["the shove of a wall", 44, 1, { ms: 60, slide: false }],
   ["a slide that waits for the wall", 44, 1, { ms: 30 }],
   ["the flight of a star", 44, 1, { caught: ["#puzzleBoard .piece", "data-pose", "win"] }],
