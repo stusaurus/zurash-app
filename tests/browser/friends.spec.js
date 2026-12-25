@@ -520,6 +520,32 @@ test("as long as a mark is held everybody shows where they will stop, and only l
   })));
 });
 
+test("a mouse that thought better of one mark sees where everybody stops at the next one too", async ({ page }) => {
+  await visit(page, together(4, { orange: 8, blue: 8, purple: 8, black: 8, all: 6 }));
+  await tab(page, "all").click();
+  await main(page).click();
+  await onStage(page, "all", 7);
+  const stage = library.get("5-7");
+  const flipped = await page.locator("#puzzleBoard").evaluate((root) => root.classList.contains("flipped"));
+  const ways = FRIENDS_RULES.successors(stage, FRIENDS_RULES.begin(stage)).filter(({ action }) => action.prep.type === "none");
+  for (const { action: { dir }, steps } of [...ways, ways[0]]) {
+    const box = await page.locator(`#puzzleBoard .stop[data-dir="${flipped ? [3, 2, 1, 0][dir] : dir}"]`).boundingBox();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    // A button that was pressed before loses the focus to this one a moment later.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const held = await page.locator("#puzzleBoard .mate:not(g)").evaluateAll((all) =>
+      all.filter((one) => getComputedStyle(one).visibility === "visible").map((one) => one.dataset.color).sort());
+    expect(held, `held towards ${dir}`).toEqual(steps.filter(({ who }) => who).map(({ who }) => stage.friends[who - 1].color).sort());
+    // Slantwise, so that it is not taken for a quick swipe.
+    await page.mouse.move(x + 70, y + 70, { steps: 8 });
+    await page.mouse.move(x, y, { steps: 8 });
+    await page.mouse.up();
+  }
+  await expect(page.locator("#goal .moves b")).toHaveText(String(stage.moves));
+});
+
 /** Where you stand beside a friend who can be pushed right at the beginning: up, right, left, down, and twice with a star next to them. */
 const BESIDE = [["black", 2], ["black", 4], ["black", 7], ["all", 2], ["all", 6], ["all", 8]];
 for (const [width, height] of [[390, 664], [320, 568], [844, 390]])

@@ -628,9 +628,10 @@ export function createBoard(root, { calm, sound, on }) {
     targets().find((one) => one.cell === cell)?.act();
   });
 
-  // Whoever goes from mark to mark with the keyboard sees what a slide would bring as well.
+  // Whoever goes from mark to mark with the keyboard sees what a slide would bring as well. A mouse takes the focus
+  // away from the mark before a moment after it has come down: then it shows what it holds.
   marks.addEventListener("focusin", ({ target }) => { if (target.matches(".stop:focus-visible")) emphasize(target.dataset.dir); });
-  marks.addEventListener("focusout", () => emphasize(-1));
+  marks.addEventListener("focusout", () => { if (!fingers.press) emphasize(-1); });
 
   /** An arrow key or a swipe: moves the chosen wall, otherwise slides. */
   const steer = (dir) => (offer ? go(dir) : remember(() => go(dir), { dir }));
