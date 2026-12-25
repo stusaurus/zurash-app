@@ -1323,7 +1323,7 @@ test("a finger never zooms by tapping twice and never opens a menu by staying do
     return [...document.querySelectorAll("body *")].filter(zooms).map((one) => one.id || one.className);
   })).toEqual([]);
   const menu = (pointerType) => page.evaluate((pointerType) => {
-    const picture = document.querySelector(".hero");
+    const picture = document.querySelector(".scene");
     picture.dispatchEvent(new PointerEvent("pointerdown", { pointerType, bubbles: true }));
     return picture.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
   }, pointerType);
@@ -1445,6 +1445,76 @@ for (const [width, height] of [[390, 844], [320, 568], [768, 1024]])
     await expectSeen(["win", "lose"]);
   });
 
+/** How well everything that marks a cell stands out from the ice on which it lies: name → the ratio of their light, as in WCAG. */
+const standsOut = (page, rink) => page.evaluate((rink) => {
+  const light = (color) => color.map((value) => value / 255)
+    .map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+  // The ice in the middle of every cell, as it was painted.
+  const picture = document.querySelector(`${rink} .rink`);
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [picture.naturalWidth, picture.naturalHeight];
+  const paint = canvas.getContext("2d", { willReadFrequently: true });
+  paint.drawImage(picture, 0, 0);
+  const cell = canvas.width / 7.84;
+  const floor = [0, 1, 2].map((part) => {
+    let sum = 0, count = 0;
+    for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+      const { data } = paint.getImageData((x + 0.72) * cell, (y + 0.72) * cell, 0.4 * cell, 0.4 * cell);
+      for (let i = 0; i < data.length; i += 4) { sum += data[i + part]; count++; }
+    }
+    return sum / count;
+  });
+  /** The outermost colour of this kind of mark, on the ice. */
+  const outside = {
+    ".way circle": (style) => style.fill, ".stop:not(.gold) i": (style) => style.boxShadow, ".stop.gold i": (style) => style.boxShadow,
+    ".shift i": (style) => style.boxShadow, ".ghost i": (style) => style.borderTopColor, ".ghost b": (style) => style.color,
+  };
+  return Object.fromEntries(Object.entries(outside).flatMap(([kind, colour]) => {
+    const one = document.querySelector(`${rink} ${kind}`);
+    if (!one) return [];
+    const [red, green, blue, strength = 1] = colour(getComputedStyle(one)).match(/rgba?\(([^)]*)\)/)[1].split(",").map(Number);
+    const own = light([red, green, blue].map((value, i) => value * strength + floor[i] * (1 - strength)));
+    return [[kind, (Math.max(own, light(floor)) + 0.05) / (Math.min(own, light(floor)) + 0.05)]];
+  }));
+}, rink);
+
+test("on the pale ice every mark can be told from it, whoever's turn it is", async ({ page }) => {
+  let match = await pair(page, { calm: true });
+  const seen = {};
+  const look = async (when) => {
+    for (const [kind, ratio] of Object.entries(await standsOut(page, "#board"))) seen[`${kind} ${when}`] = ratio;
+  };
+  for (const who of ["the first", "the second"]) {
+    await look(who);
+    const move = wallMoves(match).find((one) => slideMoves(shiftWall(match, one)).some(({ dir, to }) =>
+      slideMoves(match).find((other) => other.dir === dir)?.to !== to));
+    await page.locator(`#board .wall[data-wall="${move.wall}"]`).focus();
+    await page.keyboard.press("Enter");
+    await look(`${who}, with a wall`);
+    await page.locator(`#board .shift[data-cell="${move.to}"]`).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#board .ghost").first()).toBeVisible();
+    await look(`${who}, after it`);
+    match = shiftWall(match, move);
+    const [{ dir }] = slideMoves(match);
+    await page.keyboard.press(["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"][dir]);
+    match = playSlide(match, dir);
+    await yourTurn(page);
+    await expect.poll(async () => (await ways(page)).length).toBe(match.log.length);
+  }
+  expect(Object.keys(seen).length).toBeGreaterThan(10);
+  expect(Object.entries(seen).filter(([, ratio]) => ratio < 3)).toEqual([]);
+});
+
+test("a star that can be reached is marked well on the pale ice", async ({ page }) => {
+  await open(page);
+  await page.locator("#playButton").click();
+  await yourTurn(page);
+  const { ".stop.gold i": gold } = await standsOut(page, "#board");
+  expect(gold).toBeGreaterThan(3);
+});
+
 // ---- 10. It is light ------------------------------------------------------------------------------------------------------------
 
 /**
@@ -1509,7 +1579,7 @@ test("the wall that the practice speaks of glows without being painted anew", as
 });
 
 /** What the title shows, besides what makes the page itself. */
-const TITLE = /approved-logo|triken-orange-stand|mode-house|mode-match|crystal|icon-192|\.(js|css|woff2)$|\/$/;
+const TITLE = /game\/logo\.|crystal|icon-192|\.(js|css|woff2)$|\/$/;
 /** Everything that this browser has asked for and that has come, one after the other. */
 function letters(page) {
   const post = [];
@@ -1519,21 +1589,20 @@ function letters(page) {
   return post;
 }
 /** What the very first picture of the title shows, and when it was drawn. */
-const firstTitle = (page) => page.evaluate(() => new Promise((seen) => {
-  (function look() {
-    const title = document.querySelector("#title");
-    if (!title || title.hidden) return void requestAnimationFrame(look);
-    const [, scenery] = getComputedStyle(document.querySelector(".world")).backgroundImage.match(/url\("(.*)"\)/);
-    const files = performance.getEntriesByType("resource").filter(({ responseEnd }) => responseEnd > 0);
-    const shown = [scenery, ...[...title.querySelectorAll("img")].map((image) => image.src)];
-    seen({
-      missing: shown.filter((file) => !files.some(({ name }) => name === file)).map((file) => file.split("/").pop()),
-      waited: performance.now() - Math.max(...files.filter(({ name }) => shown.includes(name)).map(({ responseEnd }) => responseEnd)),
-    });
-  })();
-}));
+const firstTitle = (page) => page.evaluate(async () => {
+  const title = () => document.querySelector("#title");
+  do await new Promise(requestAnimationFrame);
+  while (!title() || title().hidden);
+  const [, scenery] = getComputedStyle(document.querySelector(".scene"), "::before").backgroundImage.match(/url\("(.*)"\)/);
+  const files = performance.getEntriesByType("resource").filter(({ responseEnd }) => responseEnd > 0);
+  const shown = [scenery, ...[...title().querySelectorAll("img")].map((image) => image.src)];
+  return {
+    missing: shown.filter((file) => !files.some(({ name }) => name === file)).map((file) => file.split("/").pop()),
+    waited: performance.now() - Math.max(...files.filter(({ name }) => shown.includes(name)).map(({ responseEnd }) => responseEnd)),
+  };
+});
 
-for (const [width, height, scenery] of [[390, 844, "ice-world-mobile"], [844, 390, "backdrop-wide"]]) {
+for (const [width, height, scenery] of [[390, 844, "title-tall"], [844, 390, "title-wide"]]) {
   farAway(`at ${width}×${height} the title waits for nothing that it does not show`, async ({ page, line }) => {
     await page.setViewportSize({ width, height });
     line.held = { test: (url) => !TITLE.test(url) && !url.includes(scenery) };
@@ -1542,13 +1611,13 @@ for (const [width, height, scenery] of [[390, 844, "ice-world-mobile"], [844, 39
     expect(missing).toEqual([]);
     expect(waited, "milliseconds after the last thing it shows").toBeLessThan(3000);
   });
-  farAway(`at ${width}×${height} the title comes together with its scenery`, async ({ page, line }) => {
+  farAway(`at ${width}×${height} the title comes together with its picture`, async ({ page, line }) => {
     await page.setViewportSize({ width, height });
     line.held = { test: (url) => url.includes(scenery) };
     const post = letters(page);
     await page.goto(line.address, { waitUntil: "commit" });
     const first = firstTitle(page);
-    await expect.poll(() => post.filter(([what, path]) => what === "there" && /approved-logo|mode-match/.test(path)).length).toBe(2);
+    await expect.poll(() => post.filter(([what, path]) => what === "there" && /game\/logo\./.test(path)).length).toBe(1);
     await page.waitForTimeout(700);
     line.release();
     expect((await first).missing).toEqual([]);
@@ -1562,9 +1631,38 @@ farAway("the next stage and the rinks of the matches arrive before the large pic
   const early = post.slice(0, post.findIndex(([, path]) => path.includes("/assets/house/")))
     .filter(([what]) => what === "there").map(([, path]) => path.split("/").pop());
   expect(early).toEqual(expect.arrayContaining([
-    "wall.webp", "star.webp", "hand.svg", "rink-4x4.webp", "rink.webp", "chapter-01-1.json", "triken-orange-win.webp",
-    ...["stand", "slide", "push", "stop", "win", "lose"].map((pose) => `piece-orange-${pose}.webp`),
+    "world-tall.webp", "wall.webp", "star.webp", "hand.svg", "rink-4x4.webp", "rink.webp", "chapter-01-1.json", "triken-green-win.webp",
+    ...["stand", "slide", "push", "stop", "win", "lose"].map((pose) => `piece-green-${pose}.webp`),
   ]));
+  expect(early.filter((name) => name.includes("wide")), "what is only seen once the phone is turned").toEqual([]);
+  // That comes last of all, so that turning the phone shows it at once.
+  await expect.poll(() => post.filter(([what]) => what === "there").map(([, path]) => path.split("/").pop()), { timeout: 20000 })
+    .toEqual(expect.arrayContaining(["title-wide.webp", "world-wide.webp"]));
+});
+
+for (const [screen, storage, press] of [["#rivals", won([]), "#playButton"], ["#house", {}, "#storyButton"], ["#match", {}, "#playButton"]])
+  farAway(`the night behind ${screen} is there before it opens`, async ({ page, line }) => {
+    line.held = /world-(tall|wide)/;
+    await open(page, storage, line.address);
+    await page.locator(press).click();
+    await expect(page.locator("#waitDialog")).toBeVisible();
+    await expect(page.locator(screen)).toBeHidden();
+    line.release();
+    await expect(page.locator(screen)).toBeVisible();
+    expect(await page.evaluate(() => getComputedStyle(document.querySelector(".world")).backgroundImage)).toContain("world-tall");
+  });
+
+farAway("a night that never comes holds nobody back twice", async ({ page, line }) => {
+  line.lost = /world-(tall|wide)/;
+  await open(page, won([]), line.address);
+  await page.locator("#playButton").click();
+  await expect(page.locator("#rivals")).toBeVisible();
+  await page.locator("#rivalsBack").click();
+  await titleShown(page);
+  line.lost = null;
+  line.held = /world-(tall|wide)/;
+  await page.locator("#playButton").click();
+  await expect(page.locator("#rivals")).toBeVisible({ timeout: 3000 });
 });
 
 farAway("the next rival sets out as soon as the list of the rivals is open, whatever else is still on its way", async ({ page, line }) => {
@@ -1573,11 +1671,11 @@ farAway("the next rival sets out as soon as the list of the rivals is open, what
   await open(page, won([]), line.address);
   await page.locator("#playButton").click();
   await expect(page.locator("#rivals")).toBeVisible();
-  await expect.poll(() => post.filter(([what, path]) => what === "there" && path.includes("piece-green")).length, { timeout: 3000 }).toBe(6);
+  await expect.poll(() => post.filter(([what, path]) => what === "there" && path.includes("piece-orange")).length, { timeout: 3000 }).toBe(6);
   line.release();
 });
 
-for (const [what, held] of [["the ice", /\/rink(s\/|\.webp)/], ["the walls and the stars", /game\/(wall|star)\./], ["the piece", /piece-orange-slide/]]) {
+for (const [what, held] of [["the ice", /\/rink(s\/|\.webp)/], ["the walls and the stars", /game\/(wall|star)\./], ["the piece", /piece-green-slide/]]) {
   farAway(`whoever plays a match sooner than ${what} can arrive waits, and then everything is there at once`, async ({ page, line }) => {
     line.held = held;
     await open(page, {}, line.address);

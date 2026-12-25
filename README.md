@@ -58,7 +58,7 @@ npx playwright test -c playwright.chapter.config.js
 - `src/chapter-fun-lab.js`: 第2章の試遊・クリア・再開・レビューUI
 - `src/engine.js`、`src/ai.js`: 既存対戦ルール・合法手・CPU探索
 - `src/game/`、`game.css`、`house.css`、`assets/game/`: ゲーム本体の画面・進行・音・素材（対戦のルール・盤面・CPUは `src/engine.js` など、ステージと家のルールは `src/puzzle/` と `data/` をそのまま使用）
-- `scripts/game-art/`、`scripts/triken-sprites.py`: ゲーム本体の盤・壁・星・文字・トリケンの素材を作り直す道具
+- `scripts/game-art/`、`scripts/triken-sprites.py`: 原画（`reports/zurash-parts/`、`reports/triken-zurash/`）から、ゲーム本体のタイトル・盤・部品・背景・文字・トリケンの素材を作り直す道具
 - `src/boss-duel.js`、`src/boss-cpu-worker.js`: 第2章の独立CPU対戦と非同期思考
 - `assets/`: 承認済みキャラクター・UI・家のシーン素材
 

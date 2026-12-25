@@ -8,8 +8,9 @@ import {
   seenPositions, serialize, shiftWall, slideMoves, undo, wallMoves,
 } from "../src/game/match.js";
 import {
-  CRYSTALS, RINKS, RIVALS, allBeaten, nextMatch, unlocked, winKey,
+  CRYSTALS, PARTNER, RINKS, RIVALS, SECOND, YOU, allBeaten, nextMatch, unlocked, winKey,
 } from "../src/game/rivals.js";
+import { TEXT } from "../src/game/text.js";
 import { LESSONS } from "../src/game/lessons.js";
 import { openSave } from "../src/game/save.js";
 import { createRivalBrain } from "../src/game/rival-brain.js";
@@ -29,9 +30,16 @@ function playOut(match, rng, plies = Infinity) {
 test("rivals use the four official levels on the three official rinks", () => {
   assert.deepEqual(RIVALS.map((r) => r.level), ["random", "greedy", "search", "strong"]);
   assert.equal(new Set(RIVALS.map((r) => r.color)).size, 4);
-  assert.ok(!RIVALS.some((r) => r.color === "orange"));
   assert.deepEqual(RINKS.map((r) => r.name), LAYOUTS.slice(0, 3).map((l) => l.name));
   assert.equal(CRYSTALS, 12);
+});
+
+test("you are the green one of the title, and nobody else looks like you", () => {
+  assert.equal(YOU.color, "green");
+  assert.ok(![SECOND, PARTNER, ...RIVALS].some(({ color }) => color === YOU.color));
+  assert.equal(RIVALS[0].color, "orange");
+  assert.equal(TEXT.names.melon, "オレンジ");
+  assert.deepEqual(TEXT.names.pair, ["みどり", "あお"]);
 });
 
 test("one win on any rink brings the next rival and four wins finish the story", () => {

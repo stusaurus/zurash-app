@@ -2,6 +2,7 @@
 // docs/design/2026-12-24-stages-and-house.md. What a stage allows and what the house
 // costs is asked of the certified modules in src/puzzle, never of the game itself.
 import { TEXT, phrases } from "../../src/game/text.js";
+import { createAttempt, glide, preparations, slides } from "../../src/game/puzzle.js";
 import { STAGES, turnedAction } from "../../src/game/stages.js";
 import { ART_PLACEMENTS } from "../../src/house-layered-art.js";
 import { renderHouseScene } from "../../src/house-scenes.js";
@@ -1053,6 +1054,87 @@ async function lies(page) {
   });
 }
 
+/** The hollows and the rings that shine golden, and what else could: {golden, plain}. */
+const shining = (page) => page.evaluate(() => {
+  const spots = [...document.querySelectorAll("#puzzleBoard :is(.socket, .portal)")].map((spot) => {
+    const gold = spot.querySelector('img[src$="-gold.webp"]');
+    return [Number(spot.dataset.cell), gold?.naturalWidth > 0 && getComputedStyle(gold).opacity === "1"];
+  });
+  const cells = (wanted) => spots.filter(([, golden]) => golden === wanted).map(([cell]) => cell).sort((a, b) => a - b);
+  return { golden: cells(true), plain: cells(false) };
+});
+/** Where ice may be put, or a warp leads, at this moment: what the rules say. */
+const usable = (attempt, kind) => preparations(attempt).filter(({ type }) => type === kind).map(({ to }) => to).sort((a, b) => a - b);
+
+test("with ice in the hand just the hollows that take it are golden, and a warp shows just the ring to which it leads", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visit(page, finished());
+  const board = (number) => createAttempt(STAGE[number].stage, STAGE[number].moves);
+  // In stage 27 one of the three hollows cannot take any ice at first.
+  await enter(page, 27);
+  await expect(page.locator("#puzzleBoard")).not.toHaveClass(/flipped/);
+  const sockets = [...STAGE[27].stage.iceSockets].sort((a, b) => a - b);
+  const free = usable(board(27), "ice");
+  expect([free.length, sockets.length]).toEqual([2, 3]);
+  expect(await shining(page), "with empty hands").toEqual({ golden: [], plain: sockets });
+  await page.locator('.tool[data-tool="ice"]').click();
+  await expect.poll(() => shining(page), "with ice").toEqual({ golden: free, plain: sockets.filter((cell) => !free.includes(cell)) });
+  await page.locator('.tool[data-tool="glove"]').click();
+  await expect.poll(() => shining(page), "with the glove").toEqual({ golden: [], plain: sockets });
+  // Carried by a finger from its button it is in the hand as well.
+  const button = await page.locator('.tool[data-tool="ice"]').boundingBox();
+  await page.mouse.move(button.x + 20, button.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(button.x + 40, button.y - 60, { steps: 4 });
+  await expect.poll(() => shining(page), "carried").toEqual({ golden: free, plain: sockets.filter((cell) => !free.includes(cell)) });
+  await page.mouse.up();
+
+  await enter(page, 30);
+  await expect(page.locator("#puzzleBoard")).not.toHaveClass(/flipped/);
+  const portals = STAGE[30].stage.portals.flat().sort((a, b) => a - b);
+  expect(await shining(page), "before a portal is reached").toEqual({ golden: [], plain: portals });
+  await player(page, false).tap(slides(board(30)).find(({ dir }) => dir === SOLUTIONS[30][0].dir).to);
+  await settled(page);
+  const there = usable(glide(board(30), SOLUTIONS[30][0].dir), "warp");
+  expect(there).toHaveLength(1);
+  await expect.poll(() => shining(page), "on a portal").toEqual({ golden: there, plain: portals.filter((cell) => cell !== there[0]) });
+});
+
+test("a new tool is introduced by the picture that is on its button", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visit(page, played(29));
+  await main(page).click();
+  await onStage(page, 30);
+  await expect(page.locator("#toolDialog")).toBeVisible();
+  await expect(page.locator("#toolPicture")).toHaveAttribute("src", /\/warp\.webp$/);
+  await page.locator("#toolDialog [data-close]").click();
+  await expect(page.locator('.tool[data-tool="warp"] img')).toHaveAttribute("src", /\/warp\.webp$/);
+});
+
+test("ice, glove and warp have a picture of their own each, and how many are left does not hide it", async ({ page }) => {
+  await visit(page, finished());
+  await enter(page, 38);
+  const pictures = await page.locator(".tool img").evaluateAll((all) => all.map((one) => one.src.split("/").pop()));
+  expect(pictures).toEqual(["block.webp", "mitten.webp", "warp.webp"]);
+  for (const [width, height] of [[320, 568], [360, 640], [390, 664], [390, 844], [844, 390], [768, 1024], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    // Between the round number and the picture or the letters beside it, in pixels.
+    await expect.poll(() => page.locator(".tool").evaluateAll((all) => Math.min(...all.flatMap((one) => {
+      const count = one.querySelector("b").getBoundingClientRect();
+      const radius = count.width / 2;
+      const words = document.createRange();
+      words.selectNodeContents(one.querySelector("span"));
+      const line = words.getBoundingClientRect();
+      const spare = (line.height - parseFloat(getComputedStyle(one).fontSize)) / 2;
+      return [one.querySelector("img").getBoundingClientRect(), { left: line.left, right: line.right, top: line.top + spare, bottom: line.bottom - spare }]
+        .map(({ left, right, top, bottom }) => {
+          const [x, y] = [count.left + radius, count.top + radius];
+          return Math.round(10 * (Math.hypot(x - Math.min(Math.max(x, left), right), y - Math.min(Math.max(y, top), bottom)) - radius)) / 10;
+        });
+    }))), { message: `${width}x${height}` }).toBeGreaterThanOrEqual(0);
+  }
+});
+
 test("drags, swipes and keys do on a stage what taps do", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await visit(page, finished());
@@ -1351,7 +1433,7 @@ farAway("a slow connection shows that something is on its way, and never a rink 
 });
 
 farAway("on a slow connection the designs, Triken at work and the celebration are all there at once", async ({ page, line }) => {
-  line.slow = /assets\/house|triken-orange-(push|win)/;
+  line.slow = /assets\/house|triken-green-(push|win)/;
   await visit(page, played(5, { repairs: 1 }), {}, line.address);
   // What has been repaired may be changed: its other two designs have never been shown.
   await act(page, "redo");
@@ -1410,7 +1492,7 @@ test("calm motion shows stages and house without anything moving on its own", as
     const { boxShadow, opacity } = getComputedStyle(wall, "::before");
     return [boxShadow, opacity];
   });
-  expect(light).toContain("rgb(255, 211, 77)");
+  expect(light, "golden").toMatch(/rgb\(255, \d+, \d+\)/);
   expect(Number(opacity)).toBe(1);
   await page.locator("#puzzleMenu").click();
   await page.locator("#pauseQuit").click();

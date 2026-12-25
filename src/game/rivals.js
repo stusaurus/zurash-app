@@ -2,13 +2,14 @@
 // the rinks are the three official layouts; nothing here changes either.
 import { LAYOUTS } from "../engine.js";
 
-export const YOU = { color: "orange" };
+/** The one on the title. */
+export const YOU = { color: "green" };
 /** Who stands across from you if it is no rival: the second player, or the partner in practice. */
 export const SECOND = { color: "blue" };
-export const PARTNER = { color: "green" };
+export const PARTNER = { color: "orange" };
 
 export const RIVALS = [
-  { id: "melon", color: "green", level: "random" },
+  { id: "melon", color: "orange", level: "random" },
   { id: "soda", color: "blue", level: "greedy" },
   { id: "grape", color: "purple", level: "search" },
   { id: "cola", color: "black", level: "strong" },

@@ -33,7 +33,7 @@ def folder(name, *endings):
     return sorted(str(p.relative_to(repo)) for p in (repo / name).rglob("*") if p.name.endswith(endings))
 
 
-files = ["game.css", "house.css", "assets/zurash-approved-logo.webp", "assets/ice-world-mobile.webp", "data/campaign.json"]
+files = ["game.css", "house.css", "data/campaign.json"]
 files += [f"data/chapters/chapter-01/{name}.json" for name in ("chapter", "manifest", "challenges-v1")]
 files += folder("data/chapters/chapter-01/chunks", ".json")
 files += modules("src/game/main.js")
@@ -53,7 +53,7 @@ def once(old, new):
 
 
 once("<title>ズラッシュ！</title>", """<title>ズラッシュ！</title>
-  <meta name="claude:search" content="ズラッシュ！は、氷の上を滑って星を取るパズルゲーム。壁を1つずらしてから滑り、星の上で止まると星が取れる。50のステージをクリアして集めた星で家を直していく「家づくり」と、4人のライバルや友だちと星を取り合う「対戦」がある。白いトリケラトプスの「トリケン」が主役で、青い氷の世界が舞台。ZURASH, sliding ice puzzle, house building, board game, browser game.">""")
+  <meta name="claude:search" content="ズラッシュ！は、氷の上を滑って星を取るパズルゲーム。壁を1つずらしてから滑り、星の上で止まると星が取れる。50のステージをクリアして集めた星で家を直していく「家づくり」と、4人のライバルや友だちと星を取り合う「対戦」がある。白いトリケラトプスの「トリケン」が主役で、オーロラのかかる夜の氷の世界が舞台。ZURASH, sliding ice puzzle, house building, board game, browser game.">""")
 once('  <link rel="stylesheet" href="./house.css">\n', '  <link rel="stylesheet" href="./house.css">\n  <style>#beyond { display: none; }</style>\n')
 once(' href="./chapter-two.html"', "")
 (out / "index.html").write_text(page)

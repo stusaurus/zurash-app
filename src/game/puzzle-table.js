@@ -7,11 +7,12 @@ import {
   advice as solveOn, canUndo, createAttempt, glide, isCleared, isSpent, movesLeft,
   preparations, prepare, slides, undo,
 } from "./puzzle.js";
+import { YOU } from "./rivals.js";
 import { rinkName, turned, turnedAction } from "./stages.js";
 import { TEXT, phrases } from "./text.js";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const TOOLS = [["ice", "iceBlock", "block"], ["glove", "powerGlove", "mitten"], ["warp", "warpCrystal", "portal"]];
+const TOOLS = [["ice", "iceBlock", "block"], ["glove", "powerGlove", "mitten"], ["warp", "warpCrystal", "warp"]];
 /** Cells as easy to touch as any button, and as large as any cell needs to be, in pixels. */
 const COMFORTABLE = 44;
 const LARGEST = 104;
@@ -113,7 +114,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
   /** Until something else happens, or for so many milliseconds. */
   function face(pose, ms = 0) {
     clearTimeout(faceTimer);
-    goal.querySelector(".face img").setAttribute("src", `./assets/game/triken-orange-${pose}.webp`);
+    goal.querySelector(".face img").setAttribute("src", `./assets/game/triken-${YOU.color}-${pose}.webp`);
     if (ms) faceTimer = setTimeout(face, ms, "stand");
   }
 
@@ -369,7 +370,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, record, onClea
     attempt = replay(before);
     const { width, height, playableCells } = stage.board;
     board.mount(seen(attempt.state), {
-      colors: ["orange"],
+      colors: [YOU.color],
       rink: {
         columns: width, rows: height, flipped, picture: `rinks/${rinkName(game.stage.board)}`,
         sockets: stage.iceSockets, portals: stage.portals.flat(),

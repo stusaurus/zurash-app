@@ -10,6 +10,8 @@ const REQUIRED=[
  'index.html','game.css','house.css','src/game/main.js','src/cpu-worker.js',
  'src/game/story.js','src/puzzle/house.js','src/house-scenes.js',
  'assets/game/rink.webp','assets/game/rinks/rink-4x4.webp',
+ 'assets/game/logo.webp','assets/game/title-tall.webp','assets/game/title-wide.webp',
+ 'assets/game/world-tall.webp','assets/game/world-wide.webp',
  'assets/game/zurash-rounded-900.woff2',
  'match-lab.html','adventure.html','chapter-two.html','duel-boss.html',
  'chapter-two-review.html','style.css','adventure.css','expedition.css',

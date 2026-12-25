@@ -188,6 +188,14 @@ export async function fits(page, name, least = 44, advice = []) {
     const holds = (a, b) => b.left >= a.left - 1 && b.right <= a.right + 1 && b.top >= a.top - 1 && b.bottom <= a.bottom + 1;
     const shown = (selector) => [...root.querySelectorAll(selector)].filter((one) => one.getClientRects().length);
     const visible = (one) => getComputedStyle(one).visibility === "visible";
+    /** How far a box can be scrolled at all. What "overflow: clip" cuts off is a part of scrollWidth, too, but nobody can ever get there. */
+    const scrolls = (one, side) => {
+      const before = one[side];
+      one[side] = 1e5;
+      const most = one[side];
+      one[side] = before;
+      return most;
+    };
     /** A line may only end after punctuation, at a space or where the text allows it. */
     const torn = (one) => {
       const words = document.createTreeWalker(one, NodeFilter.SHOW_TEXT);
@@ -212,15 +220,29 @@ export async function fits(page, name, least = 44, advice = []) {
       const held = Math.max(...parts.map(({ bottom }) => bottom)) - Math.min(...parts.map(({ top }) => top));
       return box(panel).height - rim.reduce((sum, one) => sum + one) - held;
     };
+    /** What of the picture of the title is cut off or covered. Triken, the face and the star are measured in the painted original. */
+    const painting = () => {
+      const scene = root.querySelector(".scene");
+      if (!scene) return ["there is no picture"];
+      const style = getComputedStyle(scene, "::before");
+      const [width, height, left, top] = ["width", "height", "left", "top"].map((name) => parseFloat(style[name]));
+      const [wide, high, before] = { tall: [1504, 1536, 240], wide: [2784, 1536, 260] }[style.backgroundImage.match(/title-(\w+)/)[1]];
+      const scale = Math.min(width / wide, height / high);
+      const [across, down] = style.backgroundPosition.split(" ").map((part) => parseFloat(part) / 100);
+      const x = box(scene).left + left + (width - wide * scale) * across + before * scale;
+      const y = box(scene).top + top + (height - high * scale) * down;
+      const part = ([x0, y0, x1, y1]) => ({ left: x + x0 * scale, top: y + y0 * scale, right: x + x1 * scale, bottom: y + y1 * scale });
+      const parts = { Triken: [24, 322, 924, 1138], face: [516, 456, 924, 908], star: [646, 1104, 1004, 1310] };
+      const over = { Triken: ".menu > *, #forgetful", face: ".logo img, .menu > *, #forgetful", star: ".logo img, .menu > *, #forgetful" };
+      return Object.keys(parts).filter((name) => !holds(free, part(parts[name])) || shown(over[name]).some((one) => meet(box(one), part(parts[name]))));
+    };
     const report = {
       top: box(root).top - (dialog ? free.top : 0), bottom: (dialog ? free.bottom : innerHeight) - box(root).bottom,
       logo: shown(".logo img").every((logo) => {
-        // Where the lettering and the horns lie in the approved picture of 1983 × 793.
-        const { left, top, width, height } = box(logo);
-        const scale = Math.max(width / 1983, height / 793);
-        const from = left - (1983 * scale - width) * 0.475;
-        return top >= free.top - 0.5 && from + 434 * scale >= free.left && from + 1609 * scale <= free.right;
+        const { left, top, right } = box(logo);
+        return top >= free.top - 0.5 && left >= free.left - 0.5 && right <= free.right + 0.5;
       }),
+      painting: root.id === "title" ? painting() : [],
       small: targets.filter((one) => !field?.contains(one)).map((one) => [one.id || one.className, box(one).width, box(one).height])
         .filter(([, width, height]) => Math.min(width, height) < 44),
       // Whatever can be pressed receives the press itself; the rink decides on its own what was meant.
@@ -309,7 +331,7 @@ export async function fits(page, name, least = 44, advice = []) {
     // Whatever points, hops or sways stays inside and makes nothing scroll at any moment of its movement.
     const moments = Array.from({ length: 20 }, (_, step) => {
       for (const one of moving) one.currentTime = step / 20 * one.effect.getTiming().duration;
-      return { wide: root.scrollWidth - root.clientWidth, high: root.scrollHeight - root.clientHeight, out: inside.filter(leaves) };
+      return { wide: scrolls(root, "scrollLeft"), high: scrolls(root, "scrollTop"), out: inside.filter(leaves) };
     });
     report.outside = [...new Set(moments.flatMap(({ out }) => out))].map((one) => one.id || one.getAttribute("class") || one.tagName);
     report.wide = Math.max(...moments.map(({ wide }) => wide));
@@ -323,6 +345,7 @@ export async function fits(page, name, least = 44, advice = []) {
   expect.soft(report.bottom, `${name}: cut off below`).toBeGreaterThanOrEqual(0);
   expect.soft(report.outside, `${name}: outside the free part of the screen`).toEqual([]);
   expect.soft(report.logo, `${name}: the whole logo`).toBe(true);
+  expect.soft(report.painting, `${name}: cut off or covered in the picture of the title`).toEqual([]);
   expect.soft(report.small, `${name}: small targets`).toEqual([]);
   expect.soft(report.buried, `${name}: something lies over a button`).toEqual([]);
   expect.soft(report.loose, `${name}: taller than what it holds`).toBeLessThan(2);

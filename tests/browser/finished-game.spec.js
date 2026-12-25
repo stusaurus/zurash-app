@@ -64,7 +64,7 @@ test("a first visit leads through practice into the first match", async ({ page 
   }
   await yourTurn(page);
   await expect(page.locator("#match")).toHaveAttribute("data-kind", "cpu");
-  await expect(page.locator("#card1 .name")).toHaveText("メロン");
+  await expect(page.locator("#card1 .name")).toHaveText(TEXT.names.melon);
   await agrees(page);
 });
 
@@ -234,9 +234,9 @@ test("the Triken shows the pose of what it does and faces the way it slides", as
   await yourTurn(page);
   const poses = await page.evaluate(() => window.poses);
   expect(poses).toEqual(expect.arrayContaining([
-    expect.stringMatching(/^0 push \w+ piece-orange-push\.webp$/),
-    "0 slide right piece-orange-slide.webp",
-    "0 stop right piece-orange-stop.webp",
+    expect.stringMatching(/^0 push \w+ piece-green-push\.webp$/),
+    "0 slide right piece-green-slide.webp",
+    "0 stop right piece-green-stop.webp",
     "1 slide left piece-blue-slide.webp",
   ]));
 });
@@ -566,14 +566,14 @@ test("an unfinished match is offered again and only a played one takes its place
   await page.locator("#rivalsButton").click();
   await page.locator('[data-rival="melon"] [data-layout="1"]').click();
   await page.locator("#replaceStart").click();
-  await expect(page.locator("#card1 .name")).toHaveText("メロン");
+  await expect(page.locator("#card1 .name")).toHaveText(TEXT.names.melon);
   await yourTurn(page);
   await page.locator(".stop").first().click();
   await expect.poll(async () => (await saved(page)).rival).toBe("melon");
   await expect.poll(async () => (await saved(page)).log.length).toBe(2);
   await leave();
   await page.locator("#playButton").click();
-  await opened("メロン", 2);
+  await opened(TEXT.names.melon, 2);
   // Starting over from the menu forgets it at once.
   await page.locator("#menuButton").click();
   await expect(page.locator("#menuKept")).toBeVisible();

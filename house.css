@@ -7,7 +7,6 @@
   --side: 100%;
   grid-template: "bar" auto "goal" auto "board" auto "prompt" auto "tools" auto "controls" auto / minmax(0, 1fr);
   gap: 6px; align-content: space-between;
-  background: linear-gradient(#0c3a7a66, #0c3a7a14 22%, #0c3a7a14 74%, #0c3a7a66);
 }
 .puzzle[data-tools="none"] { grid-template: "bar" auto "goal" auto "board" auto "prompt" auto "controls" auto / minmax(0, 1fr); }
 .puzzle[data-tools="none"] .tools { display: none; }
@@ -25,22 +24,21 @@
 .puzzle .board { --cell: var(--size); width: calc(var(--cell) * (var(--columns) + .84)); height: calc(var(--cell) * (var(--rows) + .84)); }
 .puzzle .field { --cell: var(--size); inset: calc(var(--cell) * .42); }
 /* The same picture, turned over the diagonal; the light still comes from the upper left. */
-.flipped .rink { inset: 0 auto auto 0; width: calc(var(--cell) * (var(--rows) + .84)); height: calc(var(--cell) * (var(--columns) + .84)); transform: matrix(0, 1, 1, 0, 0, 0); transform-origin: 0 0; filter: drop-shadow(8px 0 10px #0b2f6666); }
+.flipped .rink { inset: 0 auto auto 0; width: calc(var(--cell) * (var(--rows) + .84)); height: calc(var(--cell) * (var(--columns) + .84)); transform: matrix(0, 1, 1, 0, 0, 0); transform-origin: 0 0; filter: drop-shadow(7px 0 12px #020a2ecc); }
 
 .floor { inset: 0; pointer-events: none; }
-.floor img { width: 100%; height: 100%; }
-.socket img { opacity: .82; }
-.socket.ready img, .portal.ready img { opacity: 1; filter: brightness(1.06) drop-shadow(0 0 4px #fff); animation: glow 1.6s ease-in-out infinite; }
-@keyframes glow { 50% { scale: 1.06; } }
-.portal img { scale: 1.06; }
+.floor img { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Gold means: here, now. A hollow takes ice only from the hand, a ring lets you through whenever you stand on its twin. */
+.floor img + img { opacity: 0; transition: opacity .16s; }
+[data-armed="ice"] .socket.ready img + img, .portal.ready img + img { opacity: 1; }
 .block img { position: absolute; left: 0; bottom: 1.5%; width: 100%; }
 
 .place, .leap { display: grid; place-items: center; }
 .place i, .leap i {
-  display: block; width: 86%; height: 86%; border-radius: 24%; border: max(3px, .5vmin) solid #fff;
-  background: #59e6ff66 url("./assets/game/block.webp") center / 78% no-repeat; box-shadow: 0 0 0 max(2px, .3vmin) var(--line), 0 0 14px 3px #b9f6ff; animation: beckon .9s ease-in-out infinite;
+  display: block; width: 84%; height: 84%; animation: beckon .9s ease-in-out infinite;
 }
-.leap i { border-radius: 50%; background: radial-gradient(closest-side, #fff9, #b06cf055); box-shadow: 0 0 0 max(2px, .3vmin) #5c2a9c, 0 0 14px 4px #ecc9ff; }
+.place i { background: url("./assets/game/block.webp") center / 100% no-repeat; opacity: .72; }
+.leap i { width: 92%; height: 92%; border-radius: 50%; border: max(3px, .5vmin) solid #fff; box-shadow: 0 0 0 max(2px, .3vmin) #5c2a9c, 0 0 12px 3px #b06cf0; }
 .place.held i, .leap.held i { scale: 1.12; animation: none; }
 .place:focus-visible, .leap:focus-visible { outline-offset: -3px; border-radius: 30%; }
 .shift.far i { background: linear-gradient(#fff, #d9efff); }
@@ -65,9 +63,8 @@
   font-weight: 900; font-size: 14px; white-space: nowrap; touch-action: none;
 }
 .tool img { width: 38px; height: 38px; }
-/* How many are left stands on the picture and takes no room of its own. */
-.tool b { position: relative; z-index: 1; order: 1; flex: none; align-self: flex-start; margin: -9px 0 0 calc(0px - var(--gap) - var(--count)); display: grid; place-items: center; width: var(--count); height: var(--count); padding-bottom: 1px; border-radius: 50%; background: var(--line); color: #fff; font-size: 14px; line-height: 1; }
-.tool span { order: 2; }
+/* How many are left stands on the corner: it hides nothing and takes no room of its own. */
+.tool b { position: absolute; right: -4px; top: -9px; display: grid; place-items: center; width: var(--count); height: var(--count); padding-bottom: 1px; border-radius: 50%; background: var(--line); color: #fff; font-size: 14px; line-height: 1; }
 .tool:active, .tool[aria-pressed="true"] { transform: translateY(3px); box-shadow: 0 0 0 #0d2c5c; }
 .tool[aria-pressed="true"] { background: linear-gradient(#fff6d8, #ffd873); box-shadow: 0 0 0 3px var(--gold), 0 0 14px 4px #fff8; }
 .tool:not(.usable) { filter: saturate(.5) brightness(.93); }
@@ -75,7 +72,6 @@
 .tool.spent b { background: #7f93af; }
 .tool[data-tool="warp"].usable { animation: call .9s ease-in-out infinite; }
 [data-tools="side"] .tools { grid-auto-flow: row; grid-auto-columns: auto; align-content: center; }
-[data-tools="side"] .tool b { position: absolute; right: -4px; top: -7px; margin: 0; }
 [data-tools="side"] .tool { flex-direction: column; gap: 0; width: 62px; padding: 4px 0 5px; font-size: 11px; line-height: 1.1; letter-spacing: -.02em; }
 .carried { position: fixed; left: 0; top: 0; z-index: 60; width: 76px; margin: -46px 0 0 -38px; pointer-events: none; filter: drop-shadow(0 8px 6px #0b2f6666); }
 
@@ -261,7 +257,7 @@
   .moves small { font-size: 12px; }
   .moves b { min-width: 19px; font-size: 22px; line-height: 30px; }
   .controls .btn { min-height: 44px; }
-  .tool { min-height: 46px; font-size: 13px; letter-spacing: -.03em; }
+  .tool { --count: 19px; min-height: 46px; font-size: 13px; letter-spacing: -.03em; }
   .tool img { width: 32px; height: 32px; }
 }
 @media (orientation: portrait) and (min-width: 700px) {
@@ -321,7 +317,6 @@
     --wings: 440px;
     grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto minmax(0, 1fr); gap: 0 16px; align-content: stretch;
     padding-block: calc(5px + var(--safe-t)) calc(8px + var(--safe-b));
-    background: linear-gradient(90deg, #0c3a7a55, #0c3a7a11 30%, #0c3a7a11 70%, #0c3a7a55);
   }
   .puzzle.measuring, .puzzle.measuring[data-tools] { grid-template: minmax(0, 1fr) / calc(var(--wings) / 2 - 16px) minmax(0, 1fr) calc(var(--wings) / 2 - 16px); }
   .puzzle .stage, .puzzle .goal, .puzzle .prompt, .puzzle .bar, .puzzle .tools, .puzzle .controls { grid-area: auto; }
@@ -350,7 +345,6 @@
     --tall: var(--full);
     --across: min(var(--full) * .88889, var(--wide) * .58);
     grid-template: auto minmax(0, 1fr) auto / calc(var(--across) + var(--safe-l)) minmax(0, 1fr); column-gap: 8px;
-    background: linear-gradient(90deg, #0c3a7a11 40%, #0c3a7a55);
   }
   .picture { box-shadow: 3px 0 0 var(--line), 8px 0 18px #0b2f6699; }
   .house .bar { grid-area: 1 / 2; padding-left: 8px; }

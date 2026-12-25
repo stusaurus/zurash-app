@@ -10,6 +10,7 @@ import {
 import { balance } from "../puzzle/progress.js";
 import { flyStar, groundFlights } from "./flight.js";
 import { art as pictureOf, inTime, pictures } from "./pictures.js";
+import { YOU } from "./rivals.js";
 import { STAGES } from "./stages.js";
 import { TEXT, phrases } from "./text.js";
 
@@ -61,7 +62,7 @@ function drawing(state, scene) {
     .replace(/ role="img" aria-label="[^"]*"/, ' aria-hidden="true"');
 }
 /** Triken at work, and pleased with it. */
-const HOST = pictureOf("triken-orange-push", "triken-orange-win");
+const HOST = pictureOf(`triken-${YOU.color}-push`, `triken-${YOU.color}-win`);
 const filesOf = (markup) => [...new Set([...markup.matchAll(/<image href="([^"]+)"/g)].map(([, file]) => file))];
 
 export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, onList, onBack, onFinale }) {
@@ -200,7 +201,7 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
 
   const starIcon = '<img src="./assets/game/star.webp" alt="" draggable="false">';
   const guide = (pose, content) => `
-    <div class="guide"><img class="tutor" src="./assets/game/triken-orange-${pose}.webp" alt="" draggable="false">
+    <div class="guide"><img class="tutor" src="./assets/game/triken-${YOU.color}-${pose}.webp" alt="" draggable="false">
       <div class="told" role="status">${content}</div></div>`;
   const button = (action, label, kind = "ice") =>
     `<button type="button" class="btn ${kind}" data-act="${action}">${label}</button>`;

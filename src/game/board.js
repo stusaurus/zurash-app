@@ -119,7 +119,8 @@ export function createBoard(root, { calm, sound, on }) {
         spot.className = kind;
         spot.dataset.cell = cell;
         spot.style.transform = place(cell);
-        spot.innerHTML = `<img src="./assets/game/${kind}.webp" alt="" draggable="false">`;
+        // The golden one lies over it and is only seen while this one can be used.
+        spot.innerHTML = [kind, `${kind}-gold`].map((name) => `<img src="./assets/game/${name}.webp" alt="" draggable="false">`).join("");
         return spot;
       })));
   }
@@ -264,7 +265,7 @@ export function createBoard(root, { calm, sound, on }) {
     way.setAttribute("class", "way");
     Object.assign(way.dataset, { dir, color });
     way.innerHTML = between(dir, from, to).map((cell) =>
-      `<circle cx="${column(cell) + 0.5}" cy="${row(cell) + 0.5}" r=".075"/>`).join("");
+      `<circle cx="${column(cell) + 0.5}" cy="${row(cell) + 0.5}" r=".09"/>`).join("");
     return way;
   }
   /** The cells that a slide passes before it stops. */
@@ -736,7 +737,7 @@ export function createBoard(root, { calm, sound, on }) {
           x: column(from) + 0.5 + dx * cells * t - dx * 0.25,
           y: row(from) + 0.88 + dy * cells * t,
           count: 2, angle: Math.atan2(-dy - 0.5, -dx), spread: 1.2, speed: 1.9,
-          size: 0.05, pull: 4, life: 0.42, colors: ["#fff", "#e3f6ff"],
+          size: 0.05, pull: 4, life: 0.42, colors: ["#fff", "#9edcf7", "#4fb4e6"],
         });
         setTimeout(puff, 34);
       };
@@ -752,7 +753,7 @@ export function createBoard(root, { calm, sound, on }) {
     sound.play("stop");
     spray.burst({ x: column(to) + 0.5 + dx * 0.34, y: row(to) + 0.86 + dy * 0.1, count: 12,
       angle: Math.atan2(dy * 0.4 - 0.8, dx), spread: 1.7, speed: 3, size: 0.06, pull: 8, life: 0.5,
-      colors: ["#fff", "#dff4ff", "#b5e3ff"] });
+      colors: ["#fff", "#9edcf7", "#4fb4e6"] });
     // Whatever stopped the slide gives way a little.
     const beyond = to + delta(dir);
     const bumped = walls.find((wall) => Number(wall.dataset.cell) === beyond && beyond >= 0) ??

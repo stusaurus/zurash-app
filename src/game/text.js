@@ -23,11 +23,11 @@ export const phrases = (words) => breakable(words
 
 export const TEXT = breakable({
   names: {
-    melon: "メロン",
+    melon: "オレンジ",
     soda: "ソーダ",
     grape: "グレープ",
     cola: "コーラ",
-    pair: ["オレンジ", "あお"],
+    pair: ["みどり", "あお"],
   },
   levels: { melon: "やさしい", soda: "ふつう", grape: "つよい", cola: "恐つよ" },
   hello: {

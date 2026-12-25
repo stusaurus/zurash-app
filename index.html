@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ズラッシュ！</title>
   <meta name="description" content="壁を1つずらして、氷の上を滑って、星を取る。50のステージで家を直し、4人のライバルと対戦する、トリケンのパズル。">
-  <meta name="theme-color" content="#2f86dd">
+  <meta name="theme-color" content="#0b2266">
   <link rel="icon" href="./assets/game/icon-192.png">
   <link rel="apple-touch-icon" href="./assets/game/icon-192.png">
   <link rel="preload" href="./assets/game/zurash-rounded-900.woff2" as="font" type="font/woff2" crossorigin>
@@ -69,27 +69,25 @@
   </main>
 
   <main id="title" class="screen title" hidden>
-    <h1 class="logo"><img src="./assets/zurash-approved-logo.webp" alt="ズラッシュ！" width="1983" height="793" draggable="false"></h1>
-    <div class="heroes" aria-hidden="true">
-      <img class="hero" src="./assets/game/triken-orange-stand.webp" alt="" draggable="false">
-    </div>
+    <div class="scene" aria-hidden="true"></div>
+    <h1 class="logo"><img src="./assets/game/logo.webp" alt="ズラッシュ！" width="1080" height="353" draggable="false"></h1>
     <nav class="menu">
       <section class="mode">
-        <img src="./assets/game/mode-house.webp" alt="" draggable="false">
         <h2 id="houseMode" data-text="title.house"></h2>
         <p id="houseNews"></p>
         <button id="storyButton" class="btn" type="button" aria-labelledby="houseMode storyButton"></button>
       </section>
       <section class="mode">
-        <img src="./assets/game/mode-match.webp" alt="" draggable="false">
         <h2 id="matchMode" data-text="title.match"></h2>
         <p id="matchNews"></p>
         <button id="playButton" class="btn" type="button" aria-labelledby="matchMode playButton"></button>
       </section>
-      <button id="rivalsButton" class="btn ice" type="button" data-text="title.fresh"></button>
-      <button id="pairButton" class="btn ice" type="button" data-text="title.pair"></button>
-      <button id="howtoButton" class="btn ice" type="button" data-text="title.howto"></button>
-      <button id="settingsButton" class="btn ice" type="button" data-text="title.settings"></button>
+      <div class="more">
+        <button id="rivalsButton" class="btn ice" type="button" data-text="title.fresh"></button>
+        <button id="pairButton" class="btn ice" type="button" data-text="title.pair"></button>
+        <button id="howtoButton" class="btn ice" type="button" data-text="title.howto"></button>
+        <button id="settingsButton" class="btn ice" type="button" data-text="title.settings"></button>
+      </div>
     </nav>
     <p id="forgetful" class="forgetful" data-text="title.forgetful" hidden></p>
   </main>
@@ -105,7 +103,7 @@
 
   <main id="match" class="screen match" hidden>
     <header class="bar">
-      <button id="menuButton" class="round" type="button" data-label="match.menu"><i class="icon menu"></i></button>
+      <button id="menuButton" class="round menu" type="button" data-label="match.menu"></button>
       <h2 id="rinkName" tabindex="-1"></h2>
       <button id="soundButton" class="round" type="button" data-sound><i class="icon sound"></i></button>
     </header>
@@ -117,7 +115,7 @@
     </div>
     <div class="stage"><div id="board" class="board"></div></div>
     <div class="coach">
-      <img class="tutor" src="./assets/game/triken-orange-stand.webp" alt="" draggable="false">
+      <img class="tutor" data-src="./assets/game/triken-green-stand.webp" alt="" draggable="false">
       <p id="prompt" class="prompt" role="status"></p>
       <button id="lessonNext" class="btn" type="button" hidden></button>
     </div>
@@ -146,11 +144,11 @@
   <main id="puzzle" class="screen puzzle" hidden>
     <div class="wing">
       <header class="bar">
-        <button id="puzzleMenu" class="round" type="button" data-label="match.menu"><i class="icon menu"></i></button>
+        <button id="puzzleMenu" class="round menu" type="button" data-label="match.menu"></button>
         <h2 id="puzzleTitle" tabindex="-1"><small></small><span></span></h2>
         <button class="round" type="button" data-sound><i class="icon sound"></i></button>
       </header>
-      <div id="goal" class="card active goal" data-color="orange">
+      <div id="goal" class="card active goal" data-color="green">
         <span class="face"></span>
         <span class="stars" role="img"></span>
         <p class="moves" role="img"><small data-text="stage.left.0"></small><b></b><small data-text="stage.left.1"></small></p>
@@ -184,7 +182,7 @@
   <main id="finale" class="screen ending finale" hidden>
     <div class="frame" aria-hidden="true">
       <div id="finalePicture"></div>
-      <img class="host" data-src="./assets/game/triken-orange-win.webp" alt="" draggable="false">
+      <img class="host" data-src="./assets/game/triken-green-win.webp" alt="" draggable="false">
     </div>
     <div class="scroll">
       <h2 data-text="house.finale.title" tabindex="-1"></h2>
@@ -207,7 +205,7 @@
   </dialog>
 
   <dialog id="clearDialog" class="panel result" data-outcome="win" aria-labelledby="clearTitle">
-    <div class="pose" aria-hidden="true"><span class="rays"></span><img data-src="./assets/game/triken-orange-win.webp" alt="" draggable="false"></div>
+    <div class="pose" aria-hidden="true"><span class="rays"></span><img data-src="./assets/game/triken-green-win.webp" alt="" draggable="false"></div>
     <div class="body">
       <p id="clearStage" class="which"></p>
       <h2 id="clearTitle" tabindex="-1" data-text="stage.clear.title"></h2>

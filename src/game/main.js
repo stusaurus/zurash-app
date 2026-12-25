@@ -52,7 +52,7 @@ const sky = {
 };
 watchPointer();
 const table = createTable({ $, save, sound, sky, calm, onResult: showResult, onLesson });
-const { bring, forget } = createWaiting($);
+const { bring, forget } = createWaiting($, { around });
 const passage = createPassage({ calm });
 const story = createStory({ $, save, sound, sky, calm, show, bring, openTitle, openHowto, openSettings });
 
@@ -66,6 +66,14 @@ for (const element of document.querySelectorAll("[data-label]"))
 
 // ---- Pictures ---------------------------------------------------------------
 
+/** The scenery called this for the way in which the screen is held, or for the other one. game.css shows the same ones. */
+const sideways = matchMedia("(orientation: landscape)");
+const scenery = (name, turned = false) => `${name}-${sideways.matches === turned ? "tall" : "wide"}`;
+/** The night around every screen but the title, and the buttons on it. They are waited for once, however that ends. */
+let surroundings = null;
+function around() {
+  return (surroundings ??= inTime(art(scenery("world"), "button", "button-menu")));
+}
 /** What shows these players and their rink from the first moment of a match on, and how they cheer and sulk later. */
 const players = (...all) =>
   [...partsOf(...all.map(({ color }) => color)), ...art("rink", ...all.map(({ color }) => `triken-${color}-stand`))];
@@ -257,10 +265,10 @@ function showResult({ match, winner, fresh, draw }) {
   $("resultTitle").textContent = draw ? TEXT.result.draw
     : pair ? TEXT.result.pairWin(name) : won ? TEXT.result.win : TEXT.result.lose;
   dialog.querySelector(".pose img").src =
-    `./assets/game/triken-${pair && winner === 1 ? "blue" : "orange"}-${draw ? "stand" : won ? "win" : "lose"}.webp`;
+    `./assets/game/triken-${(pair && winner === 1 ? SECOND : YOU).color}-${draw ? "stand" : won ? "win" : "lose"}.webp`;
   const { scores } = match.base;
   $("resultScore").innerHTML = [0, 1].map((player) =>
-    `<span data-color="${player ? (rival?.color ?? "blue") : "orange"}">${pair ? TEXT.names.pair[player] : player ? TEXT.names[match.rival] : TEXT.match.you} <b>${scores[player]}</b></span>`).join("<i></i>");
+    `<span data-color="${(player ? rival ?? SECOND : YOU).color}">${pair ? TEXT.names.pair[player] : player ? TEXT.names[match.rival] : TEXT.match.you} <b>${scores[player]}</b></span>`).join("<i></i>");
   $("resultWords").hidden = pair || Boolean(draw);
   $("resultWords").dataset.color = rival?.color ?? "";
   if (rival && !draw)
@@ -323,7 +331,7 @@ const openEnding = () => bring(() => inTime(champions), drawEnding);
 function drawEnding() {
   save.markCrowned();
   show("ending");
-  $("podium").innerHTML = ["green", "blue", "orange", "purple", "black"].map((color) =>
+  $("podium").innerHTML = [YOU, ...RIVALS].map(({ color }) =>
     `<img class="p-${color}" src="./assets/game/triken-${color}-win.webp" alt="" draggable="false">`).join("");
   const { size } = save.wins;
   $("endingCrystals").querySelector("b").textContent = TEXT.rivals.crystals(size, CRYSTALS);
@@ -338,10 +346,10 @@ $("endingClose").onclick = openTitle;
 
 const HOWTO_PICTURES = [
   '<img src="./assets/game/star.webp" alt=""><img src="./assets/game/star.webp" alt=""><img src="./assets/game/star.webp" alt="">',
-  '<img class="t" src="./assets/game/piece-orange-slide.webp" alt=""><i class="dots"></i><img src="./assets/game/wall.webp" alt="">',
-  '<img class="t" src="./assets/game/piece-orange-stop.webp" alt=""><img src="./assets/game/star.webp" alt=""><i class="ok"></i>',
+  `<img class="t" src="./assets/game/piece-${YOU.color}-slide.webp" alt=""><i class="dots"></i><img src="./assets/game/wall.webp" alt="">`,
+  `<img class="t" src="./assets/game/piece-${YOU.color}-stop.webp" alt=""><img src="./assets/game/star.webp" alt=""><i class="ok"></i>`,
   '<img src="./assets/game/wall.webp" alt=""><i class="arrow"></i><img class="faint" src="./assets/game/wall.webp" alt="">',
-  '<img src="./assets/game/star.webp" alt=""><i class="arrow"></i><img class="home" src="./assets/game/mode-house.webp" alt="">',
+  '<img src="./assets/game/star.webp" alt=""><i class="arrow"></i><img class="home" src="./assets/game/home.webp" alt="">',
 ];
 function drawHowto(mode) {
   $("howtoDialog").dataset.mode = mode;
@@ -458,25 +466,22 @@ document.addEventListener("keydown", (event) => {
 
 // ---- Start ------------------------------------------------------------------------------------
 
-/** What can be seen on the title. Which scenery belongs to this screen is up to its style. */
-function titlePictures() {
-  const [, scenery] = getComputedStyle(document.querySelector(".world")).backgroundImage.match(/"(.+?)"/) ?? [];
-  return [scenery, "./assets/zurash-approved-logo.webp", ...art("triken-orange-stand", "mode-house", "mode-match")].filter(Boolean);
-}
-
 async function start() {
   drawSettings();
   const letters = document.fonts?.load('900 1em "Zurash Rounded"', "あ") ?? null;
   await Promise.race([
-    Promise.allSettled([pictures(titlePictures(), 6000), letters]),
+    Promise.allSettled([pictures(art(scenery("title"), "logo"), 6000), letters]),
     new Promise((resolve) => setTimeout(resolve, 6000)),
   ]);
   openTitle();
   // The rest arrives while the title is on the screen, soonest needed first. Pictures of the page that had to wait for that:
   for (const image of document.querySelectorAll("[data-src]")) image.src = image.dataset.src;
-  await Promise.all([pictures(players(YOU)), story.warm()]);
+  await around();
+  await Promise.all([pictures([...players(YOU), ...art("home")]), story.warm()]);
   await pictures(portraits);
   await pictures(players(rivalById(nextMatch(save.wins).rival), SECOND));
   await pictures(moods(YOU));
+  // Whoever turns the phone finds everything there, too.
+  await pictures(art(scenery("title", true), scenery("world", true)));
 }
 start();

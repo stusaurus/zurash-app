@@ -6,15 +6,16 @@ import { partsOf } from "./board.js";
 import { createHouse } from "./house.js";
 import { LONG, art, pictures } from "./pictures.js";
 import { createPuzzleTable } from "./puzzle-table.js";
+import { YOU } from "./rivals.js";
 import { STAGES, openStages, rinkName, stageId } from "./stages.js";
 import { TEXT } from "./text.js";
 
-const TOOLS = { iceBlock: ["ice", "block"], powerGlove: ["glove", "mitten"], warpCrystal: ["warp", "portal"] };
+const TOOLS = { iceBlock: ["ice", "block"], powerGlove: ["glove", "mitten"], warpCrystal: ["warp", "warp"] };
 /** What a stage shows, from its first moment to the panel that opens when it is cleared. */
-const picturesOf = ({ board, inventory, iceSockets, portals }) => [...partsOf("orange"), ...art(
-  `rinks/${rinkName(board)}`, "triken-orange-stand", "triken-orange-win",
+const picturesOf = ({ board, inventory, iceSockets, portals }) => [...partsOf(YOU.color), ...art(
+  `rinks/${rinkName(board)}`, `triken-${YOU.color}-stand`, `triken-${YOU.color}-win`,
   ...Object.keys(TOOLS).filter((item) => inventory[item]).map((item) => TOOLS[item][1]),
-  ...(iceSockets.length ? ["socket"] : []), ...(portals.length ? ["portal"] : []),
+  ...(iceSockets.length ? ["socket", "socket-gold"] : []), ...(portals.length ? ["portal", "portal-gold"] : []),
 )];
 
 export function createStory({ $, save, sound, sky, calm, show, bring, openTitle, openHowto, openSettings }) {
@@ -182,7 +183,8 @@ export function createStory({ $, save, sound, sky, calm, show, bring, openTitle,
     get puzzle() { return puzzle; },
     openPause,
     openStage,
-    open() { house.open(); },
+    /** The painting of the house may come a little later than its screen, but not the night around it. */
+    open() { bring(async () => true, house.open); },
     /** How far it went, for the title. */
     progress() {
       const state = save.refreshHome();

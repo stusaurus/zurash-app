@@ -2,7 +2,8 @@
 // piece. A sign says so if that takes a while; if something does not come, a word about it offers another try.
 const SOON = 300;
 
-export function createWaiting($) {
+/** around() resolves as soon as what lies around every one of these screens is there, or need not be waited for. */
+export function createWaiting($, { around }) {
   const sign = $("waitDialog");
   const trouble = $("brokenDialog");
   /** Counts what was asked for: only the latest may still open. */
@@ -15,7 +16,7 @@ export function createWaiting($) {
   async function bring(fetching, goOn) {
     const id = ++latest;
     const timer = setTimeout(() => { if (id === latest && !sign.open) sign.showModal(); }, SOON);
-    const found = await fetching().catch(() => null);
+    const [found] = await Promise.all([fetching().catch(() => null), around()]);
     clearTimeout(timer);
     if (id !== latest) return;
     sign.close();
