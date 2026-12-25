@@ -6,17 +6,11 @@ import { validateCampaign, validateChapterStage } from "../puzzle/campaign.js";
 import {
   challengeForChapterOneStage, validateChapterOneChallenges,
 } from "../puzzle/chapter-one-challenges.js";
+import { download } from "./data.js";
 
 export const STAGES = 50;
 export const stageId = (number) => `pz-${100000 + number}`;
-const ROOT = "./data/";
 const CHAPTER = "chapters/chapter-01/";
-
-async function download(path) {
-  const answer = await fetch(ROOT + path);
-  if (!answer.ok) throw Error(`HTTP ${answer.status}: ${path}`);
-  return answer.text();
-}
 
 /** Resolves to {campaign, chapter, get(number)}; rejects without a connection. */
 export async function openStages(load = download) {

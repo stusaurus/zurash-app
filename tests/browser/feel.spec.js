@@ -1725,6 +1725,21 @@ farAway("while the line stays bad nothing goes round and round, and a tap asks f
   errors.length = 0;
 });
 
+/** The first so many requests for this file never arrive, and nobody says so. */
+const swallowing = (file, times) => ({ test: (url) => file.test(url) && times-- > 0 });
+
+farAway("a stage whose data get lost on their way is asked for again by itself", async ({ page, line }) => {
+  line.held = swallowing(/chapter-01-1\.json/, 1);
+  await open(page, {}, line.address);
+  await page.locator("#storyButton").click();
+  await houseShown(page);
+  await main(page).click();
+  await expect(page.locator("#waitDialog")).toBeVisible();
+  await expect(page.locator("#puzzleTitle small")).toHaveText(STAGE_WORDS.name(1), { timeout: 15000 });
+  await onStage(page, 1);
+  expect(line.kept, "the first request is still without an answer").toBe(1);
+});
+
 farAway("whoever waits long for the game can ask for it again", async ({ page, line }) => {
   line.held = /src\/engine\.js/;
   await page.goto(line.address, { waitUntil: "commit" });
