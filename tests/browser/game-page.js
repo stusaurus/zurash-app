@@ -30,8 +30,9 @@ export const test = base.extend({
     // next frame. That is no fault. A change that keeps causing the next one would be, and would say so again.
     let late = 0;
     // WebKit refuses a file that is asked for after its page has begun to be left, and says that the page may
-    // not read it. Nobody sees that page any more. Of a lost or a missing file it speaks in other words.
-    const leaving = /^Fetch API cannot load .+ due to access control checks\.$/;
+    // not read it, or, where a worker was just being started, that a module could not be imported. Nobody sees
+    // that page any more. A missing file has an answer of its own, below.
+    const leaving = /^((Fetch API cannot|Cannot) load .+ due to access control checks|Importing a module script failed)\.$/;
     page.on("pageerror", (error) => {
       if (!leaving.test(error) && (!/ResizeObserver loop/.test(error) || ++late > 3)) errors.push(String(error));
     });
@@ -115,6 +116,14 @@ export async function history(page, selector, attribute = null) {
 }
 
 export const titleShown = (page) => expect(page.locator("#title")).toBeVisible({ timeout: 20000 });
+/**
+ * Goes on once the page has loaded itself anew, which "act" asks for as the last thing it does. The title of the new
+ * page can be seen before the browser has finished taking the old one away, and whoever asks something then is cut off.
+ */
+export async function loadedAnew(page, act) {
+  await Promise.all([page.waitForEvent("domcontentloaded"), act()]);
+  await titleShown(page);
+}
 /** Opens the title with the given records; a later reload keeps what was played. */
 export async function open(page, storage = {}, address = "/") {
   await page.addInitScript((entries) => {

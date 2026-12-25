@@ -19,6 +19,9 @@ import { createTable } from "./table.js";
 import { TEXT } from "./text.js";
 import { createWaiting } from "./waiting.js";
 
+// Everything has arrived: the next time something gets lost, it may be asked for again (see index.html).
+try { sessionStorage.removeItem("zurash-game-again"); } catch { /* nothing is remembered here */ }
+
 const $ = (id) => document.getElementById(id);
 const save = openSave();
 const quiet = matchMedia("(prefers-reduced-motion: reduce)");

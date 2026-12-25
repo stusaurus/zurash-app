@@ -10,7 +10,7 @@ import {
   HOME_KEY, OLD_KEY, TASKS, beginRepair, clears, decorate, finishRepair, homeComplete, newHome, nextRepairMission,
 } from "../../src/puzzle/house.js";
 import { balance } from "../../src/puzzle/progress.js";
-import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, open, resize, test, titleShown } from "./game-page.js";
+import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, loadedAnew, open, resize, test, titleShown } from "./game-page.js";
 import {
   HOUSE_WORDS, MATCH_WORDS, SOLUTIONS, STAGE, STAGE_WORDS, TENS, act, calmly, choose, enter, finished, houseShown, main,
   mode, numbers, onStage, played, player, record, saved, settled, visit, yourTurn,
@@ -859,11 +859,10 @@ test("closing in the middle of a repair, or right after the last slide, loses no
   await houseShown(page);
   await main(page).click();
   await page.locator('.design[data-style="2"]').click();
-  await main(page).evaluate((button) => {
+  await loadedAnew(page, () => main(page).evaluate((button) => {
     button.click();
     location.reload();
-  });
-  await titleShown(page);
+  }));
   const [task] = TASKS;
   const begun = await saved(page);
   expect([begun.home.pending, balance(begun.progress)]).toEqual([task.id, 0]);

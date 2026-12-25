@@ -7,7 +7,7 @@ import { DIRS, slideOptions } from "../../src/engine.js";
 import { createMatch, isOver, playAction, seenPositions, wallMoves } from "../../src/game/match.js";
 import { RIVALS } from "../../src/game/rivals.js";
 import { TEXT } from "../../src/game/text.js";
-import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, open, resize, test, titleShown } from "./game-page.js";
+import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, loadedAnew, open, resize, test, titleShown } from "./game-page.js";
 import {
   MATCH, PROGRESS, act, agrees, gentleRival, oneMoveBefore, playToTheEnd, saved, skipPractice, think, wins, won, yourTurn,
 } from "./match-page.js";
@@ -496,11 +496,10 @@ test("closing after a shift, in the rival's turn or right after the end loses no
   expect((await agrees(page)).walls[move.wall]).toBe(move.to);
   await expect(page.locator("#undo")).toBeEnabled();
   // Closed while the piece is sliding, before the rival has answered.
-  await page.evaluate(() => {
+  await loadedAnew(page, () => page.evaluate(() => {
     document.querySelector(".stop").click();
     location.reload();
-  });
-  await titleShown(page);
+  }));
   expect(await page.evaluate((name) => JSON.parse(localStorage.getItem(name)).log.length, MATCH.cpu)).toBe(1);
   await page.locator("#playButton").click();
   await expect(page.locator("#match")).toBeVisible();

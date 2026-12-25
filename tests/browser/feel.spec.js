@@ -6,7 +6,7 @@ import { createAttempt, preparations, slides } from "../../src/game/puzzle.js";
 import { TEXT, phrases } from "../../src/game/text.js";
 import { TASKS, beginRepair, finishRepair } from "../../src/puzzle/house.js";
 import { fingers } from "./fingers.js";
-import { expect, farAway, firstSight, history, open, test, titleShown } from "./game-page.js";
+import { EVERY_SIZE, expect, farAway, firstSight, fits, history, open, resize, test, titleShown } from "./game-page.js";
 import { act, agrees, gentleRival, oneMoveBefore, saved, won, yourTurn } from "./match-page.js";
 import {
   HOUSE_WORDS, SOLUTIONS, STAGE, STAGE_WORDS, calmly, choose, enter, finished, houseShown, main, mode, onStage,
@@ -1693,6 +1693,55 @@ for (const [screen, storage, press] of [["#rivals", won([]), "#playButton"], ["#
     await expect(page.locator(screen)).toBeVisible();
     expect(await page.evaluate(() => getComputedStyle(document.querySelector(".world")).backgroundImage)).toContain("world-tall");
   });
+
+/** The rules get lost on their way so many times, and with them the whole game. */
+const losing = (times) => ({ test: (url) => /src\/engine\.js/.test(url) && times-- > 0 });
+
+farAway("a part of the game that gets lost on its way is asked for again by itself", async ({ page, line, errors }) => {
+  line.lost = losing(1);
+  await page.goto(line.address, { waitUntil: "commit" });
+  await titleShown(page);
+  expect(await page.evaluate(() => sessionStorage.getItem("zurash-game-again")), "the next time it may be asked for again").toBeNull();
+  errors.length = 0; // It was lost on purpose, and some browsers say so.
+});
+
+farAway("while the line stays bad nothing goes round and round, and a tap asks for the game again", async ({ page, line, errors }) => {
+  line.lost = losing(Infinity);
+  let asked = 0;
+  page.on("request", (one) => { if (one.isNavigationRequest()) asked++; });
+  await page.goto(line.address, { waitUntil: "commit" });
+  const again = page.locator("#boot .btn");
+  await expect(again).toBeVisible({ timeout: 5000 });
+  await expect(page.locator("#boot p").filter({ visible: true })).toHaveText(/^読み込みが\u200bできませんでした。/);
+  await page.waitForTimeout(400);
+  expect(asked, "the page is not loaded again before all of it can be had").toBe(1);
+  for (const size of EVERY_SIZE) {
+    await resize(page, size);
+    await fits(page, `boot ${size.join("x")}`);
+  }
+  line.lost = null;
+  await again.click();
+  await titleShown(page);
+  errors.length = 0;
+});
+
+farAway("whoever waits long for the game can ask for it again", async ({ page, line }) => {
+  line.held = /src\/engine\.js/;
+  await page.goto(line.address, { waitUntil: "commit" });
+  const again = page.locator("#boot .btn");
+  await expect(page.locator("#boot p").filter({ visible: true })).toHaveText("読み込み中…");
+  await expect(again).toBeHidden();
+  const patience = await again.evaluate((button) => {
+    const [offer] = button.getAnimations();
+    const { delay } = offer.effect.getTiming();
+    offer.finish();
+    return delay;
+  });
+  expect(patience).toBeGreaterThanOrEqual(8000);
+  expect(patience).toBeLessThanOrEqual(15000);
+  await expect(again).toBeVisible();
+  line.release();
+});
 
 farAway("a night that never comes holds nobody back twice", async ({ page, line }) => {
   line.lost = /world-(tall|wide)/;

@@ -136,6 +136,14 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
 
 .boot { place-content: center; justify-items: center; gap: 12px; color: #fff; font-weight: 900; text-shadow: 0 2px 4px #0b2f66; }
 .boot img { animation: spin 5s linear infinite; }
+/* Offered to whoever has waited for long, and at once when something got lost. */
+.boot .btn { visibility: hidden; animation: offer 0s 10s forwards; text-shadow: none; }
+@keyframes offer { to { visibility: visible; } }
+.boot p { padding-inline: 16px; text-align: center; }
+.boot .broken, .lost .boot .coming { display: none; }
+.lost .boot .broken { display: block; }
+.lost .boot .btn { animation-delay: 0s; }
+.lost .boot img { animation-play-state: paused; }
 @keyframes spin { to { rotate: 360deg; } }
 
 /* What has to be seen of the painting, Triken and the star, always fits into the box of .scene. The picture
