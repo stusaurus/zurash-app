@@ -850,8 +850,8 @@ test("calm motion shows friends without anything moving on its own", async ({ pa
 
 // ---- 5. Every size ----------------------------------------------------------------------------------------
 
-/** A cell of a rink with friends is as easy to touch as any button, but for the smallest screens. */
-const smallest = ([width, height]) => (width === 320 || height === 345 ? 40 : 44);
+/** A cell of a rink with friends is as easy to touch as any button, on every screen. */
+const CELL = 44;
 const ADVICE = [
   ...Object.values(WORDS.rules), ...["orange", "blue", "purple", "black"].map((color) => WORDS.star(nameOf(color))),
   WORDS.together(3), WORDS.together(5), TEXT.stage.spent(5), TEXT.stage.pass, TEXT.stage.show.push, TEXT.stage.show.back(8),
@@ -955,9 +955,9 @@ for (const size of EVERY_SIZE) {
       }
       const uneven = (rows) => rows.length > 1 && (rows.length > 2 || rows[0] + rows[1] < 4 || rows[0] - rows[1] > 1);
       return seen.filter(({ cell, over, torn, rows }) => cell < least || over > 0 || torn || uneven(rows));
-    }, [SETS.flatMap(stagesOf), smallest(size)]);
+    }, [SETS.flatMap(stagesOf), CELL]);
     expect.soft(small).toEqual([]);
     // The largest one, which is the last, with every line that can stand below a rink.
-    await fits(page, "the last rink", smallest(size), ADVICE);
+    await fits(page, "the last rink", CELL, ADVICE);
   });
 }

@@ -10,7 +10,7 @@
 
 | ページ | 内容 |
 | --- | --- |
-| `index.html` | **ゲーム本体**。家づくり（ステージ1〜50と15の修理）と対戦（れんしゅう・4人のライバル・ふたり対戦）。それぞれにエンディングがある |
+| `index.html` | **ゲーム本体**。家づくり（ステージ1〜50と15の修理）、対戦（れんしゅう・4人のライバル・ふたり対戦）、なかま（勝ったライバルと同じ氷の上でいっしょに滑る40面と、氷の下の写真5枚）。それぞれに終わりがある |
 | `adventure.html` | 第1章「トリケンの家」の以前の画面。家づくりの記録は `index.html` と共通で、どちらで進めても続きから遊べる |
 | `chapter-two.html` | 第2章「氷の向こうへ」／ステージ51〜70 |
 | `duel-boss.html` | CPUとの独立対戦・3難易度（おまけ） |
@@ -53,11 +53,12 @@ npx playwright test -c playwright.chapter.config.js
 - `src/puzzle/`: ステージエンジン、合法手、ヒント、ランク、進行・結晶・保存、CPUイベントへの往復
 - `data/campaign.json`、`data/chapters/chapter-01/`: 第1章50面のキャンペーン・章構成・解データ
 - `data/chapters/chapter-02/adventure-v1.json`: 第2章20面の確定した研究版ステージデータ
+- `data/friends/friends-v1.json`: 「なかま」の40面。盤・必要な手数・答えにつながる局面の一覧（作る道具は `scripts/friends-author.js`、決まりは `docs/design/2026-12-25-friends.md`）
 - `src/adventure.js`、`src/house-view.js`: 第1章の以前の画面
 - `src/house-scenes.js`、`src/house-layered-art.js`: 部屋の絵の重ね方（ゲーム本体でも使用）
 - `src/chapter-fun-lab.js`: 第2章の試遊・クリア・再開・レビューUI
 - `src/engine.js`、`src/ai.js`: 既存対戦ルール・合法手・CPU探索
-- `src/game/`、`game.css`、`house.css`、`assets/game/`: ゲーム本体の画面・進行・音・素材（対戦のルール・盤面・CPUは `src/engine.js` など、ステージと家のルールは `src/puzzle/` と `data/` をそのまま使用）
+- `src/game/`、`game.css`、`house.css`、`friends.css`、`assets/game/`: ゲーム本体の画面・進行・音・素材（対戦のルール・盤面・CPUは `src/engine.js` など、ステージと家のルールは `src/puzzle/` と `data/` をそのまま使用）
 - `scripts/game-art/`、`scripts/triken-sprites.py`: 原画（`reports/zurash-parts/`、`reports/triken-zurash/`）から、ゲーム本体のタイトル・盤・部品・背景・文字・トリケンの素材を作り直す道具
 - `src/boss-duel.js`、`src/boss-cpu-worker.js`: 第2章の独立CPU対戦と非同期思考
 - `assets/`: 承認済みキャラクター・UI・家のシーン素材
