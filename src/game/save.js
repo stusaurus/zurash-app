@@ -2,10 +2,13 @@
 // and the place that the older adventure page gave them, so both go on from the
 // same record. A device that refuses storage still plays; it only forgets on closing.
 import { HOME_KEY, loadHome, newHome, validateHome } from "../puzzle/house.js";
+import { EVERY_ID } from "./circle.js";
+import { COMPANY } from "./company.js";
 import { RINKS, RIVALS, winKey } from "./rivals.js";
 import { isUnderway, restore, serialize } from "./match.js";
 
 const PROGRESS = "zurash-game-progress-v1";
+const FRIENDS = "zurash-game-friends-v1";
 /** A match against a rival and a match for two do not replace each other. */
 const MATCHES = { cpu: "zurash-game-match-v1", pair: "zurash-game-pair-v1" };
 const SETTINGS = "zurash-game-settings-v1";
@@ -81,6 +84,26 @@ export function openSave(storage = browserStorage()) {
     write(PROGRESS, { ...progress, wins: [...progress.wins].sort() });
   }
 
+  /** The stages cleared together with friends, and the friends who have said hello. */
+  function readFriends() {
+    const data = read(FRIENDS);
+    const known = (list, all) => new Set((Array.isArray(list) ? list : []).filter((one) => all.includes(one)));
+    return { cleared: known(data?.cleared, EVERY_ID), met: known(data?.met, COMPANY.map(({ color }) => color)) };
+  }
+  let friends = readFriends();
+  /** Adds to one of the two lists, and to what another tab has added meanwhile. */
+  function addToFriends(list, one) {
+    const stored = readFriends();
+    friends = {
+      cleared: new Set([...friends.cleared, ...stored.cleared]),
+      met: new Set([...friends.met, ...stored.met]),
+    };
+    const fresh = !friends[list].has(one);
+    friends[list].add(one);
+    write(FRIENDS, { cleared: [...friends.cleared].sort(), met: [...friends.met] });
+    return fresh;
+  }
+
   // A house that cannot be read is kept aside before anything new takes its place.
   function readHome() {
     try {
@@ -129,6 +152,11 @@ export function openSave(storage = browserStorage()) {
     },
     markPracticed() { changeProgress((next) => { next.practiced = true; }); },
     markCrowned() { changeProgress((next) => { next.crowned = true; }); },
+    /** {cleared, met}: ids of stages, and colours. */
+    get friends() { return friends; },
+    /** Returns true when this stage had not been cleared before. */
+    clearWithFriends: (id) => addToFriends("cleared", id),
+    meet(color) { addToFriends("met", color); },
     settings,
     changeSettings(change) {
       Object.assign(settings, change);
@@ -153,8 +181,9 @@ export function openSave(storage = browserStorage()) {
     /** change: turns one state into the next, as the rules of the house do. */
     changeHome,
     reset() {
-      for (const name of [...Object.values(MATCHES), PROGRESS]) write(name, null);
+      for (const name of [...Object.values(MATCHES), PROGRESS, FRIENDS]) write(name, null);
       progress = readProgress();
+      friends = readFriends();
       changeHome(() => newHome());
       put(SPOILT, null);
     },

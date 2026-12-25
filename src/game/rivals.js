@@ -23,9 +23,11 @@ export const RINKS = [0, 1, 2].map((layout) => ({
 export const CRYSTALS = RIVALS.length * RINKS.length;
 
 export const rivalById = (id) => RIVALS.find((rival) => rival.id === id);
+export const rivalOf = (color) => RIVALS.find((rival) => rival.color === color);
 export const winKey = (rivalId, layout) => `${rivalId}-${layout}`;
 
-const beaten = (wins, rival) =>
+/** Whether this rival has lost to you on any rink. */
+export const beaten = (wins, rival) =>
   RINKS.some(({ layout }) => wins.has(winKey(rival.id, layout)));
 
 /** A rival appears once the one before has lost on any rink. */
