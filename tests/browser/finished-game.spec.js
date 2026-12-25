@@ -40,9 +40,10 @@ test("a first visit leads through practice into the first match", async ({ page 
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
   await page.locator("#playButton").click();
-  await expect(page.locator("#rinkName")).toHaveText("れんしゅう 1／3");
   // Every step only needs what the hand on the screen points at.
   for (let lesson = 1; lesson <= 3; lesson++) {
+    // The one before stays until everything this one shows has arrived.
+    await expect(page.locator("#rinkName")).toHaveText(`れんしゅう ${lesson}／3`);
     for (let step = 0; step < 4; step++) {
       await expect(page.locator('#match[data-busy="false"], #lessonNext').filter({ visible: true }).first()).toBeVisible({ timeout: 15000 });
       if (await page.locator("#lessonNext").isVisible()) break;

@@ -469,7 +469,29 @@ test("the piece is visibly on its way 50 ms after the finger", async ({ page }) 
     await yourTurn(page);
     await page.locator("#undo").click();
     await yourTurn(page);
+    // It glides back, which is a movement as well.
+    await expect.poll(() => page.evaluate(() => document.querySelector('.piece[data-player="0"]').getAnimations().length)).toBe(0);
   }
+});
+
+test("the browser does not hold the piece back: by the second picture after the finger it has left its place", async ({ page }) => {
+  await pair(page);
+  const [option] = slideMoves(createMatch({ mode: "pair", layout: 0 }));
+  const seen = await page.evaluate(async (option) => {
+    const piece = document.querySelector('.piece[data-player="0"]');
+    const { left: x, top: y } = piece.getBoundingClientRect();
+    const seen = [];
+    const look = () => {
+      const { left, top } = piece.getBoundingClientRect();
+      seen.push(Math.hypot(left - x, top - y));
+      if (seen.length < 2) requestAnimationFrame(look);
+    };
+    addEventListener("pointerup", () => requestAnimationFrame(look), { once: true });
+    await fingers.slide.tap(option);
+    await until(() => seen.length === 2);
+    return seen;
+  }, option);
+  expect(seen[1]).toBeGreaterThan(2);
 });
 
 test("pulling a wall shows where a slide would stop then, and the next choice is open as soon as it is let go", async ({ page }) => {
@@ -1181,7 +1203,11 @@ for (const calm of [false, true])
       expect(ms, `${step.goes}: milliseconds`).toBeGreaterThan(80);
       expect(ms, `${step.goes}: milliseconds`).toBeLessThanOrEqual(200);
     };
-    await page.locator("#puzzleMenu").click();
+    // As on a Mac, where a press with the mouse leaves the focus where it is: then nothing gets it back later.
+    await page.evaluate(() => {
+      document.activeElement.blur();
+      document.querySelector("#puzzleMenu").click();
+    });
     await close({ goes: "#pauseDialog", press: "#pauseDialog [data-close]", under: "#hintButton" });
     await page.evaluate(() => fingers.slide.swipe({ dir: 1 }));
     await close({ goes: "#clearDialog", press: "#clearButtons .btn", under: "#puzzleBoard .field" });

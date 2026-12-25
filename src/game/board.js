@@ -594,6 +594,8 @@ export function createBoard(root, { calm, sound, on }) {
   async function run(element, frames, options) {
     if (calm() || !options.duration) return;
     const animation = element.animate(frames, options);
+    // Off at once: left alone, some browsers first show the place it starts from for another picture or two.
+    animation.startTime = document.timeline.currentTime;
     moving.add(animation);
     // A hidden tab may hold animations back; the game must not wait for it.
     await Promise.race([

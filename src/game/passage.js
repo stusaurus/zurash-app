@@ -20,6 +20,8 @@ export function createPassage({ calm }) {
     one.classList.toggle("here", one.open === true);
   }
   function leave(one) {
+    // Nor can its buttons be pressed with the keyboard any more.
+    if (one.contains(document.activeElement)) document.activeElement.blur();
     if (calm()) return settle(one);
     clearTimeout(timers.get(one));
     one.classList.add("leaving");
@@ -66,8 +68,6 @@ export function createPassage({ calm }) {
           settle(screen);
           continue;
         }
-        // Nor can its buttons be pressed with the keyboard any more.
-        if (screen.contains(document.activeElement)) document.activeElement.blur();
         leave(screen);
       }
       withNextPicture(screens);
