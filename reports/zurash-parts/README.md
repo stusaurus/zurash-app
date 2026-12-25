@@ -25,3 +25,6 @@
 | `menu.webp` | 三本線のメニューボタン | 1254×1254 |
 | `gate-closed.webp` / `gate-open.webp` / `gate-studs.webp` | 赤い扉（錠）／緑のレールが光るマス／四すみに緑の結晶のマス | 1254×1254 |
 | `switch-red.webp` / `switch-green.webp` | 赤い六角のスイッチ／緑の六角のスイッチ | 1254×1254 |
+
+`before-after/` は、この絵をゲームに入れる前（`57e31a4`）と、入れた後（`2e94998`）の同じ画面を左右に並べた見くらべ：
+タイトル（`title.webp`、`title-wide.webp`）、対戦（`match.webp`）、ステージ（`stage.webp`）。
