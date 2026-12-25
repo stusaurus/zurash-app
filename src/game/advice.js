@@ -33,7 +33,10 @@ export function createAdvice(line, { calm }) {
     if (band.textContent !== text) band.textContent = text;
     line.dataset.tone = tone;
   }
-  const passing = (ms) => { timer = setTimeout(() => show(...standing), ms); };
+  /** The time for reading begins once everything that comes together with the words is done: nobody sees them before. */
+  const passing = (ms) => {
+    timer = setTimeout(() => { timer = setTimeout(() => show(...standing), ms); });
+  };
   return {
     /** What holds until something else is said. */
     say(words, tone = "") {

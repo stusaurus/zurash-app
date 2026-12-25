@@ -934,32 +934,41 @@ test("in calm motion a star is in its place at once", async ({ page }) => {
   }, SOLUTIONS[5][2].dir)).toEqual({ flying: 0, places: ["filled", "empty"] });
 });
 
-test("you may go on while the star of the rival is still flying, and read about it for a moment", async ({ page }) => {
-  const { match, action, storage } = oneMoveBefore(1, { mode: "cpu", rival: "melon", layout: 0 }, ["search", "random"], ({ base }) => base.scores[1] === 1);
-  await answering(page, action);
-  await open(page, { ...won([]), ...storage });
-  await page.locator("#playButton").click();
-  const next = playAction(match, action);
-  const seen = await page.evaluate(async (dir) => {
-    const line = document.querySelector("#prompt");
-    const lines = [];
-    new MutationObserver(() => lines.push([line.textContent, performance.now()])).observe(line, { childList: true, subtree: true });
-    await until(() => flying() && !busy());
-    const places = { at: window.places("#card1") };
-    // Nobody has to act while it is there, and its place is taken all the same.
-    await until(() => !flying());
-    places.later = window.places("#card1");
-    await new Promise((done) => setTimeout(done, 1800));
-    await fingers.slide.swipe({ dir });
-    return { places, lines };
-  }, slideMoves(next)[0].dir);
-  expect(seen.places).toEqual({ at: ["coming", "empty", "empty"], later: ["filled", "empty", "empty"] });
-  const news = seen.lines.findIndex(([words]) => words === TEXT.match.star(TEXT.names.melon));
-  expect(news).toBeGreaterThanOrEqual(0);
-  const [[, from], [words, to]] = seen.lines.slice(news);
-  expect(to - from, "milliseconds for reading it").toBeGreaterThan(1000);
-  expect([TEXT.match.start, TEXT.match.forMouse(TEXT.match.start)]).toContain(words);
-});
+for (const [name, work] of [["", 0], [", also when the star keeps a slow phone busy for half a second", 500]]) {
+  test(`you may go on while the star of the rival is still flying, and read about it for a moment${name}`, async ({ page }) => {
+    const { match, action, storage } = oneMoveBefore(1, { mode: "cpu", rival: "melon", layout: 0 }, ["search", "random"], ({ base }) => base.scores[1] === 1);
+    await answering(page, action);
+    await open(page, { ...won([]), ...storage });
+    await page.locator("#playButton").click();
+    const next = playAction(match, action);
+    const news = TEXT.match.star(TEXT.names.melon);
+    const seen = await page.evaluate(async ([dir, news, work]) => {
+      const line = document.querySelector("#prompt");
+      const watch = (then) => new MutationObserver(then).observe(line, { childList: true, subtree: true });
+      // Until everything that comes together with the words is done, nobody can see them.
+      watch(() => {
+        const since = performance.now();
+        while (line.textContent === news && performance.now() - since < work);
+      });
+      const lines = [];
+      watch(() => lines.push([line.textContent, performance.now()]));
+      await until(() => flying() && !busy());
+      const places = { at: window.places("#card1") };
+      // Nobody has to act while it is there, and its place is taken all the same.
+      await until(() => !flying());
+      places.later = window.places("#card1");
+      await new Promise((done) => setTimeout(done, 1800));
+      await fingers.slide.swipe({ dir });
+      return { places, lines };
+    }, [slideMoves(next)[0].dir, news, work]);
+    expect(seen.places).toEqual({ at: ["coming", "empty", "empty"], later: ["filled", "empty", "empty"] });
+    const told = seen.lines.findIndex(([words]) => words === news);
+    expect(told).toBeGreaterThanOrEqual(0);
+    const [[, from], [words, to]] = seen.lines.slice(told);
+    expect(to - from, "milliseconds for reading it").toBeGreaterThan(1300);
+    expect([TEXT.match.start, TEXT.match.forMouse(TEXT.match.start)]).toContain(words);
+  });
+}
 
 test("the word about a star gives way as soon as something is chosen", async ({ page }) => {
   const { action, storage } = oneMoveBefore(1, { mode: "cpu", rival: "melon", layout: 0 }, ["search", "random"], ({ base }) => base.scores[1] === 1);
