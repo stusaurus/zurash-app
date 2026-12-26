@@ -27,10 +27,19 @@ export function createPassage({ calm, skater }) {
   const age = () => sweep.firstElementChild.getAnimations()[0]?.currentTime ?? SWEEP;
   const timers = new Map();
 
+  /**
+   * Chrome 141 keeps a movement that was held for a picture even when its class has gone: a screen would stay
+   * hidden behind it. Hence they are taken away by hand.
+   */
+  function clear(one, ...names) {
+    for (const movement of one.getAnimations()) if (names.includes(movement.animationName)) movement.cancel();
+  }
+
   /** It has gone, or it is back. */
   function settle(one) {
     clearTimeout(timers.get(one));
     one.classList.remove("leaving");
+    clear(one, "leave", "vanish");
     one.classList.toggle("here", one.open === true);
   }
   function leave(one) {
@@ -51,6 +60,7 @@ export function createPassage({ calm, skater }) {
   function arrived(screen) {
     clearTimeout(landing);
     screen.classList.replace("arriving", "arrived");
+    clear(screen, "appear");
   }
 
   /** Their movements begin with the next picture: what has to be prepared until then takes none of their time. */
@@ -106,11 +116,15 @@ export function createPassage({ calm, skater }) {
         screen.hidden = screen !== next;
         if (screen === old && !unseen) {
           screen.classList.remove("arriving", "arrived");
+          clear(screen, "appear");
           screen.classList.toggle("swept", across);
           leave(screen);
         } else if (screen === old || screen === next) settle(screen);
       }
-      if (old) next.classList.remove("arriving", "arrived");
+      if (old) {
+        next.classList.remove("arriving", "arrived");
+        clear(next, "appear");
+      }
       clearTimeout(landing);
       if (across || unseen) {
         next.classList.add("arriving");

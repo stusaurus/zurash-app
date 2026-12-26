@@ -30,6 +30,15 @@ function eyes() {
       await new Promise(requestAnimationFrame);
     }
   };
+  /** Waits for this screen to have come, and for the snow to be gone. */
+  window.still = async (screen) => {
+    const [one, sweep] = [screen, ".sweep"].map((name) => document.querySelector(name));
+    await until(() => sweep.hidden && !one.getAnimations().length).catch(() => {
+      const left = one.getAnimations().map(({ animationName, playState, pending, currentTime, startTime }) =>
+        ({ animationName, playState, pending, currentTime, startTime }));
+      throw Error(`${screen} has not come: ${JSON.stringify({ name: one.className, sweep: !sweep.hidden, opacity: getComputedStyle(one).opacity, left })}`);
+    });
+  };
   window.busy = () => document.querySelector("#match").dataset.busy !== "false";
   /** The places for them on a card. One that is still in the air can be seen to be missing. */
   window.places = (card) => [...document.querySelectorAll(`${card} .stars i`)].map((place) =>
@@ -1236,7 +1245,7 @@ for (const calm of [false, true])
       await expect(page.locator(step.goes)).toBeVisible();
       const { first, usable, ms, last } = await page.evaluate(async (step) => {
         await Promise.all(document.querySelector(step.goes).getAnimations().map(({ finished }) => finished)); // It has opened.
-        await until(() => !document.querySelector("#puzzle").getAnimations().length);
+        await still("#puzzle");
         return window.passage({ comes: "#puzzle", ...step });
       }, step);
       expect([first.comes, last.comes, last.goes], step.goes).toEqual([1, 1, 0]);
@@ -1296,7 +1305,7 @@ test("the next rink of the practice comes in softly, and can be played at once",
   await page.locator('#board .stop[data-dir="1"]').click();
   await page.locator("#lessonNext").click({ trial: true });
   const { first, usable, ms, last } = await page.evaluate(async () => {
-    await until(() => !document.querySelector("#match").getAnimations().length); // The practice itself has come.
+    await still("#match"); // The practice itself has come.
     const above = [];
     for (let one = document.querySelector("#board .things"); one; one = one.parentElement) above.push(one);
     const strength = () => above.reduce((all, one) => all * Number(getComputedStyle(one).opacity), 1);
@@ -1853,6 +1862,55 @@ test("the next screen can be seen in the end even if the browser never says that
   expect(await page.evaluate(() => [getComputedStyle(document.querySelector("#house")).opacity, document.querySelector("#title").getClientRects().length])).toEqual(["1", 0]);
 });
 
+for (const [when, ms] of [["before the snow hides everything", 100], ["as soon as the new screen can be seen", 350]])
+  test(`whoever turns back ${when} sees the screen before again`, async ({ page }) => {
+    await open(page, { ...won([]), ...record(played(1)) });
+    const seen = await page.evaluate(async (ms) => {
+      const $ = (one) => document.querySelector(one);
+      const strengths = [];
+      for (let round = 0; round < 3; round++) {
+        $("#storyButton").click();
+        await until(() => !$("#house").hidden);
+        // The next picture has set the movements going.
+        await until(() => $(".cloud").getAnimations()[0]?.currentTime > 0);
+        for (const one of [$("#title"), $("#house"), ...$(".sweep").children].flatMap((each) => each.getAnimations())) one.currentTime = ms;
+        $("#houseBack").click();
+        await until(() => !$("#title").hidden);
+        await still("#title");
+        strengths.push(getComputedStyle($("#title")).opacity);
+      }
+      return strengths;
+    }, ms);
+    expect(seen).toEqual(["1", "1", "1"]);
+  });
+
+test("every time, not only the first, one screen stays until the snow covers it, and is not seen again", async ({ page }) => {
+  await open(page, { ...won([]), ...record(played(1)) });
+  /** How strongly both screens can be seen before the middle of the change, after it, and what is left in the end. */
+  const change = (press, goes, comes) => page.evaluate(async ([press, ...names]) => {
+    const [goes, comes] = names.map((name) => document.querySelector(name));
+    const strength = () => [goes, comes].map((one) => {
+      const { display, opacity } = getComputedStyle(one);
+      return display === "none" ? 0 : Number(opacity);
+    });
+    const shown = new Promise((done) => new MutationObserver((_, watch) => {
+      if (!comes.hidden) watch.disconnect(), done();
+    }).observe(comes, { attributeFilter: ["hidden"] }));
+    document.querySelector(press).click();
+    await shown;
+    const movements = [goes, comes].flatMap((one) => one.getAnimations());
+    const at = (time) => { for (const one of movements) one.currentTime = time; return strength(); };
+    const seen = [at(150), at(300)];
+    at(0);
+    await still(names[1]);
+    return [...seen, strength()];
+  }, [press, goes, comes]);
+  for (let round = 1; round <= 3; round++) {
+    expect(await change("#storyButton", "#title", "#house"), `in, ${round}`).toEqual([[1, 0], [0, 1], [0, 1]]);
+    expect(await change("#houseBack", "#house", "#title"), `out, ${round}`).toEqual([[1, 0], [0, 1], [0, 1]]);
+  }
+});
+
 test("Triken slides across to the right on the way in and to the left on the way back, and never in calm motion", async ({ page }) => {
   await open(page, { ...won([]), ...record(played(1)) });
   const across = (press, to) => page.evaluate(async ([press, to]) => {
@@ -1872,7 +1930,7 @@ test("Triken slides across to the right on the way in and to the left on the way
     }).observe(document.querySelector(to), { attributeFilter: ["hidden"] }));
     document.querySelector(press).click();
     await shown;
-    await until(() => sweep.hidden && !document.querySelector(to).getAnimations().length);
+    await still(to);
     return way;
   }, [press, to]);
   expect(await across("#storyButton", "#house")).toBe(1);
