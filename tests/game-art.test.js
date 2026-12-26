@@ -20,6 +20,10 @@ test("the pictures that the title waits for weigh six tenths of the 530 KB that 
     assert.ok(weight("logo") + weight(`title-${way}`) <= 318_000, way);
 });
 
+test("no photo with the friends weighs more than 170 KB", () => {
+  assert.deepEqual(SETS.filter((set) => weight(`photo-${set}`) > 170_000), []);
+});
+
 test("no part of the game lies in the folder of its pictures without being shown", () => {
   const sources = [...readdirSync(at("src/game")).map((name) => `src/game/${name}`), "index.html", "game.css", "house.css", "friends.css"].map(read).join("\n");
   // The stars of the friends and the photos with them are named after their colours.
