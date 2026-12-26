@@ -18,7 +18,7 @@ const load = (url) => new Promise((done, fail) => {
   image.onerror = () => fail(Error(url));
   image.src = url;
 });
-const NAMES = ["glide", "lean", "jump", "sit", "fir-cold", "fir-warm", "sky", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman"];
+const NAMES = ["glide", "lean", "jump", "sit", "fir-cold", "fir-warm", "sky", "peaks", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman"];
 export async function openPictures() {
   return Object.fromEntries(await Promise.all(NAMES.map(async (name) => [name, await load(new URL(`./art/${name}.webp`, import.meta.url))])));
 }
@@ -56,7 +56,7 @@ const veiled = (image, height, veils = VEILS) => veils.map((veil) => {
 
 export function createScene(canvas, pictures, { calm = false } = {}) {
   const c = canvas.getContext("2d", { alpha: false });
-  const lights = { star: glow("255,196,64"), lamp: glow("255,170,80"), ice: glow("150,225,255"), white: glow("255,255,255") };
+  const lights = { star: glow("255,196,64"), lamp: glow("255,170,80"), ice: glow("150,225,255"), white: glow("255,255,255"), home: glow("255,218,158") };
   const firs = [pictures["fir-cold"], pictures["fir-warm"]];
   let trees = [], things = {};
   let W = 0, H = 0, unit = 1, backdrop = null;
@@ -88,46 +88,36 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
   function paintBackdrop() {
     const wide = W * 1.5, high = horizon * 1.5;
     return paper(wide, high, (b, w, h) => {
-      const sky = b.createLinearGradient(0, 0, 0, h);
-      sky.addColorStop(0, "#050f45");
-      sky.addColorStop(0.35, "#071552");
-      sky.addColorStop(0.7, "#123a86");
-      sky.addColorStop(1, "#3f7cc4");
-      b.fillStyle = sky;
+      b.fillStyle = "#01156a"; // The colour of the sky at its upper edge.
       b.fillRect(0, 0, w, h);
       b.imageSmoothingQuality = "high";
-      const { sky: aurora } = pictures;
-      const across = Math.max(w * 0.78, aurora.width * (h / aurora.height) * 0.34);
-      // Its edges melt into the night around it.
-      b.drawImage(paper(across, h * 0.5, (a, aw, ah) => {
-        a.drawImage(aurora, 0, 0, aw, ah);
-        a.globalCompositeOperation = "destination-in";
-        const sides = a.createLinearGradient(0, 0, aw, 0);
-        for (const [at, there] of [[0, 0], [0.16, 1], [0.84, 1], [1, 0]]) sides.addColorStop(at, `rgba(0,0,0,${there})`);
-        a.fillStyle = sides;
-        a.fillRect(0, 0, aw, ah);
-        const ends = a.createLinearGradient(0, 0, 0, ah);
-        for (const [at, there] of [[0, 0], [0.2, 1], [0.8, 1], [1, 0]]) ends.addColorStop(at, `rgba(0,0,0,${there})`);
-        a.fillStyle = ends;
-        a.fillRect(0, 0, aw, ah);
-      }), (w - across) / 2, h * 0.3);
-      // Towards the ground the night gets lighter.
-      const mist = b.createLinearGradient(0, h * 0.6, 0, h);
-      mist.addColorStop(0, "rgba(63,120,200,0)");
-      mist.addColorStop(1, "rgba(120,180,232,.95)");
-      b.fillStyle = mist;
-      b.fillRect(0, h * 0.6, w, h * 0.4);
-      for (const [color, base, wave, seed] of [["rgba(70,122,196,.75)", 0.78, 0.1, 3], ["rgba(98,156,218,.85)", 0.84, 0.06, 11]]) {
-        b.fillStyle = color;
-        b.beginPath();
-        b.moveTo(0, h);
-        for (let x = 0; x <= w; x += 8 * unit) {
-          const t = x / h;
-          b.lineTo(x, h * (base - wave * (Math.sin(t * 1.9 + seed) * 0.6 + Math.sin(t * 4.3 + seed * 2) * 0.3 + Math.sin(t * 9 + seed) * 0.08)));
+      /** The same picture again and again, every second one turned round: so they join. */
+      const along = (image, y, wide, high) => {
+        for (let i = -Math.ceil(w / wide / 2); i <= w / wide / 2 + 0.5; i++) {
+          b.save();
+          b.translate(w / 2 + i * wide, y);
+          if (i % 2) b.scale(-1, 1);
+          b.drawImage(image, -wide / 2 - 0.5, 0, wide + 1, high);
+          b.restore();
         }
-        b.lineTo(w, h);
-        b.fill();
-      }
+      };
+      const { sky, peaks } = pictures;
+      const across = Math.min(w, h * 2.4), tall = Math.min(h * 0.94, across * 0.66), foot = h * 0.94;
+      along(sky, foot - tall, across, tall);
+      const night = b.createLinearGradient(0, foot - tall, 0, foot - tall * 0.8);
+      night.addColorStop(0, "#01156a");
+      night.addColorStop(1, "rgba(1,21,106,0)");
+      b.fillStyle = night;
+      b.fillRect(0, foot - tall - 1, w, tall * 0.2 + 1);
+      const range = h * 0.2;
+      along(peaks, h * 0.74, (range * peaks.width) / peaks.height, range);
+      // Towards the ground the night gets lighter.
+      const mist = b.createLinearGradient(0, h * 0.8, 0, h);
+      mist.addColorStop(0, "rgba(63,120,214,0)");
+      mist.addColorStop(0.5, "rgba(96,156,230,.8)");
+      mist.addColorStop(1, "rgba(140,190,240,1)");
+      b.fillStyle = mist;
+      b.fillRect(0, h * 0.8, w, h * 0.2);
       for (let i = 0; i < w / (h * 0.028); i++) {
         const [tree] = [trees[i % 2][dice(i) > 0.5 ? 4 : 3]];
         const size = h * (0.055 + dice(i + 5) * 0.07), x = dice(i + 77) * w;
@@ -178,6 +168,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
   // ---- The road ----------------------------------------------------------------------------------------
 
   const rows = [];
+  let lit = null; // Where the house stands in the picture.
   function layOut() {
     const first = Math.floor(from + 0.7);
     rows.length = 0;
@@ -210,10 +201,10 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     }
     // The ice.
     const ice = c.createLinearGradient(0, last.y, 0, H);
-    ice.addColorStop(0, "#86c4ee");
-    ice.addColorStop(0.1, "#4d9ade");
-    ice.addColorStop(0.42, "#2a72c0");
-    ice.addColorStop(1, "#1d5aa8");
+    ice.addColorStop(0, "#9fd4f6");
+    ice.addColorStop(0.1, "#5cb2ee");
+    ice.addColorStop(0.42, "#2d82d2");
+    ice.addColorStop(1, "#165ab2");
     c.fillStyle = ice;
     c.beginPath();
     rows.forEach((r, i) => c[i ? "lineTo" : "moveTo"](r.x - HALF * r.s, r.y));
@@ -232,7 +223,13 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       c.fillStyle = sheen;
       c.fillRect(x - W * wide, last.y, W * wide * 2, H);
     }
+    // So does the light of the house.
     c.globalCompositeOperation = "source-over";
+    if (lit) {
+      c.globalAlpha = 0.85;
+      c.drawImage(lights.home, lit.X - lit.wide * 0.42, lit.ground - lit.wide * 0.55, lit.wide * 0.84, lit.wide * 1.7);
+      c.globalAlpha = 1;
+    }
     // Every tile is a little different, and old tracks run across them.
     for (let i = rows.length - 2; i >= 0; i--) {
       const a = rows[i], b = rows[i + 1];
@@ -644,7 +641,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     light("lamp", X, ground - high * 0.4, wide * 2.6, 0.42 + 0.05 * Math.sin(time * 2));
     c.drawImage(pictures.house, X - wide / 2, ground - high * 0.96, wide, high);
     light("lamp", X - wide * 0.06, ground - high * 0.3, wide * 0.9, 0.3 + 0.04 * Math.sin(time * 5));
-    return { X, ground, s };
+    lit = { X, ground, wide };
   }
 
   // ---- One picture ---------------------------------------------------------------------------------------------------------
@@ -739,7 +736,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     },
     set goal(place) { goal = place; },
     /** Forgets what lies on the ice from the last time. */
-    clear() { bits.length = track.length = flying.length = 0; },
+    clear() { lit = null; bits.length = track.length = flying.length = 0; },
     mark(run) {
       track.push({ x: run.x - 2, z: run.z, on: run.y === 0 && run.down <= 0 });
       while (track.length > 60 || (track.length && track[0].z < from)) track.shift();

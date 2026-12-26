@@ -2,8 +2,8 @@
 
     python3 prototypes/run/make-art.py     (needs Pillow, NumPy and OpenCV)
 
-Triken from behind comes from reports/run/back.webp, what stands on the ice from reports/run/things.webp, firs and the
-house from the paintings of the house.
+Triken from behind comes from reports/run/back.webp, what stands on the ice from reports/run/things.webp, the sky and
+the mountains from reports/run/way.webp, firs and the house from the paintings of the house.
 """
 from pathlib import Path
 
@@ -130,9 +130,71 @@ def things():
     keep(ice.crop(ice.getbbox()), "block-ice", 90)
 
 
+def far():
+    """The night sky and the mountains, without the firs and the house that stand before them in the painting."""
+    way = np.array(Image.open(ROOT / "reports/run/way.webp").convert("RGB"))
+
+    def outside(shape, polygons):
+        mask = np.zeros(shape, np.uint8)
+        for points in polygons:
+            cv2.fillPoly(mask, [np.array(points, np.int32)], 1)
+        return mask
+
+    # The sky: behind everything else the colours simply go on.
+    high = 540
+    sky = way[:high].astype(np.float32)
+    left = [(0, 255), (40, 255), (85, 330), (118, 360), (150, 362), (190, 435), (215, 436), (232, 478), (262, 474), (300, 468), (345, 462), (400, 480), (450, 500), (470, 508), (512, 498), (540, 484), (590, 484)]
+    right = [(1023, 255), (985, 255), (940, 335), (905, 368), (880, 368), (835, 432), (805, 434), (790, 478), (760, 476), (712, 462), (660, 484), (620, 500)]
+    hidden = outside((high, 1024), [left + right[::-1] + [(1023, high), (0, high)]])
+    small = cv2.resize(sky, (256, high // 4), interpolation=cv2.INTER_AREA)
+    gone = cv2.resize(hidden, (256, high // 4), interpolation=cv2.INTER_NEAREST) > 0
+    gone = cv2.dilate(gone.astype(np.uint8), np.ones((3, 3))) > 0
+    fill = small.copy()
+    fill[gone] = small[~gone].mean(0)
+    for _ in range(9000):
+        edge = np.pad(fill, ((1, 1), (1, 1), (0, 0)), mode="edge")
+        fill[gone] = ((edge[:-2, 1:-1] + edge[2:, 1:-1] + edge[1:-1, :-2] + edge[1:-1, 2:]) / 4)[gone]
+    fill = cv2.resize(fill, (1024, high), interpolation=cv2.INTER_CUBIC)
+    soft = cv2.GaussianBlur(cv2.dilate(hidden, np.ones((9, 9))).astype(np.float32), (0, 0), 5)[..., None]
+    soft = np.maximum(soft, cv2.dilate(hidden, np.ones((5, 5)))[..., None])
+    keep(Image.fromarray(np.clip(sky * (1 - soft) + fill * soft, 0, 255).astype(np.uint8)), "sky", 90)
+
+    # The mountains: both sides of the valley, moved together where the house stood.
+    top, low = 462, 560
+    trees = outside(way.shape[:2], [
+        [(272, 494), (282, 512), (290, 535), (306, 560), (322, 610), (225, 610), (235, 560), (256, 530), (262, 508)], [(210, 440), (228, 470), (246, 500), (262, 610), (180, 610), (180, 480)],
+        [(327, 530), (340, 552), (350, 575), (372, 610), (300, 610), (312, 570)], [(364, 550), (376, 572), (392, 610), (340, 610), (352, 575)], [(392, 562), (420, 610), (370, 610)], [(412, 575), (430, 610), (395, 610)],
+        [(748, 494), (738, 512), (730, 535), (714, 560), (698, 610), (795, 610), (785, 560), (764, 530), (758, 508)], [(815, 440), (797, 470), (779, 500), (763, 610), (850, 610), (850, 480)],
+        [(695, 528), (682, 552), (672, 575), (650, 610), (722, 610), (710, 570)], [(658, 548), (646, 572), (630, 610), (682, 610), (670, 575)], [(630, 562), (602, 610), (652, 610)], [(607, 575), (590, 610), (627, 610)],
+        [(425, 582), (436, 560), (512, 508), (540, 520), (540, 490), (584, 490), (584, 560), (600, 585), (600, 610), (425, 610)]])
+    trees = cv2.dilate(trees, np.ones((13, 13)))
+    trees[:492] = 0
+    bare = cv2.inpaint(way, trees, 7, cv2.INPAINT_TELEA).astype(np.float32)
+    # Their foot, where the firs stood, lies in the mist.
+    foot = np.clip((np.arange(len(way)) - 505) / 38, 0, 1)[:, None, None]
+    foot = np.maximum(foot, cv2.GaussianBlur(trees.astype(np.float32), (0, 0), 4)[..., None] * .8)
+    bare = bare * (1 - foot) + np.array((38, 96, 200), np.float32) * foot
+    ridge = {"left": [(238, 497), (262, 489), (290, 495), (318, 484), (343, 474), (366, 484), (392, 498), (415, 508), (432, 508), (458, 518), (490, 526)],
+             "right": [(585, 523), (612, 511), (640, 508), (662, 498), (690, 482), (712, 473), (738, 484), (762, 494), (786, 489)]}
+    halves = []
+    for line in ridge.values():
+        inside = outside(way.shape[:2], [line + [(line[-1][0], low), (line[0][0], low)]])
+        # Close to the ridge the colours decide: the snow is lighter than the night.
+        near = cv2.dilate(inside, np.ones((9, 9))) - cv2.erode(inside, np.ones((9, 9)))
+        blue = cv2.GaussianBlur(way.astype(np.float32), (0, 0), .8)
+        night = blue[..., 0] + blue[..., 1] < 118
+        cut = np.where((near > 0) & night, 0, np.where(near > 0, 1, inside)).astype(np.uint8)
+        cut = cv2.morphologyEx(cut, cv2.MORPH_OPEN, np.ones((3, 3)))
+        alpha = cv2.GaussianBlur(cut.astype(np.float32), (0, 0), .8)
+        halves.append(np.dstack([bare, alpha * 255])[top:low, line[0][0]:line[-1][0]])
+    one, two = halves
+    blend = np.linspace(0, 1, 24)[None, :, None]
+    both = np.concatenate([one[:, :-24], one[:, -24:] * (1 - blend) + two[:, :24] * blend, two[:, 24:]], 1)
+    keep(Image.fromarray(np.clip(both, 0, 255).astype(np.uint8)), "peaks", 90)
+
+
 def others():
-    """What the game has already: the sky of its title, a star, and Triken who is glad."""
-    keep(Image.open(ROOT / "assets/game/title-tall.webp").convert("RGB").crop((0, 0, 1504, 312)), "sky", 82)
+    """What the game has already: a star, and Triken who is glad."""
     keep(Image.open(ROOT / "assets/game/star.webp").convert("RGBA"), "star")
     keep(Image.open(ROOT / "assets/game/triken-green-win.webp").convert("RGBA"), "win")
 
@@ -142,6 +204,7 @@ if __name__ == "__main__":
     triken()
     home()
     things()
+    far()
     others()
     fir("garden.webp", (590, 40, 735, 240), "fir-cold", .487, [
         (.487, .02), (.51, .08), (.525, .12), (.56, .155), (.52, .18), (.52, .2), (.58, .24), (.635, .285), (.55, .31), (.57, .34),
