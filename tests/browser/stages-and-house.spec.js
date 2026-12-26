@@ -131,7 +131,7 @@ for (const [from, to] of TENS)
     if (to < STAGES) return;
     expect(homeComplete(state)).toBe(true);
     await expect(page.locator("#finale")).toBeVisible();
-    await expect(page.locator("#finalePicture svg")).toBeVisible();
+    await expect(page.locator("#finalePicture .layer img").first()).toBeVisible();
     await page.locator("#finaleClose").click();
     await houseShown(page);
     await expect(page.locator("#housePanel h3")).toHaveText(HOUSE_WORDS.all);
@@ -966,7 +966,7 @@ farAway("whoever goes on to another room does not get the comparison of the one 
   await act(page, "redo");
   await mode(page, "redo");
   // The garden as it was before has not been fetched yet.
-  line.held = /assets\/house/;
+  line.held = /assets\/home/;
   await act(page, "compare");
   await expect.poll(() => line.kept).toBeGreaterThan(0);
   await page.locator('#rooms [data-room="kitchen"]').click();
@@ -975,10 +975,10 @@ farAway("whoever goes on to another room does not get the comparison of the one 
   await houseShown(page);
   await page.waitForTimeout(500);
   await mode(page, "redo");
-  await expect(page.locator("#house .past image")).toHaveCount(0);
+  await expect(page.locator("#house .past img")).toHaveCount(0);
   await act(page, "compare");
   await mode(page, "compare");
-  await expect(page.locator('#house .past image[href*="kitchen"]').first()).toBeAttached();
+  await expect(page.locator('#house .past img[src*="kitchen"]').first()).toBeAttached();
 });
 
 test("a device without storage plays stages and house all the same, and says that it will forget", async ({ page, hasTouch }) => {
@@ -1000,7 +1000,7 @@ test("a device without storage plays stages and house all the same, and says tha
   }
   await mode(page, "choose");
   await main(page).click();
-  await repaired(page);
+  await repaired(page, TASKS[0]);
   await expect(main(page)).toHaveText(HOUSE_WORDS.play(4));
   await act(page, "onward");
   await page.locator("#houseBack").click();

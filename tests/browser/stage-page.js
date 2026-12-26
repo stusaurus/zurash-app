@@ -54,15 +54,20 @@ export async function choose(page) {
 }
 export const act = (page, name) => page.locator(`#housePanel [data-act="${name}"]`).click();
 
+const pending = async (page) => {
+  const { home } = await saved(page);
+  return TASKS.find(({ id }) => id === home.pending);
+};
+
 /**
  * Rubs with a finger or a mouse button held down, to and fro over everything that is to be repaired, as somebody does who sees it.
  * strokes: how many before the hand is lifted; without it, until the repair is done.
+ * task: what is repaired, where the device does not remember it.
  */
 export async function rub(page, strokes = Infinity, task) {
   await expect(page.locator('[data-act="auto"]')).toBeEnabled();
-  const { home } = await saved(page);
   const room = await page.locator('.room[aria-pressed="true"]').getAttribute("data-room");
-  const place = placeOf(room, task ?? TASKS.find(({ id }) => id === home.pending));
+  const place = placeOf(room, task ?? await pending(page));
   await page.evaluate(async ([strokes, place, size]) => {
     const house = document.querySelector("#house");
     const canvas = document.querySelector("#housePicture .canvas");
@@ -93,9 +98,9 @@ export async function rub(page, strokes = Infinity, task) {
 }
 
 /** The repair that has been paid for is made by hand. */
-export async function repaired(page) {
+export async function repaired(page, task) {
   await mode(page, "work");
-  await rub(page);
+  await rub(page, Infinity, task);
   await mode(page, "built");
 }
 
