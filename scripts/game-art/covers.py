@@ -9,12 +9,15 @@ from PIL import Image, ImageFilter
 
 from paint import ROOT, SOURCE, resize
 
+# CrazyGames asks for three covers whose only words are the name of the game.
 # name: size, width of the logo and where its middle lies, in parts of the picture
 COVERS = {
     "wide": ((1920, 1080), 0.41, (0.772, 0.155)),
     "tall": ((800, 1200), 0.93, (0.5, 0.185)),
-    "square": ((1200, 1200), 0.80, (0.5, 0.165)),
+    "square": ((800, 800), 0.80, (0.5, 0.165)),
 }
+# Poki asks for a square without words: everybody, a little nearer. Left, top and side in the square painting.
+NEAR = (98, 160, 1094)
 
 
 def cover(name):
@@ -38,10 +41,15 @@ def cover(name):
     return picture.convert("RGB")
 
 
+def near():
+    left, top, side = NEAR
+    return Image.open(ROOT / "reports" / "cover" / "square.webp").convert("RGB").crop((left, top, left + side, top + side))
+
+
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
     folder.mkdir(parents=True)
-    for name in COVERS:
-        image = cover(name)
+    for name in (*COVERS, "near"):
+        image = near() if name == "near" else cover(name)
         image.save(folder / f"zurash-cover-{name}-{image.width}x{image.height}.png", optimize=True)
         print(name, image.size)
