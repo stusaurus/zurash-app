@@ -1967,9 +1967,10 @@ test("at the beginning of a stage Triken slides onto the rink, and is there with
   await page.locator("#storyButton").click();
   await houseShown(page);
   const { first, ms, pose } = await enterStage(page, `
-    const since = performance.now(), first = beside();
+    const first = beside();
+    // As long as the movement itself takes, however slow the machine is that shows it.
+    const ms = Math.max(...piece.getAnimations().map(({ effect }) => effect.getComputedTiming().endTime));
     await until(() => beside() < 0.5);
-    const ms = performance.now() - since;
     await until(() => piece.dataset.pose === "stand");
     return { first, ms, pose: piece.dataset.face };`);
   expect(first, "pixels from his cell").toBeGreaterThan(40);

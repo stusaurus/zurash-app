@@ -1338,6 +1338,7 @@ test("leaving, starting over or turning the phone in the middle of a movement le
     if (after) await page.waitForTimeout(after);
     await enter(page, 12);
     await page.waitForTimeout(900);
+    await come(); // The snow between two stages lets him in a little later.
     expect(await clean(), `${after} ms after the start`).toEqual(fresh(12));
     await enter(page, 14);
   }
