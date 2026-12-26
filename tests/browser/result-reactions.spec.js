@@ -4,7 +4,7 @@ test("result portraits use the approved PNGs without overflow on narrow screens"
   const errors = [];
   page.on("pageerror", e => errors.push(String(e)));
   await page.setViewportSize({ width: 320, height: 720 });
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.evaluate(() => document.querySelector("#result").showModal());
   const result = page.locator("#result");
   const images = result.locator(".result-character img");
@@ -34,7 +34,7 @@ test("result portraits use the approved PNGs without overflow on narrow screens"
 
 test("explicit ON allows result reactions on iPhone even with reduced motion enabled", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   const winner = page.locator("#resultWinnerImage");
   const loser = page.locator("#resultLoserImage");
   await page.evaluate(() => document.querySelector("#result").showModal());

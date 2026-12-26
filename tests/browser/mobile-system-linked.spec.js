@@ -5,7 +5,7 @@ import { initial, movableWalls, moveWall, slideOptions, finishSlide, actions, ap
 test("mobile screen remains bound to the real 7×7 engine and all legal interactions", async ({ page }, testInfo) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#localMode").click();
   await page.locator("#start").click();
 
@@ -49,7 +49,7 @@ test("320/390 mobile view fits and approved art never hides an image-less game",
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator(".cell")).toHaveCount(49);
     const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     expect(fits).toBe(true);
@@ -86,7 +86,7 @@ test("320/390 mobile view fits and approved art never hides an image-less game",
 test("current CPU levels and learning-mode Undo restriction survive visual changes", async ({page}) => {
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.setViewportSize({width:390,height:844});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#settings").click();
   await expect(page.locator("#cpuLevel option")).toHaveCount(5);
   await page.locator("#cpuLevel").selectOption("learning");
@@ -101,7 +101,7 @@ test("seamless HUD uses real phase controls and keeps every tap target clear", a
   await page.emulateMedia({reducedMotion:"reduce"});
   for (const width of [320,390,430]) {
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator('link[href*="world-mobile.css"]')).toHaveCount(1);
     await expect(page.locator(".score")).toHaveCount(2);
     await expect(page.locator(".score.current")).toHaveCount(1);
@@ -140,7 +140,7 @@ test("mobile gameplay hides redundant arrows and uses real glowing landing tiles
   await page.emulateMedia({reducedMotion:"reduce"});
   for (const width of [320,390,430]) {
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator('link[href*="mobile-tap.css"]')).toHaveCount(1);
     await expect(page.locator("#directions")).toBeHidden();
     await expect(page.locator("#board .cell")).toHaveCount(49);
@@ -181,7 +181,7 @@ test("mobile gameplay hides redundant arrows and uses real glowing landing tiles
 test("legal board tap displays ice glide and landing without creating extra pieces",async ({page},testInfo)=>{
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"no-preference"});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#localMode").click();
   await page.locator("#start").click();
   await expect(page.locator("#directions")).toBeHidden();
@@ -209,7 +209,7 @@ test("legal board tap displays ice glide and landing without creating extra piec
 test("reduced motion keeps landing cells tappable without decorative ice animation",async ({page})=>{
   await page.setViewportSize({width:320,height:844});
   await page.emulateMedia({reducedMotion:"reduce"});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#localMode").click();
   await page.locator("#start").click();
   await page.locator("#skip").click();
@@ -226,7 +226,7 @@ test("reduced motion keeps landing cells tappable without decorative ice animati
 test("real wall move hands focus to legal landing tiles and back after sliding", async ({page},testInfo) => {
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"no-preference"});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await expect(page.locator("html")).toHaveAttribute("data-zurash-command-feedback","ready");
   await page.locator("#localMode").click();
   await page.locator("#start").click();
@@ -273,7 +273,7 @@ test("real wall move hands focus to legal landing tiles and back after sliding",
 test("in-game motion OFF prevents phase sweep while preserving skip-and-glide",async ({page}) => {
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"no-preference"});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await expect(page.locator("html")).toHaveAttribute("data-zurash-command-feedback","ready");
   await page.locator("#localMode").click();
   await page.locator("#start").click();
@@ -298,7 +298,7 @@ test("live Triken scoreboard HUD fits smartphones and tracks real score/phase",a
   await page.emulateMedia({reducedMotion:"reduce"});
   for (const width of [320,390,430]) {
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator('link[href*="mobile-hud.css"]')).toHaveCount(1);
     await expect(page.locator("#scores .score")).toHaveCount(2);
     await expect(page.locator("#scores .score.p1")).toContainText("0 / 3");
@@ -347,7 +347,7 @@ test("live Triken scoreboard HUD fits smartphones and tracks real score/phase",a
 
 test("desktop stays on PR48 world theme without mobile-only HUD injection",async ({page}) => {
   await page.setViewportSize({width:960,height:720});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await expect(page.locator("#scores .score")).toHaveCount(2);
   await expect(page.locator('link[href*="mobile-hud.css"]')).toHaveCount(0);
   await expect(page.locator(".cell")).toHaveCount(49);
@@ -360,7 +360,7 @@ test("320px score numbers remain large and board stays prominent",async ({page},
   await page.emulateMedia({reducedMotion:"reduce"});
   for(const width of [320,390]){
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator("#scores .score-count")).toHaveCount(2);
     await expect(page.locator("#scores .score-count").first()).toHaveText("0 / 3");
     await expect(page.locator("#scores .score-count").last()).toHaveText("0 / 3");
@@ -410,7 +410,7 @@ test("gameplay focus compacts only mobile chrome after a real game start",async 
   await page.emulateMedia({reducedMotion:"reduce"});
   for(const width of [320,390,430]){
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator('link[href*="mobile-focus.css"]')).toHaveCount(1);
     await expect(page.locator("html")).not.toHaveAttribute("data-zurash-match-view","play");
     await expect(page.locator("#board .cell")).toHaveCount(49);
@@ -469,7 +469,7 @@ test("live match menu and score become one connected frosted visor", async ({pag
   await page.emulateMedia({reducedMotion:"reduce"});
   for(const width of [320,390,430]) {
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator("#board .cell")).toHaveCount(49);
     await expect(page.locator("html")).not.toHaveAttribute("data-zurash-match-view","play");
     await page.locator("#localMode").click();
@@ -523,7 +523,7 @@ test("mobile play help and auxiliary chrome stay reachable beside compact dock",
   await page.emulateMedia({reducedMotion:"reduce"});
   for(const width of [320,390,430]){
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     // The original complete help label is kept on the opening screen.
     await expect(page.locator("html")).not.toHaveAttribute("data-zurash-match-view","play");
     await expect(page.locator("#help")).toHaveAccessibleName("遊び方を開く");
@@ -581,7 +581,7 @@ test("star stop tip reads clearly below the compact touch dock without another c
   await page.emulateMedia({reducedMotion:"reduce"});
   for(const width of [320,390,430]){
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await page.locator("#localMode").click();
     await page.locator("#start").click();
     const tip=page.locator(".game > p.star-tip");
@@ -636,7 +636,7 @@ test("tap-first dock is compact while board frame and tile geometry are unchange
   await page.emulateMedia({reducedMotion:"reduce"});
   for(const width of [320,390,430]){
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     const before=await page.locator("#board").boundingBox();
     await page.locator("#localMode").click();
     await page.locator("#start").click();
@@ -667,7 +667,7 @@ test("pressing a glowing board destination without click never advances the turn
   await page.emulateMedia({reducedMotion:"reduce"});
   for(const width of [320,390]){
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await page.locator("#localMode").click();
     await page.locator("#start").click();
     await page.locator("#skip").click();
@@ -686,7 +686,7 @@ test("pressing a glowing board destination without click never advances the turn
 test("landing tile remains a keyboard accessible real button",async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"reduce"});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#localMode").click();
   await page.locator("#start").click();
   await page.locator("#skip").click();
@@ -702,7 +702,7 @@ test("landing tile remains a keyboard accessible real button",async ({page})=>{
 test("dragging away from a landing tile does not execute a slide",async ({page})=>{
   await page.setViewportSize({width:390,height:667});
   await page.emulateMedia({reducedMotion:"reduce"});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#localMode").click();
   await page.locator("#start").click();
   await page.locator("#skip").click();
@@ -724,7 +724,7 @@ test("short-height phones keep board taps reachable and score visible at the doc
     {width:390,height:667},{width:430,height:740}
   ]){
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await page.locator("#localMode").click();
     await page.locator("#start").click();
     await expect(page.locator("#directions")).toBeHidden();
@@ -762,7 +762,7 @@ test("iPhone thumb-view score mirror follows the real turn without covering cont
   await page.emulateMedia({reducedMotion:"reduce"});
   for(const width of [320,390,430]){
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     const glance=page.locator("#mobileScoreGlance");
     // The opening screen keeps the accepted unaltered HUD.
     await expect(glance).toBeHidden();
@@ -829,7 +829,7 @@ test("all five named layouts use genuine tap-to-land while desktop arrows remain
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.setViewportSize({width:390,height:844});
   for (const [layout,name] of [[4,"A"],[5,"B"],[6,"C"],[7,"D"],[8,"E"]]) {
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator('link[href*="mobile-tap.css"]')).toHaveCount(1);
     await page.locator("#localMode").click();
     await page.locator("#layout").selectOption(String(layout));
@@ -850,7 +850,7 @@ test("all five named layouts use genuine tap-to-land while desktop arrows remain
     await page.screenshot({path:testInfo.outputPath("touch-mode-"+name+".png"),fullPage:true});
   }
   await page.setViewportSize({width:1024,height:768});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await expect(page.locator("#directions")).toBeVisible();
   await page.locator("#localMode").click();
   await page.locator("#start").click();
@@ -864,7 +864,7 @@ test("all five named layouts use genuine tap-to-land while desktop arrows remain
 test("turning motion OFF hides active ice fragments without affecting slides",async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"no-preference"});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#localMode").click();
   await page.locator("#start").click();
   await expect(page.locator("html")).toHaveAttribute("data-zurash-motion","animate");
@@ -889,7 +889,7 @@ test("turning motion OFF hides active ice fragments without affecting slides",as
 test("directional ice streak grows from the real start toward right and left",async ({page},testInfo)=>{
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"no-preference"});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await expect(page.locator("html")).toHaveAttribute("data-zurash-command-feedback","ready");
   await page.locator("#localMode").click();
   await page.locator("#start").click();
@@ -939,7 +939,7 @@ test("directional ice streak grows from the real start toward right and left",as
 test("real star pickup briefly lights the mirrored thumb score without changing the rules",async ({page},testInfo)=>{
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"no-preference"});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#localMode").click();
   await page.locator("#layout").selectOption("1");
   await page.locator("#start").click();
@@ -977,7 +977,7 @@ test("real star pickup briefly lights the mirrored thumb score without changing 
 test("CPU score sparkle survives the thinking redraw and reaches the thumb HUD",async ({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:"no-preference"});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#settings").click();
   await page.locator("#layout").selectOption("1");
   await page.locator("#start").click();
@@ -1016,7 +1016,7 @@ test("legal board buttons preview on pointerdown and cancel without moving",asyn
   await page.emulateMedia({reducedMotion:"reduce"});
   for(const width of [320,390]){
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator("html")).toHaveAttribute("data-zurash-command-feedback","ready");
     await expect.poll(()=>page.locator('link[href*="mobile-tap.css"]').evaluate(el=>!!el.sheet)).toBe(true);
     await page.locator("#localMode").click();

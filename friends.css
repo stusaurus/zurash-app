@@ -1,0 +1,188 @@
+/* The friends of the finished game: what they bring to the rink, and their photos under the ice.
+   The rink, the buttons, the panels and the sheet below a picture are those of game.css and house.css. */
+
+/* All of them together have the colour of the star. */
+[data-color="all"] { --tint: #d58300; --light: #ffd873; --veil: #ffc23373; --deep: #8a5000; --pale: #fff0c9; }
+
+/* ---- On the rink ------------------------------------------------------------------- */
+
+/* How a friend slides stands at their feet, on their star and wherever it is explained. */
+.sign { display: grid; place-items: center; border-radius: 50%; border: max(1.5px, .28vmin) solid #fff; background: var(--tint); box-shadow: 0 0 0 max(1px, .18vmin) var(--deep); }
+.sign svg { display: block; width: 100%; height: 100%; }
+.sketch .sign { width: 20px; height: 20px; margin-left: -9px; align-self: flex-end; margin-bottom: 3px; }
+.piece .sign { position: absolute; right: -3%; bottom: -5%; z-index: 1; width: 41%; height: 41%; }
+
+/* Where the friends go comes to light with the mark that is aimed at: all of them at once would be a tangle. */
+.mate, .way.mate { visibility: hidden; }
+.mate.aimed, .way.mate.aimed { visibility: visible; }
+.mate { display: grid; place-items: center; pointer-events: none; z-index: 150; }
+.mate i { display: grid; place-items: center; width: 56%; height: 56%; border-radius: 50%; border: max(2px, .35vmin) solid #fff; background: var(--tint); box-shadow: 0 0 0 max(1px, .2vmin) var(--deep), 0 2px 4px #0b2f6655; }
+.mate svg { width: 100%; height: 100%; }
+.mate.gold i { box-shadow: 0 0 0 max(2px, .3vmin) #a86300, 0 0 0 max(5px, .9vmin) #ffc21a, 0 0 14px 6px #ffb300cc; }
+.way.mate circle, .way.mate.aimed circle { fill: var(--tint); stroke: #fff; stroke-width: .04; }
+/* Here somebody waits to be pushed. The arrow is in the colour of whoever will go, and lies above everything
+   at the side they leave by: board.js takes a tap on it there. */
+.stop.push { --x: 0; --y: 0; z-index: 140; }
+.stop.push[data-dir="0"] { --y: -1; }
+.stop.push[data-dir="1"] { --x: 1; }
+.stop.push[data-dir="2"] { --y: 1; }
+.stop.push[data-dir="3"] { --x: -1; }
+.stop.push i { position: absolute; left: calc(24% + var(--x) * 52%); top: calc(24% + var(--y) * 52%); width: 52%; height: 52%; animation-name: nudge; }
+.stop.push i::before { width: 74%; height: 74%; }
+@keyframes nudge { 50% { translate: calc(var(--x) * 18%) calc(var(--y) * 18%); } }
+
+/* The gate stands on the ice as walls do. What it leaves lies in the ice. */
+.doors img { position: absolute; left: 0; bottom: 1.5%; width: 100%; }
+.doors.open img { opacity: 0; }
+.floor .switch.on img + img { opacity: 1; }
+
+/* Whose a star is can be seen before it is won. */
+.stars i[data-star="orange"] { background-image: url("./assets/game/star-orange.webp"); }
+.stars i[data-star="blue"] { background-image: url("./assets/game/star-blue.webp"); }
+.stars i[data-star="purple"] { background-image: url("./assets/game/star-purple.webp"); }
+.stars i[data-star="black"] { background-image: url("./assets/game/star-black.webp"); }
+.stars i:is([data-star="orange"], [data-star="blue"], [data-star="purple"], [data-star="black"]):is(:not(.won), .coming) { filter: brightness(.94) opacity(.42); }
+.goal .stars { min-width: 0; }
+@media (orientation: portrait) and (max-height: 620px) {
+  /* Four or five of them beside the moves of the smallest phones: in two rows. */
+  .goal .stars:is([data-count="4"], [data-count="5"]) { flex-wrap: wrap; align-content: center; justify-content: center; gap: 0 1px; }
+  .goal .stars[data-count="4"] { max-width: 42px; }
+  .goal .stars[data-count="4"] i { width: 20px; height: 20px; }
+  .goal .stars[data-count="5"] i { width: 19px; height: 19px; }
+  /* Whom you slide with is one word. */
+  .accompanied .bar h2 { left: calc(60px + var(--safe-l)); width: 51px; letter-spacing: -.08em; }
+}
+/* Below the picture they stand in one row, however many there are. */
+@media (orientation: landscape) {
+  .puzzle .goal .stars { flex-wrap: nowrap; max-width: 100%; }
+  .puzzle .goal .stars i { flex: 0 1 auto; min-width: 0; }
+}
+
+/* ---- A photo under the ice (photo.js) --------------------------------------------------- */
+
+.photo { width: 100%; padding: 6px 6px 0; border-radius: 9px; background: linear-gradient(#fff, #f3f8fd); box-shadow: 0 0 0 3px var(--line), 0 10px 20px #020a2e99; }
+.view { position: relative; aspect-ratio: 4 / 3; }
+/* A little smaller than the ice, whose edges are rounded to whole points of the screen. */
+.view > img { width: 100%; height: 100%; -webkit-clip-path: inset(1px round 4px); clip-path: inset(1px round 4px); }
+.caption { overflow: hidden; height: var(--strip, 32px); font-weight: 900; font-size: calc(var(--strip, 32px) * .53); line-height: var(--strip, 32px); color: var(--deep); text-align: center; white-space: nowrap; }
+.shards, .rims { position: absolute; inset: 0; width: 100%; height: 100%; }
+.shard, .bit { position: absolute; background: url("./assets/game/photo-ice.webp") no-repeat; }
+.shard { display: grid; place-items: center; }
+.shard:focus-visible { outline: none; box-shadow: none; }
+.shard:disabled { cursor: default; }
+.shard b { min-width: 1.75em; border-radius: 1em; font-weight: 900; font-size: clamp(13px, 4vw, 18px); line-height: 1.75; text-align: center; color: #47719f; text-shadow: 0 1px 0 #fff; }
+.shard.next b { color: #fff; background: linear-gradient(#ffc65a, #f2741d); box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--line); text-shadow: 0 1px 0 #9c3f08; animation: call .9s ease-in-out infinite; }
+.shard.next:active b, .shard.done:active b { scale: .9; }
+.shard.done { background: none; }
+/* What is open is there to be looked at: its number only helps to find a stage again. */
+.shard.done b { font-size: clamp(9px, 2.7vw, 12px); color: #fffc; background: #0a2a5c4d; text-shadow: none; }
+.whole:not(.again) .shard b, .away .shard b, .result .shard b { display: none; }
+.rims { overflow: visible; pointer-events: none; }
+.rims polygon { fill: none; stroke: none; stroke-linejoin: round; }
+.rims .next { stroke: #ffb516; stroke-width: 5px; animation: glimmer 1.8s ease-in-out infinite; }
+.rims .focused { stroke: #fff; stroke-width: 6px; animation: none; paint-order: stroke; }
+@keyframes glimmer { 50% { stroke: #fff2b8; } }
+.bit { pointer-events: none; z-index: 2; }
+.bit.flash { background: #fff; }
+
+/* ---- The friends and their photos -------------------------------------------------------- */
+
+.friends {
+  /* What the words and buttons need; the photo gets the rest, up to the width of the screen. */
+  --sheet: 236px; --strip: 32px; --head: 58px; --row: 64px;
+  --print: min(var(--wide) - 26px, (var(--high) - var(--sheet) - var(--head) - var(--row) - var(--strip) - 18px) * 1.3333 + 12px);
+  padding: 0; overflow: hidden; grid-template: var(--head) auto var(--row) minmax(0, 1fr) / minmax(0, 1fr);
+  padding-top: var(--safe-t);
+}
+.friends .bar { grid-area: 1 / 1; padding: 6px calc(8px + var(--safe-r)) 0 calc(8px + var(--safe-l)); }
+.desk { grid-area: 2 / 1; display: grid; place-items: center; }
+.desk .photo { width: var(--print); }
+.friends .rooms { grid-area: 3 / 1; align-items: center; gap: 8px; padding: 7px 4px 0; }
+.friends .sheet { grid-area: 4 / 1; }
+.icon.photos { width: 25px; height: 25px; margin: 0 2px 0 3px; --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.500h18v15H3zM3.500 16l5-5 4 4 2.500-2.500 5.500 5M15.500 8.600v.1'/%3E%3C/svg%3E"); }
+
+.friends .room { position: relative; background: linear-gradient(#fff, var(--pale)); }
+.friends .room[aria-pressed="true"] { background: linear-gradient(var(--light), var(--tint)); box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--line); }
+.friends .room.locked { background: #b9cde2; }
+.faces { position: absolute; inset: 0; display: grid; border-radius: 12px; overflow: hidden; }
+.faces i { position: relative; overflow: hidden; }
+.faces img { position: absolute; width: 200%; max-width: none; left: -87%; top: -30%; }
+[data-with="all"] .faces { grid-template: 1fr 1fr / 1fr 1fr; }
+.locked .faces img { width: 124%; left: -12%; top: -15%; filter: brightness(0) opacity(.36); }
+.friends .room.whole::after, .friends .room.fresh::after { content: ""; position: absolute; right: -8px; top: -9px; width: 24px; height: 24px; background: url("./assets/game/star.webp") center / contain no-repeat; }
+.friends .room.fresh::after { right: -5px; top: -6px; width: 16px; height: 16px; border-radius: 50%; border: 3px solid #fff; background: #f2541d; box-shadow: 0 0 0 2px var(--line); }
+
+.rule { display: flex; align-items: center; gap: 8px; }
+.rule .sign { flex: none; width: 34px; height: 34px; border-width: 2px; box-shadow: 0 0 0 2px var(--deep); }
+.friends .sheet .note { font-size: 14px; }
+.friends .told h3 + p { margin-top: 5px; }
+.friends .kicker { color: var(--deep); }
+.friends.away .tutor { filter: grayscale(.7) opacity(.6); }
+/* Two of them stand side by side, also where the last one would have a line of its own in the house. */
+.friends .sheet .pair .btn:nth-child(n) { grid-column: auto; min-height: 50px; padding-inline: 4px; font-size: clamp(15px, 4.6vw, 19px); }
+
+/* ---- Panels ---------------------------------------------------------------------------------- */
+
+.together { padding-top: 14px; }
+.together .photo { --strip: 26px; margin-bottom: 9px; }
+.together .which { font-size: 14px; }
+.together h2 { font-size: 32px; }
+/* The result or the finished room lies behind it, and has been read. */
+#joinDialog::backdrop { background: #0a2a5cf2; }
+#joinDialog h2 { font-size: 24px; }
+#joinDialog .rule { justify-content: center; margin-top: 8px; font-size: 15px; line-height: 1.35; text-align: left; }
+
+/* ---- The title -------------------------------------------------------------------------------- */
+
+/* The third way to play is a gift of the other two: a lower card below them, as wide as both. */
+.mode.wide { grid-column: 1 / -1; grid-template: "name go" auto "news go" auto / minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 9px; padding: 5px 7px 9px; }
+.mode.wide h2 { grid-area: name; align-self: end; }
+.mode.wide p { grid-area: news; align-self: start; }
+.mode.wide .btn { grid-area: go; margin: 0; }
+
+/* ---- Sizes ------------------------------------------------------------------------------------- */
+
+@media (orientation: portrait) and (max-height: 620px) {
+  .friends { --sheet: 204px; --strip: 24px; --head: 52px; --row: 56px; }
+  .together .photo { --strip: 22px; }
+  .together h2 { font-size: 26px; }
+}
+@media (orientation: portrait) and (min-height: 740px) {
+  .friends { --sheet: 290px; --strip: 40px; --head: 62px; --row: 76px; }
+  .friends .sheet .note { font-size: 16px; }
+  .rule .sign { width: 40px; height: 40px; }
+  .together .photo { --strip: 32px; }
+}
+@media (orientation: portrait) and (min-width: 700px) {
+  .friends { --sheet: 250px; --strip: 54px; --head: 74px; --row: 100px; }
+  .friends .rooms { gap: 14px; }
+  .friends .sheet { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .friends .sheet .pair .btn:nth-child(n) { grid-column: 1 / -1; min-height: 60px; font-size: 24px; }
+  .mode.wide { padding: 9px 12px 13px; }
+}
+
+@media (orientation: landscape) {
+  /* The photo and the faces on the left, everything else on the right, as in the house. */
+  .friends {
+    --sheet: 0px; --head: 10px; --row: 60px; --strip: 26px;
+    --print: min(var(--wide) * .56, (var(--high) - var(--head) - var(--row) - var(--strip) - 12px) * 1.3333 + 12px);
+    grid-template: auto minmax(0, 1fr) var(--row) / calc(var(--print) + 24px + var(--safe-l)) minmax(0, 1fr); padding-bottom: var(--safe-b);
+  }
+  .friends .bar { grid-area: 1 / 2; padding-left: 0; }
+  .friends .sheet .pair .btn:nth-child(n) { font-size: clamp(14px, 1.9vw, 19px); }
+  .desk { grid-area: 1 / 1 / 3 / 2; padding: var(--head) 0 0 var(--safe-l); }
+  .friends .rooms { grid-area: 3 / 1; padding: 0 0 0 var(--safe-l); }
+  .friends .sheet { grid-area: 2 / 2 / 4 / 3; margin: 0 calc(8px + var(--safe-r)) 0 0; }
+
+  .together { width: min(var(--wide) - 24px, 780px, var(--high) * 1.9); padding-top: 14px; gap: 18px; }
+  .together .photo { flex: 0 0 52%; margin: 0; }
+}
+@media (orientation: landscape) and (min-height: 600px) {
+  .friends { --head: 18px; --row: 84px; --strip: 46px; }
+  .friends .rooms { gap: 12px; }
+  .friends .sheet .pair .btn:nth-child(n) { min-height: 62px; font-size: 21px; }
+  .friends .sheet .note { font-size: 17px; }
+  .rule .sign { width: 44px; height: 44px; }
+  .together .photo { --strip: 40px; }
+  .together .which { font-size: 18px; }
+}

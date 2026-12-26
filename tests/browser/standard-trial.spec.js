@@ -6,7 +6,7 @@ test("opt-in 9×9 star-density comparison preserves real mobile play and beginne
   await page.emulateMedia({reducedMotion:"reduce"});
   for(const width of [320,390]) for(const [index,starCount,target] of [[9,9,5],[10,7,4],[11,9,4],[12,9,4]]){
     await page.setViewportSize({width,height:844});
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator(".cell")).toHaveCount(49);
     await page.locator("#localMode").click();
     await expect(page.locator("#layout")).toHaveValue("0");
@@ -50,7 +50,7 @@ test("opt-in 9×9 star-density comparison preserves real mobile play and beginne
 for(const width of [390,1440]) test(`star shift trial CPU and restart at ${width}px`,async({page})=>{
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.setViewportSize({width,height:844});
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#settings").click();
   await page.locator("#layout").selectOption("12");
   await page.locator("#cpuLevel").selectOption("greedy");

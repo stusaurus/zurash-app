@@ -6,8 +6,10 @@ export default defineConfig({
   reporter: [["list"], ["html", { open: "never" }]],
   use: { baseURL: "http://127.0.0.1:8080", trace: "retain-on-failure" },
   webServer: {
-    command: "python3 -m http.server 8080",
+    // GitHub's Intel Macs take half a minute to start it, hence the time limit.
+    command: "python3 tests/browser/server.py 8080",
     url: "http://127.0.0.1:8080",
+    timeout: 180000,
     reuseExistingServer: false,
   },
   projects: [

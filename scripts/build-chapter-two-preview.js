@@ -21,7 +21,7 @@ for(const file of pages){
  fs.copyFileSync(path.join(source,file),path.join(output,file));
 }
 // Preserve the board research landing without making it the first screen.
-fs.renameSync(path.join(output,'index.html'),path.join(output,'legacy-duel.html'));
+fs.renameSync(path.join(output,'match-lab.html'),path.join(output,'legacy-duel.html'));
 const cover=String.raw`<!doctype html>
 <html lang="ja">
 <head>

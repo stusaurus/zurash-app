@@ -2,7 +2,7 @@ name: Triken result reactions
 on:
   pull_request:
     paths:
-      - "index.html"
+      - "match-lab.html"
       - "src/app.js"
       - "style.css"
       - "tests/browser/result-reactions.spec.js"

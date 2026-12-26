@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';import fs from 'node:fs';
 import {apply,actions,successors} from '../../src/engine.js';
 const fixture=JSON.parse(fs.readFileSync(new URL('../../reports/route-tactic.json',import.meta.url))).fixture;
 test('challenge worker finds the certified win within watchdog budget',async({page},info)=>{
- await page.goto('/');
+ await page.goto('/match-lab.html');
  const result=await page.evaluate(({state,history})=>new Promise((resolve,reject)=>{
   const start=performance.now(),w=new Worker('/src/cpu-worker.js',{type:'module'});
   const timer=setTimeout(()=>{w.terminate();reject(Error('CPU exceeded 6-second watchdog'));},6000);

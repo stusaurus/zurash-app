@@ -7,7 +7,14 @@ import {fileURLToPath} from 'node:url';
 const DEFAULT_ROOT=fileURLToPath(new URL('../',import.meta.url));
 const STATIC_DIRECTORIES=['src','assets','data'];
 const REQUIRED=[
- 'index.html','adventure.html','chapter-two.html','duel-boss.html',
+ 'index.html','game.css','house.css','friends.css','src/game/main.js','src/cpu-worker.js',
+ 'src/game/story.js','src/game/friends.js','src/puzzle/house.js','src/house-scenes.js',
+ 'data/friends/friends-v1.json','assets/game/photo-all.webp','assets/game/photo-ice.webp',
+ 'assets/game/rink.webp','assets/game/rinks/rink-4x4.webp',
+ 'assets/game/logo.webp','assets/game/title-tall.webp','assets/game/title-wide.webp',
+ 'assets/game/world-tall.webp','assets/game/world-wide.webp',
+ 'assets/game/zurash-rounded-900.woff2',
+ 'match-lab.html','adventure.html','chapter-two.html','duel-boss.html',
  'chapter-two-review.html','style.css','adventure.css','expedition.css',
  'src/adventure.js','src/chapter-fun-lab.js','src/boss-duel.js',
  'src/boss-cpu-worker.js','src/puzzle/cpu-encounter.js',

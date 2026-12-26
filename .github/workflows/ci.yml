@@ -27,6 +27,12 @@ jobs:
       - run: PAIRS=1 MAX_PLIES=20 SEED_OFFSET=9000071 RNG_MODE=worker MATCHUPS=route/legacy-strong REPORT=/tmp/route-smoke.json npm run quality:study
       - run: npm run quality:replay -- /tmp/route-smoke.json
   browsers:
+    # Shared out, because all of them on one computer take more than an hour.
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, webkit, iphone-webkit]
+        part: [1, 2]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -35,12 +41,26 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
-      - run: npx playwright test
+        timeout-minutes: 10
+      - run: npx playwright test --project=${{ matrix.project }} --shard=${{ matrix.part }}/2 --grep-invert @alone
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: browser-qa
+          name: browser-qa-${{ matrix.project }}-${{ matrix.part }}
           path: |
             playwright-report/
             test-results/
           retention-days: 14
+  reaction-time:
+    # A tap has to show within a tenth of a second. That can only be measured while nothing else runs.
+    # A machine that stands still for a moment can only make it look slower than it is: the best of three counts.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+        timeout-minutes: 10
+      - run: npx playwright test --project=chromium --grep @alone --workers=1 --retries=2 --trace off

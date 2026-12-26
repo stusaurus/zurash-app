@@ -5,7 +5,7 @@ import {initial, actions} from '../../src/engine.js';
 test('A〜Eの実Workerは両先手で合法手を返し、UIから対戦できる', async ({page}) => {
   test.setTimeout(120000);
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.goto('/');
+  await page.goto('/match-lab.html');
   for (let layout=4;layout<=8;layout++) for (const starter of [0,1]) {
     const state=initial(layout,starter), legal=actions(state);
     const response=await page.evaluate(s=>new Promise((resolve,reject)=>{
@@ -39,7 +39,7 @@ for(const failure of ['error','timeout']) test(`大盤面Worker ${failure}後も
       terminate(){}
     };
   },failure);
-  await page.goto('/');await page.locator('#settings').click();
+  await page.goto('/match-lab.html');await page.locator('#settings').click();
   await page.locator('#layout').selectOption('8');await page.locator('#starter').selectOption('1');await page.locator('#start').click();
   await expect(page.locator('#turnCount')).toHaveText('2手目',{timeout:15000});
   await expect(page.locator('#cpuRecovery')).toBeVisible();

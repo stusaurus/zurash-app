@@ -1,0 +1,66 @@
+name: Finished game on Apple WebKit
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "game.css"
+      - "house.css"
+      - "friends.css"
+      - "assets/game/**"
+      - "data/**"
+      - "src/*.js"
+      - "src/game/**"
+      - "src/puzzle/**"
+      - "tests/browser/feel.spec.js"
+      - "tests/browser/fingers.js"
+      - "tests/browser/finished-game.spec.js"
+      - "tests/browser/friends-page.js"
+      - "tests/browser/friends.spec.js"
+      - "tests/browser/game-page.js"
+      - "tests/browser/match-page.js"
+      - "tests/browser/stage-page.js"
+      - "tests/browser/stages-and-house.spec.js"
+      - ".github/workflows/finished-game.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: finished-game-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apple-webkit:
+    # WebKit for Linux, which ci.yml uses, draws with another graphics library.
+    # On a Mac it draws the way Safari does, so this comes closest to an iPhone.
+    # An Intel Mac, because GitHub often has none of the newer ones (macos-latest) left
+    # and gives up on a job that has waited for a quarter of an hour. Both are free here.
+    # Shared out, because one of them once stood still in the middle of all the tests, and two
+    # at a time, because the third one waited for a Mac until GitHub gave up on it.
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - project: webkit
+            part: 1/1
+          - project: iphone-webkit
+            part: 1/2
+          - project: iphone-webkit
+            part: 2/2
+    runs-on: macos-15-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Install WebKit
+        run: npx playwright install webkit
+        timeout-minutes: 8
+      - name: Play the finished game
+        run: npx playwright test tests/browser/feel.spec.js tests/browser/finished-game.spec.js tests/browser/friends.spec.js tests/browser/stages-and-house.spec.js --project=${{ matrix.project }} --shard=${{ matrix.part }} --workers=2 --grep-invert @alone --trace off
+      # How soon something happens can only be measured while nothing else runs. These Macs stand still now
+      # and then, which can only make it look slower than it is: the best of three counts.
+      - name: Measure how soon it answers
+        if: ${{ !cancelled() }}
+        run: npx playwright test tests/browser/feel.spec.js tests/browser/finished-game.spec.js tests/browser/friends.spec.js tests/browser/stages-and-house.spec.js --project=${{ matrix.project }} --shard=${{ matrix.part }} --workers=1 --retries=2 --grep @alone --trace off
