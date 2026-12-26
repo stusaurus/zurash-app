@@ -144,10 +144,10 @@ test("the hearth and the stove answer when they are touched", async ({ page }) =
   await open(page, record(finished()));
   await page.locator("#storyButton").click();
   await houseShown(page);
-  for (const [room, name] of [["living", HOUSE_WORDS.touch.fire], ["kitchen", HOUSE_WORDS.touch.stove]]) {
+  for (const [room, kind] of [["living", "fire"], ["kitchen", "stove"]]) {
     await page.locator(`.room[data-room="${room}"]`).click();
-    const button = page.getByRole("button", { name });
-    await expect(page.locator("#housePicture .life .light").first()).toBeAttached();
+    const button = page.getByRole("button", { name: HOUSE_WORDS.touch[kind] });
+    await expect(page.locator(`#housePicture .life .light.${kind}`)).toBeAttached();
     expect(await button.evaluate((button) => {
       const count = () => document.querySelector("#housePicture .life").getAnimations({ subtree: true }).filter((one) => !(one instanceof CSSAnimation)).length;
       const before = count();
