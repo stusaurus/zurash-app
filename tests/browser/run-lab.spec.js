@@ -108,6 +108,25 @@ test("the house comes into sight only on the last piece of the way, and stands s
   }
 });
 
+test("the great leap has poses of its own: up, high above, down, and glad to be home", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("zurash-run-try-v1", JSON.stringify({ road: 0, learnt: true })));
+  await open(page);
+  const poses = await page.evaluate(() => {
+    window.requestAnimationFrame = () => 0;
+    const { run } = window, { state } = run, seen = [];
+    for (let i = 0; i < 9000 && state.z < state.course.ramp - 1; i++) run.step(1 / 60, false);
+    for (let i = 0; i < 260; i++) {
+      run.step(1 / 60);
+      const last = seen.at(-1), { name } = run.scene.pose;
+      if (last?.name === name) last.many++;
+      else seen.push({ name, many: 1 });
+    }
+    return seen.filter(({ name }) => name !== "glide" && name !== "sit");
+  });
+  expect(poses.map(({ name }) => name)).toEqual(["rise", "soar", "touch", "glad"]);
+  for (const { name, many } of poses) expect(many, name).toBeGreaterThan(14); // Long enough to be seen.
+});
+
 test("whatever is heard at the same time, nothing crackles, and the tune is louder than the wind", async ({ page }) => {
   await open(page);
   const heard = await page.evaluate(async () => {

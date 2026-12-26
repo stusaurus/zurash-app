@@ -2,7 +2,7 @@
 
     python3 prototypes/run/make-art.py     (needs Pillow, NumPy and OpenCV)
 
-Triken from behind comes from reports/run/back.webp, what stands on the ice from reports/run/things.webp, the sky and
+Triken from behind comes from reports/run/back.webp and back-leap.webp, what stands on the ice from reports/run/things.webp, the sky and
 the mountains from reports/run/way.webp, firs and the house from the paintings of the house.
 """
 from pathlib import Path
@@ -21,10 +21,11 @@ def keep(image, name, quality=88):
     print(name, image.size, (OUT / f"{name}.webp").stat().st_size // 1024, "KB")
 
 
-def triken():
-    sheet = Image.open(ROOT / "reports/run/back.webp").convert("RGBA")
+def triken(sheet, names, box, size, larger=(1, 1, 1, 1)):
+    """larger: how much, so that the head is as wide in all the pictures. box: the square they all stand in; size: that of the file."""
+    sheet = Image.open(ROOT / "reports/run" / sheet).convert("RGBA")
     half = sheet.width // 2
-    for index, name in enumerate(("glide", "lean", "jump", "sit")):
+    for index, name in enumerate(names):
         x, y = index % 2 * half, index // 2 * half
         one = np.array(sheet.crop((x, y, x + half, y + half)))
         alpha = one[..., 3].astype(float)
@@ -36,10 +37,11 @@ def triken():
         one[..., 3] = np.where(near > 0, alpha, 0).astype(np.uint8)
         figure = Image.fromarray(one)
         # All four on the same square, with their feet on its lower edge.
-        left, top, right, bottom = figure.getbbox()
-        square = Image.new("RGBA", (560, 560))
-        square.alpha_composite(figure.crop((left, top, right, bottom)), ((560 - (right - left)) // 2, 560 - (bottom - top)))
-        keep(square.resize((400, 400), Image.LANCZOS), name)
+        figure = figure.crop(figure.getbbox())
+        if larger[index] != 1: figure = figure.resize([round(side * larger[index]) for side in figure.size], Image.LANCZOS)
+        square = Image.new("RGBA", (box, box))
+        square.alpha_composite(figure, ((box - figure.width) // 2, box - figure.height))
+        keep(square.resize((size, size), Image.LANCZOS), name)
 
 
 def outlined(picture, outline):
@@ -262,7 +264,8 @@ def others():
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    triken()
+    triken("back.webp", ("glide", "lean", "jump", "sit"), 560, 400)
+    triken("back-leap.webp", ("rise", "soar", "touch", "glad"), 700, 500, (1.28, 1.23, 1.24, 1.29))
     home()
     things()
     pieces()

@@ -1,6 +1,6 @@
 // The picture of the way home: one canvas, seen from behind Triken.
 // Places are given in cells: x from the middle of the road, y up from the ice, z along the road.
-import { LANES, LEAP, RAMP, flightAt, wallAt } from "./skate.js";
+import { FLIGHT, LANES, LEAP, RAMP, flightAt, wallAt } from "./skate.js";
 
 const HALF = LANES / 2;
 const HIGH = 1.02;
@@ -18,7 +18,7 @@ const load = (url) => new Promise((done, fail) => {
   image.onerror = () => fail(Error(url));
   image.src = url;
 });
-const NAMES = ["glide", "lean", "jump", "sit", "fir-cold", "fir-warm", "sky", "peaks", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman", "pieces", "ramp"];
+const NAMES = ["glide", "lean", "jump", "sit", "rise", "soar", "touch", "glad", "fir-cold", "fir-warm", "sky", "peaks", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman", "pieces", "ramp"];
 export async function openPictures() {
   return Object.fromEntries(await Promise.all(NAMES.map(async (name) => [name, await load(new URL(`./art/${name}.webp`, import.meta.url))])));
 }
@@ -487,7 +487,8 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     c.globalAlpha = 1;
   }
 
-  const heightOf = (star) => star.air ? star.air + 0.75 : star.high ? 1.25 : 0.4;
+  /** Those of the great leap hang where Triken holds up its hands. */
+  const heightOf = (star) => star.air ? star.air + 1.75 : star.high ? 1.25 : 0.4;
   function drawStar(star, z, time) {
     const x = star.lane - 2, s = scaleAt(z), high = heightOf(star);
     const beat = Math.sin(time * 4 + star.row * 0.7);
@@ -551,14 +552,27 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
 
   // ---- Triken ------------------------------------------------------------------------------------------------
 
+  /** The pictures of the great leap are painted on a larger square: with arms and legs stretched out Triken needs more room. */
+  const ROOMY = { rise: 1.25, soar: 1.25, touch: 1.25, glad: 1.25 };
+  function poseOf(run, time, air) {
+    if (run.down > 0) return "sit";
+    if (run.flight === "air") return run.z < run.course.ramp + RAMP.long + FLIGHT.long * 0.36 ? "rise" : "soar";
+    if (run.done) return "glad";
+    if (run.flight === "over" && !air && (pose.name === "soar" || (pose.name === "touch" && time - pose.since < 0.5))) return "touch";
+    return air ? "jump" : run.dir ? "lean" : "glide";
+  }
   const pose = { name: "glide", since: 0, tilt: 0, squash: 0, flip: 1, stride: 0, stroke: 0 };
   function drawTriken(run, time) {
     const z = run.z, s = scaleAt(z), x = run.x - 2;
     const X = px(x, z, s), ground = py(0, z, s), size = s * 1.72;
     const way = run.flight === "ramp" ? flightAt(run.course, z) : 0; // The ramp is no air.
     const air = run.y;
-    const name = run.down > 0 ? "sit" : air - way > 0.02 ? "jump" : run.dir ? "lean" : "glide";
-    if (name !== pose.name) Object.assign(pose, { name, since: time });
+    const name = poseOf(run, time, air - way > 0.02);
+    if (name !== pose.name) {
+      if (name === "soar" || name === "glad") pose.squash = -0.8; // It opens with a swing.
+      Object.assign(pose, { name, since: time });
+    }
+    const since = time - pose.since;
     // From one leg to the other.
     const stride = Math.sin(pose.stride);
     let flip = 1, tilt = 0, hop = 0;
@@ -569,10 +583,15 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     } else if (name === "lean") {
       flip = run.dir;
       tilt = run.dir * 0.2;
-    } else if (name === "jump") tilt = run.flight ? Math.sin((time - pose.since) * 3.4) * 0.16 : run.rise * 0.014 + (run.dir || 0) * 0.2;
-    else {
+    } else if (name === "jump") tilt = run.rise * 0.014 + (run.dir || 0) * 0.2;
+    else if (name === "rise") tilt = (run.x - 2) * -0.12; // Towards the middle, where the gate is.
+    else if (name === "soar") tilt = Math.sin(since * 3.6) * 0.1;
+    else if (name === "touch") tilt = 0;
+    else if (name === "glad") {
+      tilt = Math.sin(since * 7) * 0.05;
+      hop = calm ? 0 : Math.abs(Math.sin(since * 7)) * 0.16 * clamp(1.6 - since * 0.5);
+    } else {
       // Bounces off and lands on its seat.
-      const since = time - pose.since;
       hop = Math.max(0, Math.sin((since / 0.34) * Math.PI)) * 0.5 * Math.exp(-since * 4.5);
       tilt = Math.sin(time * 9) * 0.07 * clamp(run.down * 2);
     }
@@ -581,7 +600,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     const wide = 1 + pose.squash * 0.24, tall = 1 - pose.squash * 0.26 + (name === "jump" ? 0.04 + clamp(run.rise / LEAP) * 0.12 : 0);
 
     shadow(x, z, s, 0.62 * (1 - clamp(air * 0.26, 0, 0.6)), 0.42 * (1 - clamp(air * 0.26, 0, 0.75)));
-    const image = pictures[name];
+    const image = pictures[name], room = size * (ROOMY[name] ?? 1);
     const put = (turn, alpha) => {
       c.save();
       c.translate(X, ground - (air + hop) * s * turn);
@@ -589,7 +608,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       c.rotate(pose.tilt);
       c.scale(flip * wide, tall);
       c.globalAlpha = alpha;
-      c.drawImage(image, -size / 2, -size * 0.985, size, size);
+      c.drawImage(image, -room / 2, size * 0.015 - room, room, room);
       c.restore();
       c.globalAlpha = 1;
     };
