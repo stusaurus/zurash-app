@@ -131,7 +131,8 @@ export function createPassage({ calm, skater }) {
         landing = setTimeout(() => { arrived(next); sweep.hidden = true; }, LONGEST);
       }
       if (unseen) for (const one of next.getAnimations()) one.currentTime = age();
-      else withNextPicture([...screens, ...(across ? [sweep] : [])]);
+      // Only what begins now: a screen that is still going from before would start all over again.
+      else withNextPicture([...(old ? [old] : []), next, ...(across ? [sweep] : [])]);
     },
     /** Milliseconds until the screen that has been shown last can be seen. */
     get rest() { return calm() ? 0 : Math.max(0, SWEEP * IN_SIGHT - age()); },

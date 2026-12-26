@@ -1869,10 +1869,12 @@ for (const [when, ms] of [["before the snow hides everything", 100], ["as soon a
       const $ = (one) => document.querySelector(one);
       const strengths = [];
       for (let round = 0; round < 3; round++) {
+        const shown = new Promise((done) => new MutationObserver((_, watch) => {
+          if (!$("#house").hidden) watch.disconnect(), done();
+        }).observe($("#house"), { attributeFilter: ["hidden"] }));
         $("#storyButton").click();
-        await until(() => !$("#house").hidden);
-        // The next picture has set the movements going.
-        await until(() => $(".cloud").getAnimations()[0]?.currentTime > 0);
+        await shown;
+        await new Promise(requestAnimationFrame); // This picture sets the movements going.
         for (const one of [$("#title"), $("#house"), ...$(".sweep").children].flatMap((each) => each.getAnimations())) one.currentTime = ms;
         $("#houseBack").click();
         await until(() => !$("#title").hidden);
@@ -2010,10 +2012,11 @@ test("a long slide leaves fading pictures behind and shakes the rink a little, a
     const cells = Math.max(Math.abs(to % 7 - from % 7), Math.abs(Math.floor(to / 7) - Math.floor(from / 7)));
     seen[dir] = { cells, ...await page.evaluate(async (dir) => {
       const board = document.querySelector("#board");
+      let shaken = 0;
+      board.animate = (...how) => { shaken++; return Element.prototype.animate.apply(board, how); };
       document.querySelector(`#board .stop[data-dir="${dir}"]`).click();
       const echoes = document.querySelectorAll("#board .echo").length;
-      let shaken = 0;
-      await until(() => (shaken ||= board.getAnimations().length, !busy()));
+      await until(() => !busy());
       await until(() => !document.querySelector("#board .echo"));
       return { echoes, shaken };
     }, dir) };
