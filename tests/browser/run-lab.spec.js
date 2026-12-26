@@ -75,6 +75,39 @@ test("the ice does not flicker when a line on it passes below us", async ({ page
   expect(Math.max(...jumps), light.map((v) => v.toFixed(0)).join(" ")).toBeLessThan(25);
 });
 
+test("the house comes into sight only on the last piece of the way, and stands still there", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  for (const road of [0, 1, 2]) {
+    await page.addInitScript((road) => localStorage.setItem("zurash-run-try-v1", JSON.stringify({ road, learnt: true })), road);
+    await open(page);
+    const seen = await page.evaluate(() => {
+      window.requestAnimationFrame = () => 0;
+      const { run } = window, { state } = run, { length } = state.course;
+      const at = (z) => {
+        // Everything else at rest: in the middle of the way, on the ice.
+        Object.assign(state, { z, x: 2, lane: 2, dir: 0, y: 0, flight: z > state.course.ramp ? "over" : null, speed: 9, down: 0, wish: null });
+        run.step(1 / 600);
+        const { house, size } = run.scene;
+        return { left: length - z, house: house && { x: house.X / size.W, wide: house.wide / size.W } };
+      };
+      const places = [];
+      for (let z = 1; z < length - 60; z += 9) places.push(at(z));
+      for (let z = length - 60; z < length - 1; z += 0.5) places.push(at(z));
+      return places;
+    });
+    const first = seen.findIndex((one) => one.house), last = seen.slice(first);
+    expect(first, `road ${road}`).toBeGreaterThan(0);
+    // Early enough to be seen from the ramp, and not before.
+    expect(seen[first].left).toBeGreaterThan(30);
+    expect(seen[first].left).toBeLessThan(45);
+    last.forEach(({ left, house }, i) => {
+      expect(Math.abs(house.x - 0.5), `road ${road}, ${left} before the end`).toBeLessThan(0.004);
+      if (i) expect(house.wide, `road ${road}, ${left} before the end`).toBeGreaterThan(last[i - 1].house.wide);
+    });
+    expect(last[0].house.wide).toBeLessThan(0.25);
+  }
+});
+
 test("whatever is heard at the same time, nothing crackles, and the tune is louder than the wind", async ({ page }) => {
   await open(page);
   const heard = await page.evaluate(async () => {

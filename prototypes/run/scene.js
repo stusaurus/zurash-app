@@ -164,11 +164,18 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
 
   let from = 0, sideways = 0; // Where we are.
   let bendA = 0, bendB = 0, hill = 0;
-  /** The road winds and rises, but never where Triken is. */
-  const winding = (z) => 7.5 * Math.sin(z / 31) + 4.5 * Math.sin(z / 13.7 + 2);
-  const slope = (z) => (7.5 / 31) * Math.cos(z / 31) + (4.5 / 13.7) * Math.cos(z / 13.7 + 2);
-  const rising = (z) => 0.95 * Math.sin(z / 19 + 1);
-  const climb = (z) => (0.95 / 19) * Math.cos(z / 19 + 1);
+  /** The road winds and rises, but never where Triken is. Its last piece is straight and level: there the house stands, and must not sway. */
+  let straight = Infinity;
+  const CALM = 40; // Over so many rows it grows calm.
+  const left = (z) => clamp((straight - z) / CALM);
+  const bent = (z) => left(z) ** 2 * (3 - 2 * left(z)); // How much of the winding is left, and how fast it goes.
+  const unbending = (z) => (-6 * left(z) * (1 - left(z))) / CALM;
+  const waves = (z) => 7.5 * Math.sin(z / 31) + 4.5 * Math.sin(z / 13.7 + 2);
+  const swell = (z) => 0.95 * Math.sin(z / 19 + 1);
+  const winding = (z) => waves(z) * bent(z);
+  const slope = (z) => ((7.5 / 31) * Math.cos(z / 31) + (4.5 / 13.7) * Math.cos(z / 13.7 + 2)) * bent(z) + waves(z) * unbending(z);
+  const rising = (z) => swell(z) * bent(z);
+  const climb = (z) => (0.95 / 19) * Math.cos(z / 19 + 1) * bent(z) + swell(z) * unbending(z);
   function look(z, x) {
     from = z - eye;
     sideways = x;
@@ -258,7 +265,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     // So does the light of the house.
     c.globalCompositeOperation = "source-over";
     if (lit) {
-      c.globalAlpha = 0.85;
+      c.globalAlpha = 0.85 * lit.shown;
       c.drawImage(lights.home, lit.X - lit.wide * 0.42, lit.ground - lit.wide * 0.55, lit.wide * 0.84, lit.wide * 1.7);
       c.globalAlpha = 1;
     }
@@ -706,18 +713,19 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
 
   // ---- The house at the end -----------------------------------------------------------------------------------------
 
+  /** It comes out of the dark when the last piece of the way begins, and stands as firmly as everything else on it. */
+  const HOME = 7.5; // So many rows behind the end of the way.
   function drawHouse(run, time) {
-    const z = run.course.length + 7.5, away = Math.max(1, z - from);
-    // One sees it from the very beginning, though it is far away.
-    const seen = Math.min(away, 26 + (away - 26) * 0.16);
-    const s = focus / seen;
-    const X = W / 2 + (ahead(Math.min(z, from + eye + FAR)) * 0.92 - sideways) * (away > 26 ? focus / Math.min(away, 60) : s);
-    const ground = away > FAR + eye ? rows.at(-1).y : py(0, z, focus / away);
+    const z = run.course.length + HOME, s = scaleAt(z), shown = clamp((FAR - 2 - (z - run.z)) / 7);
+    if (!shown) return;
+    const X = px(0, z, s), ground = py(0, z, s);
     const wide = s * 9.6, high = (wide * pictures.house.height) / pictures.house.width;
-    light("lamp", X, ground - high * 0.4, wide * 2.6, 0.42 + 0.05 * Math.sin(time * 2));
+    light("lamp", X, ground - high * 0.4, wide * 2.6, (0.42 + 0.05 * Math.sin(time * 2)) * shown);
+    c.globalAlpha = shown;
     c.drawImage(pictures.house, X - wide / 2, ground - high * 0.96, wide, high);
-    light("lamp", X - wide * 0.06, ground - high * 0.3, wide * 0.9, 0.3 + 0.04 * Math.sin(time * 5));
-    lit = { X, ground, wide };
+    c.globalAlpha = 1;
+    light("lamp", X - wide * 0.06, ground - high * 0.3, wide * 0.9, (0.3 + 0.04 * Math.sin(time * 5)) * shown);
+    lit = { X, ground, wide, shown };
   }
 
   // ---- One picture ---------------------------------------------------------------------------------------------------------
@@ -756,6 +764,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     view.flash *= Math.exp(-dt * 11);
     view.zoom += (1 - view.zoom) * soon(8);
     view.roll += ((calm ? 0 : -run.dir * (0.02 + quick * 0.018)) - view.roll) * Math.min(1, dt * 8);
+    straight = run.course.length + HOME - FAR - 2; // From where the house can be seen, all of the way to it is straight.
     look(run.z, view.x);
     layOut();
     moveBits(dt);
@@ -773,9 +782,8 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     c.fillStyle = "#07134c";
     c.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 0.4);
     c.drawImage(backdrop, (W - backdrop.width) / 2 + drift, last.y - backdrop.height * 0.95);
-    const there = run.course.length + 7.5 - from > FAR + 2;
-    if (there) drawHouse(run, time);
     drawRoad(run, time);
+    lit = null;
 
     if (!calm) drawDrifts(dt, run.speed, quick, time);
 
@@ -785,7 +793,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     const end = Math.min(rows.at(-1).z, course.length + 40);
     let triken = false;
     for (let row = end; row >= rows[0].z; row--) {
-      if (!there && row === course.length + 7) drawHouse(run, time);
+      if (row === course.length + 7) drawHouse(run, time);
       if (row === course.ramp + RAMP.long - 1) ramp(course, time); // All of it at once, before whoever is on it.
       if (!triken && row + 0.5 < run.z) {
         drawBits(true, run.z);
@@ -907,5 +915,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       for (let i = 0; i < 7; i++) fly("spark", x + spread(0.2), y, z + 0.2, { vx: spread(2.4), vy: 0.6 + Math.random() * 2.4, vz: 7 + spread(2), size: 0.09, life: 0.4, pull: 4 });
     },
     get size() { return { W, H, cell }; },
+    /** Where the house is in the picture, once it can be seen. */
+    get house() { return lit; },
   };
 }
