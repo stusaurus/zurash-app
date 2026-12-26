@@ -442,6 +442,38 @@ test("the ice breaks in order, and what is broken can be played again for nothin
   await onStage(page, "orange", 3);
 });
 
+test("nothing of the photo peeps out beside the ice, whatever the screen", async ({ page }) => {
+  // A photo in a colour that is nowhere else.
+  await page.route("**/photo-orange.webp", (route) => route.fulfill({ contentType: "image/svg+xml",
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="720"><rect width="960" height="720" fill="#f0f"/></svg>' }));
+  await visit(page, together(1));
+  await page.addStyleTag({ content: ".rims, .shard b { display: none !important; }" });
+  for (const size of EVERY_SIZE) {
+    await resize(page, size);
+    const box = await page.locator("#photo .view").boundingBox();
+    const clip = { x: Math.floor(box.x) - 3, y: Math.floor(box.y) - 3, width: Math.ceil(box.width) + 7, height: Math.ceil(box.height) + 7 };
+    const picture = (await page.screenshot({ clip })).toString("base64");
+    const [seen, corner] = await page.evaluate(async ([data, across]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const paint = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height }).getContext("2d");
+      paint.drawImage(image, 0, 0);
+      const { data: all } = paint.getImageData(0, 0, image.width, image.height);
+      // Along its four sides only.
+      const rim = 8 * image.width / across, bare = [];
+      for (let i = 0; i < all.length; i += 4) {
+        const [x, y] = [(i / 4) % image.width, Math.floor(i / 4 / image.width)];
+        const outside = Math.min(x, y, image.width - x, image.height - y) < rim;
+        if (outside && all[i] > 200 && all[i + 1] < 60 && all[i + 2] > 200) bare.push([x, y]);
+      }
+      return [bare.length, bare[0]];
+    }, [picture, clip.width]);
+    // Where two pieces of ice meet there may be a point or two.
+    expect(seen, `${size.slice(0, 2).join("×")}, first at ${corner}`).toBeLessThan(20);
+  }
+});
+
 test("a whole photo is there to be looked at, until its stages are wanted again", async ({ page }) => {
   await visit(page, together(2, { orange: 8, blue: 1 }));
   await tab(page, "orange").click();

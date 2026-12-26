@@ -62,7 +62,8 @@
 
 .photo { width: 100%; padding: 6px 6px 0; border-radius: 9px; background: linear-gradient(#fff, #f3f8fd); box-shadow: 0 0 0 3px var(--line), 0 10px 20px #020a2e99; }
 .view { position: relative; aspect-ratio: 4 / 3; }
-.view > img { width: 100%; height: 100%; border-radius: 4px; }
+/* A little smaller than the ice, whose edges are rounded to whole points of the screen. */
+.view > img { width: 100%; height: 100%; -webkit-clip-path: inset(1px round 4px); clip-path: inset(1px round 4px); }
 .caption { overflow: hidden; height: var(--strip, 32px); font-weight: 900; font-size: calc(var(--strip, 32px) * .53); line-height: var(--strip, 32px); color: var(--deep); text-align: center; white-space: nowrap; }
 .shards, .rims { position: absolute; inset: 0; width: 100%; height: 100%; }
 .shard, .bit { position: absolute; background: url("./assets/game/photo-ice.webp") no-repeat; }
