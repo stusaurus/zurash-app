@@ -984,13 +984,20 @@ export function createBoard(root, { calm, sound, on }) {
     const light = document.createElement("div");
     light.className = "shine";
     light.innerHTML = "<i></i><b></b>";
-    root.append(light);
+    // Only the ice shines: a rink may lack a corner. From one cell to the next the line runs back to where it began.
+    const ice = [...Array(columns * rows).keys()].filter((cell) => !holes.has(cell));
+    const corner = (x, y) => `${x / columns * 100}% ${y / rows * 100}%`;
+    light.style.clipPath = `polygon(${ice.flatMap((cell) => {
+      const [x, y] = [column(cell), row(cell)];
+      return [[0, 0], [x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1], [x, y], [0, 0]].map((at) => corner(...at));
+    }).join()})`;
+    field.append(light);
     const [glow, streak] = light.children;
     Promise.all([
       run(glow, [{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: 620, easing: "ease-out" }),
       run(streak, [{ transform: "translateX(-100%)" }, { transform: "translateX(100%)" }], { duration: 620, easing: "ease-in-out" }),
     ]).then(() => light.remove());
-    for (let cell = 0; cell < columns * rows; cell++) if ((column(cell) + row(cell)) % 2 === 0)
+    for (const cell of ice) if ((column(cell) + row(cell)) % 2 === 0)
       spray.burst({ x: column(cell) + Math.random(), y: row(cell) + Math.random(), count: 2, shape: "flake", spread: 1.4, speed: 3.2, size: 0.17,
         pull: 1.5, drag: 1, spin: 3, life: 1.1, colors: ["#fff", "#2f9be6", "#1673c9"] });
   }

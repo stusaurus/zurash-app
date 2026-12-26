@@ -345,7 +345,7 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
 .piece[data-pose="stand"] [data-pose="stand"], .piece[data-pose="slide"] [data-pose="slide"], .piece[data-pose="push"] [data-pose="push"],
 .piece[data-pose="stop"] [data-pose="stop"], .piece[data-pose="win"] [data-pose="win"], .piece[data-pose="lose"] [data-pose="lose"] { visibility: visible; }
 /* The last star makes the whole rink shine. */
-.shine { position: absolute; inset: 3.5%; z-index: 5; overflow: hidden; border-radius: 6%; pointer-events: none; }
+.shine { inset: 0; z-index: 150; pointer-events: none; }
 .shine > * { position: absolute; inset: 0; }
 .shine i { background: radial-gradient(closest-side, #fffffff2, #d9f6ffb0 60%, #9fe3ff70); }
 .shine b { background: linear-gradient(115deg, transparent 30%, #ffffffe6 48%, #fff7c9e6 52%, transparent 70%); transform: translateX(-100%); }

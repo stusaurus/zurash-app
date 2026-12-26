@@ -2104,13 +2104,36 @@ test("snow sweeps over from one stage to the next as well, and never in calm mot
   expect(await onward()).toMatchObject({ snow: false, usable: true });
 });
 
+test("the last star makes all the ice shine, and nothing beside it where a corner is missing", async ({ page }) => {
+  await stage(page, 3);
+  await page.evaluate(() => {
+    new MutationObserver((_, watch) => {
+      const light = document.querySelector("#puzzleBoard .shine");
+      if (!light) return;
+      watch.disconnect();
+      light.style.pointerEvents = "auto";
+      const { left, top, width, height } = light.getBoundingClientRect();
+      const board = document.querySelector("#puzzleBoard");
+      const columns = Number(getComputedStyle(board).getPropertyValue("--columns"));
+      const size = width / columns;
+      window.lit = [...Array(columns * Math.round(height / size)).keys()].filter((cell) =>
+        document.elementsFromPoint(left + (cell % columns + 0.5) * size, top + (Math.floor(cell / columns) + 0.5) * size)
+          .some((one) => light.contains(one)));
+    }).observe(document.querySelector("#puzzleBoard"), { childList: true, subtree: true });
+  });
+  await player(page, false).solve(3);
+  await page.waitForFunction(() => window.lit);
+  const corner = [2, 3, 6, 7, 10, 11]; // Stage 3 is an L.
+  expect(await page.evaluate(() => window.lit)).toEqual([...Array(28).keys()].filter((cell) => !corner.includes(cell)));
+});
+
 test("the last star makes the whole rink shine, and nothing of it is left", async ({ page }) => {
   await stage(page, 1);
   const seen = await page.evaluate(async () => {
     const board = document.querySelector("#puzzleBoard");
     let lit = 0;
     new MutationObserver((changes) => { for (const { addedNodes } of changes) for (const one of addedNodes) if (one.className === "shine") lit++; })
-      .observe(board, { childList: true });
+      .observe(board, { childList: true, subtree: true });
     document.querySelector('#puzzleBoard .stop[data-dir="1"]').click();
     await until(() => document.querySelector("#clearDialog").open);
     await until(() => !document.querySelector("#puzzleBoard .shine, #puzzleBoard .gleam, #puzzleBoard .echo"));
