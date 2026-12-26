@@ -26,7 +26,7 @@ const BANK = 0.84;
 const PLACES = ["", ...COMPANY.map(({ color }) => color)];
 const nameOf = (color) => TEXT.names[rivalOf(color).id];
 
-export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, openSettings }) {
+export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, openSettings, unseen = () => 0 }) {
   const screen = $("puzzle");
   const room = screen.querySelector(".stage");
   const goal = $("goal");
@@ -333,6 +333,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
     const whose = attempt.stage.owners?.[attempt.stage.stars.indexOf(star)] ?? "";
     sound.play("star", nth);
     board.pose(who, "win", { ms: 900 });
+    board.cheer(who);
     face("win", 1200);
     if (nth) advice.news(company.together(nth + 1), "star", 1200);
     const place = goal.querySelector(`.stars i[data-star="${whose}"]:not(.won)`);
@@ -461,6 +462,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
     flipped = false;
     lay(arrange());
     offerMove();
+    board.enter(0, unseen());
   }
 
   /** At any moment: whatever is under way ends, and what was done last is taken back. */
@@ -583,7 +585,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
       board.pick(null);
       return true;
     },
-    /** Cleared, and about to say so. */
-    get finished() { return attempt !== null && isCleared(attempt); },
+    /** Cleared, and that has been said. The news that a panel has been closed can come late, when the next stage is already being played. */
+    get finished() { return attempt !== null && announced && isCleared(attempt); },
   };
 }

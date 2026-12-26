@@ -182,6 +182,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     const from = board.takeStar(cell);
     sound.play(player === 0 || match.mode === "pair" ? "star" : "theirs");
     board.pose(player, "win", { ms: 900 });
+    board.cheer(player);
     if (lesson) return null;
     advice.news(TEXT.match.star(nameOf(player)), "star");
     face(player, "win");

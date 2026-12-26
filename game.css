@@ -77,9 +77,26 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
 
 @keyframes enter { from { opacity: 0; } }
 @keyframes leave { to { opacity: 0; } }
+/* Halfway through a sweep one screen takes the place of the other, behind the snow. It can be used before it is seen. */
+.screen.arriving { animation: appear .46s linear both; }
+.screen.arrived { animation: none; }
+@keyframes appear { 0%, 49.9% { opacity: 0; } 50%, 100% { opacity: 1; } }
+@keyframes vanish { 0%, 49.9% { opacity: 1; } 50%, 100% { opacity: 0; } }
 .leaving { pointer-events: none; animation: leave .16s ease-in forwards; }
 .leaving * { pointer-events: none !important; }
 .screen.leaving { display: grid !important; }
+.screen.leaving.swept { animation: vanish .46s linear forwards; }
+.sweep { --edge: 34vmin; --far: calc(115vw + var(--edge)); position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; }
+.sweep.back { transform: scaleX(-1); }
+.cloud { position: absolute; inset: 0 -15vw; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='%23a9d8f5' stroke-width='6' stroke-linecap='round'%3E%3Cpath d='M50 14v72M19 32l62 36M81 32 19 68M50 26l-9-8M50 26l9-8M50 74l-9 8M50 74l9 8M29 38l-11 3M29 38l-3-11M71 62l11-3M71 62l3 11M71 38l3-11M71 38l11 3M29 62l-3 11M29 62l-11-3'/%3E%3Cpath transform='translate(130 118) scale(.8) rotate(12 50 50)' d='M50 14v72M19 32l62 36M81 32 19 68M50 26l-9-8M50 26l9-8M50 74l-9 8M50 74l9 8M29 38l-11 3M29 38l-3-11M71 62l11-3M71 62l3 11M71 38l3-11M71 38l11 3M29 62l-3 11M29 62l-11-3'/%3E%3Cpath transform='translate(150 20) scale(.42)' d='M50 14v72M19 32l62 36M81 32 19 68M50 26l-9-8M50 26l9-8M50 74l-9 8M50 74l9 8M29 38l-11 3M29 38l-3-11M71 62l11-3M71 62l3 11M71 38l3-11M71 38l11 3M29 62l-3 11M29 62l-11-3'/%3E%3Cpath transform='translate(34 150) scale(.5)' d='M50 14v72M19 32l62 36M81 32 19 68M50 26l-9-8M50 26l9-8M50 74l-9 8M50 74l9 8M29 38l-11 3M29 38l-3-11M71 62l11-3M71 62l3 11M71 38l3-11M71 38l11 3M29 62l-3 11M29 62l-11-3'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 56vmin 56vmin round, linear-gradient(90deg, #dff1fd, #cbe7f9 40%, #cbe7f9 60%, #dff1fd); animation: sweep .46s linear both; }
+.cloud::before, .cloud::after {
+  content: ""; position: absolute; top: -6vmin; bottom: 0; right: calc(100% - 1px); width: var(--edge);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 150'%3E%3Cg fill='%2386c9f0'%3E%3Ccircle cx='66' cy='22' r='38'/%3E%3Ccircle cx='42' cy='75' r='40'/%3E%3Ccircle cx='68' cy='124' r='36'/%3E%3Ccircle cx='66' cy='172' r='38'/%3E%3Ccircle cx='68' cy='-26' r='36'/%3E%3C/g%3E%3Cg fill='%23dff1fd'%3E%3Ccircle cx='80' cy='24' r='36'/%3E%3Ccircle cx='59' cy='75' r='38'/%3E%3Ccircle cx='82' cy='124' r='34'/%3E%3Ccircle cx='80' cy='174' r='36'/%3E%3Ccircle cx='82' cy='-26' r='34'/%3E%3Cpath d='M78-10h30v170H78z'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 100% auto repeat-y;
+}
+.cloud::after { right: auto; left: calc(100% - 1px); transform: scaleX(-1); }
+@keyframes sweep { from { transform: translateX(calc(-1 * var(--far))); } to { transform: translateX(var(--far)); } }
+/* He rides in front of the snow. */
+.sweep img { position: absolute; top: 50%; right: calc(-15vw - var(--edge) - 22vmin); width: 62vmin; margin-top: -28vmin; animation: sweep .46s linear both; }
 .panel.here { display: block; }
 .panel.leaving { position: fixed; z-index: 50; }
 .dusk { position: fixed; inset: 0; z-index: 49; background: #0a2a5cb8; }
@@ -327,6 +344,9 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
 .piece img { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
 .piece[data-pose="stand"] [data-pose="stand"], .piece[data-pose="slide"] [data-pose="slide"], .piece[data-pose="push"] [data-pose="push"],
 .piece[data-pose="stop"] [data-pose="stop"], .piece[data-pose="win"] [data-pose="win"], .piece[data-pose="lose"] [data-pose="lose"] { visibility: visible; }
+/* What a long slide leaves behind for a moment. */
+.echo img { position: absolute; left: -12%; bottom: -1%; width: 124%; height: 124%; }
+.echo[data-face="left"] img { transform: scaleX(-1); }
 .piece[data-pose="win"] .body { animation: hop .55s ease-in-out infinite; }
 @keyframes hop { 40% { translate: 0 -14%; scale: .98 1.03; } 100% { translate: 0 0; scale: 1.03 .96; } }
 

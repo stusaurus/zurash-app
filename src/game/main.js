@@ -60,12 +60,13 @@ const sky = {
 watchPointer();
 const table = createTable({ $, save, sound, sky, calm, onResult: showResult, onLesson });
 const { bring, forget } = createWaiting($, { around });
-const passage = createPassage({ calm });
+const [skater] = art(`triken-${YOU.color}-slide`);
+const passage = createPassage({ calm, skater });
 /** The rink of the stages, laid out when the first one is opened. */
 const puzzle = {
   table: null,
   open(game) {
-    this.table ??= createPuzzleTable({ $, sound, sky, calm, lasting: () => save.lasting, openHowto, openSettings });
+    this.table ??= createPuzzleTable({ $, sound, sky, calm, lasting: () => save.lasting, openHowto, openSettings, unseen: () => passage.rest });
     this.table.open(game);
     this.together = Boolean(game.rules);
   },
@@ -533,6 +534,7 @@ async function start() {
   for (const image of document.querySelectorAll("[data-src]")) image.src = image.dataset.src;
   story.look().catch(() => {});
   await around();
+  await pictures([skater], 4000);
   // Two taps lead to the next stage, and to a match through the practice. A stage that gets lost holds up nobody else.
   await Promise.race([story.warm(), new Promise((resolve) => setTimeout(resolve, 4000))]);
   await pictures([...players(YOU), ...art("home")]);

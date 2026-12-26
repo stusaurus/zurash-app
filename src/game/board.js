@@ -38,6 +38,11 @@ const BACK = 150;
 /** Off at once and then as fast to the very end, as on ice. */
 const GLIDE = "cubic-bezier(.3,.12,.7,.76)";
 
+/** From so many cells on a slide leaves pictures of itself behind, and its end shakes the rink. */
+const LONG = { echo: 3, shake: 4 };
+/** Milliseconds until whoever stands about gets restless, for the first time and then again and again. */
+const IDLE = { first: 6000, again: 4500 };
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function createBoard(root, { calm, sound, on }) {
@@ -93,6 +98,11 @@ export function createBoard(root, { calm, sound, on }) {
   let wish = null;
   /** The last tap that did something: {at, spot, cell}. */
   let tapped = null;
+  /** Who is still sliding onto the rink, as a player, or none. */
+  let entering = null;
+  /** Whoever has looked away while nothing happened, {piece, face}, and what he does next. */
+  let away = null;
+  let restless = 0, habit = 0;
 
   // ---- Drawing -----------------------------------------------------------
 
@@ -259,6 +269,8 @@ export function createBoard(root, { calm, sound, on }) {
   function propose(next) {
     const last = wish;
     letLoose();
+    wake();
+    if (next) restless = setTimeout(fidget, IDLE.first);
     offer = next;
     picked = armed = preview = running = wish = null;
     draw();
@@ -513,6 +525,8 @@ export function createBoard(root, { calm, sound, on }) {
   /** A finger comes down: shows what it holds, or what would come of lifting it. */
   function hold({ spot }) {
     if (!offer) return;
+    wake();
+    restless = setTimeout(fidget, IDLE.first);
     const wall = offer.state.walls.indexOf(cellOf(spot));
     if (wall >= 0 && reach(wall).length) {
       grip = { wall, move: null, blocked: false, pulled: null };
@@ -689,7 +703,8 @@ export function createBoard(root, { calm, sound, on }) {
   /** Ends everything that moves, where it stands. */
   function halt() {
     scene++;
-    arriving = null;
+    arriving = entering = null;
+    wake();
     rests.forEach(clearTimeout);
     for (const animation of [...moving]) animation.cancel();
     for (const wall of walls) wall.classList.remove("moving");
@@ -701,7 +716,10 @@ export function createBoard(root, { calm, sound, on }) {
     if (!piece) return;
     clearTimeout(rests[player]);
     piece.dataset.pose = name;
-    if (face) piece.dataset.face = face;
+    if (face) {
+      piece.dataset.face = face;
+      if (away?.piece === piece) away = null;
+    }
     if (ms) rests[player] = setTimeout(pose, ms, player, "stand");
   }
   const faceFor = (dir) => (dir === RIGHT ? "right" : dir === LEFT ? "left" : undefined);
@@ -713,6 +731,90 @@ export function createBoard(root, { calm, sound, on }) {
     run(pieces[player].querySelector(".body"),
       [{ translate: "0 0" }, { translate: `${dx * 7}% ${dy * 7}%` }, { translate: "0 0" }],
       { duration: 170, easing: "ease-out" });
+  }
+
+  // ---- While nothing happens ----
+
+  /** Somebody touches the rink, or something happens on it. */
+  function wake() {
+    clearTimeout(restless);
+    if (away) away.piece.dataset.face = away.face;
+    away = null;
+  }
+  /** One after the other looks around, hops or sways a little. */
+  async function fidget() {
+    restless = setTimeout(fidget, IDLE.again);
+    const there = pieces.filter((piece) => !piece.hidden && piece.dataset.pose === "stand");
+    if (!there.length || calm() || document.hidden || document.querySelector("dialog[open]")) return;
+    const turn = habit++;
+    const piece = there[turn % there.length], body = piece.querySelector(".body");
+    const what = Math.floor(turn / there.length) % 3;
+    if (what === 1) return run(body, [
+      { translate: "0 0", scale: "1" }, { translate: "0 0", scale: "1.07 .9", offset: 0.14 }, { translate: "0 -17%", scale: ".97 1.05", offset: 0.34 },
+      { translate: "0 0", scale: "1.06 .92", offset: 0.54 }, { translate: "0 -9%", scale: ".98 1.03", offset: 0.72 }, { translate: "0 0", scale: "1" },
+    ], { duration: 720, easing: "ease-in-out" });
+    if (what === 2) return run(body, [{ rotate: "0deg" }, { rotate: "-6deg" }, { rotate: "6deg" }, { rotate: "-4deg" }, { rotate: "0deg" }],
+      { duration: 1100, easing: "ease-in-out" });
+    const { face } = piece.dataset;
+    const mine = away = { piece, face };
+    piece.dataset.face = face === "left" ? "right" : "left";
+    run(body, [{ scale: ".9 1.03" }, { scale: "1" }], { duration: 140, easing: "ease-out" });
+    await wait(800);
+    if (away !== mine) return;
+    away = null;
+    piece.dataset.face = face;
+    run(body, [{ scale: ".9 1.03" }, { scale: "1" }], { duration: 140, easing: "ease-out" });
+  }
+
+  // ---- Coming onto the rink ----
+
+  /** The way on which this cell is reached from beside the rink with nothing in between: the shortest, rather from the side. */
+  function wayIn(cell) {
+    const things = new Set([...walls.map((wall) => Number(wall.dataset.cell)), ...blocks.keys(), ...holes,
+      ...position.players.filter((at) => at !== cell), ...(gate && !gate.open ? [gate.cell] : [])]);
+    const ways = [[RIGHT, column(cell)], [LEFT, columns - 1 - column(cell)], [2, row(cell)], [0, rows - 1 - row(cell)]];
+    return ways.map(([dir, cells], n) => ({ dir, cells, price: cells + (n > 1 ? 2 : 0) }))
+      .filter(({ dir, cells }) => Array.from({ length: cells }, (_, n) => cell - (n + 1) * delta(dir)).every((at) => !things.has(at)))
+      .sort((one, other) => one.price - other.price)[0] ?? null;
+  }
+  /** Somebody comes onto the rink, "delay" milliseconds from now. The rink can be played on at once. */
+  async function enter(player, delay = 0) {
+    if (calm()) return;
+    const mine = scene;
+    const piece = pieces[player];
+    const cell = Number(piece.dataset.cell);
+    const way = wayIn(cell);
+    entering = player;
+    if (way) {
+      const { dx, dy } = DIRS[way.dir];
+      const far = (way.cells + 1.7) * 100;
+      const before = piece.dataset.face;
+      pose(player, "slide", { face: faceFor(way.dir) });
+      await run(piece, [{ translate: `${-dx * far}% ${-dy * far}%`, opacity: 0 }, { opacity: 1, offset: 0.25 }, { translate: "0% 0%", opacity: 1 }],
+        { duration: 90 + slideTime(way.cells + 2), delay, easing: "cubic-bezier(.2,.5,.5,1)", fill: "backwards" });
+      if (scene !== mine || entering !== player) return;
+      pose(player, "stop", { ms: 300 });
+      // Then he looks where he always looks.
+      setTimeout(() => { if (scene === mine && piece.dataset.pose === "stand" && !away) piece.dataset.face = before; }, 420);
+      spray.burst({ x: column(cell) + 0.5 + dx * 0.34, y: row(cell) + 0.86, count: 12, angle: Math.atan2(dy * 0.4 - 0.8, dx),
+        spread: 1.7, speed: 3, size: 0.06, pull: 8, life: 0.5, colors: ["#fff", "#9edcf7", "#4fb4e6"] });
+    } else {
+      // Walled in on every side: down from above.
+      await run(piece, [{ translate: "0% -130%", opacity: 0 }, { opacity: 1, offset: 0.4 }, { translate: "0% 0%", opacity: 1 }],
+        { duration: 240, delay, easing: "cubic-bezier(.5,0,.9,.6)", fill: "backwards" });
+      if (scene !== mine || entering !== player) return;
+    }
+    entering = null;
+    run(piece.querySelector(".body"), [{ scale: "1.1 .86" }, { scale: ".98 1.03", offset: 0.5 }, { scale: "1" }], { duration: 220, easing: "ease-out" });
+  }
+  /** Whoever is asked to slide while still coming goes on from there. */
+  function catchUp(player) {
+    if (entering !== player) return;
+    entering = null;
+    const piece = pieces[player];
+    const { translate, opacity } = getComputedStyle(piece);
+    for (const animation of moving) if (animation.effect.target === piece) animation.cancel();
+    if (translate !== "none") run(piece, [{ translate, opacity }, { translate: "0% 0%", opacity: 1 }], { duration: 140, easing: "ease-out" });
   }
 
   /** What arrives is waited for by the next slide. */
@@ -849,6 +951,30 @@ export function createBoard(root, { calm, sound, on }) {
       : [down, { translate: "0 -5%", scale: "1.02 1.04", opacity: 1, offset: 0.75 }, up], { duration: 240, easing: "ease-in-out" });
   }
 
+  /** Pictures that follow somebody fast, each fainter than the one before. */
+  function echo(piece, from, to, pace, cells) {
+    for (const n of cells > LONG.echo ? [1, 2, 3] : [1, 2]) {
+      const shadow = document.createElement("div");
+      shadow.className = "echo";
+      shadow.dataset.face = piece.dataset.face;
+      shadow.innerHTML = `<img src="./assets/game/piece-${piece.dataset.color}-slide.webp" alt="" draggable="false">`;
+      shadow.style.transform = place(to);
+      shadow.style.zIndex = String(Number(piece.style.zIndex) - 1);
+      shadow.style.opacity = 0;
+      things.append(shadow);
+      const strength = 0.5 - n * 0.12;
+      run(shadow, [{ transform: spot(from), opacity: strength }, { opacity: strength, offset: 0.75 }, { transform: spot(to), opacity: 0 }],
+        { ...pace, delay: n * 34 }).then(() => shadow.remove());
+    }
+  }
+
+  /** Whoever has taken a star turns once around in the air, as skaters do. */
+  function cheer(player) {
+    run(pieces[player].querySelector(".body"), [
+      { transform: "rotateY(0deg)", translate: "0 0" }, { translate: "0 -34%", offset: 0.45 }, { transform: "rotateY(360deg)", translate: "0 0" },
+    ], { duration: 460, easing: "ease-in-out" });
+  }
+
   async function travel(player, dir, to) {
     const mine = scene;
     const piece = pieces[player];
@@ -858,6 +984,7 @@ export function createBoard(root, { calm, sound, on }) {
     const cells = Math.abs(to - from) / Math.abs(delta(dir));
     const time = slideTime(cells);
     pose(player, "slide", { face: faceFor(dir) });
+    catchUp(player);
     const lean = dy * (piece.dataset.face === "left" ? -7 : 7);
     // Your own slide is the one to listen to.
     const loud = piece.querySelector(".sign") ? 0.55 : 1;
@@ -869,6 +996,7 @@ export function createBoard(root, { calm, sound, on }) {
       run(line, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], pace);
     put(piece, to, 2);
     piece.style.zIndex = String(Math.max(Number(depth(from)), Number(depth(to))) + 3);
+    if (!calm() && cells >= LONG.echo) echo(piece, from, to, pace, cells);
     if (!calm()) {
       const started = performance.now();
       const puff = () => {
@@ -892,9 +1020,15 @@ export function createBoard(root, { calm, sound, on }) {
     put(piece, to, 2);
     pose(player, "stop", { ms: 420 });
     sound.play("stop", loud);
-    spray.burst({ x: column(to) + 0.5 + dx * 0.34, y: row(to) + 0.86 + dy * 0.1, count: 12,
+    spray.burst({ x: column(to) + 0.5 + dx * 0.34, y: row(to) + 0.86 + dy * 0.1, count: 12 + Math.max(0, cells - LONG.echo) * 4,
       angle: Math.atan2(dy * 0.4 - 0.8, dx), spread: 1.7, speed: 3, size: 0.06, pull: 8, life: 0.5,
       colors: ["#fff", "#9edcf7", "#4fb4e6"] });
+    // The faster it was, the harder it stops.
+    if (cells >= LONG.shake && loud === 1) {
+      const [x, y] = [dx, dy].map((way) => way * Math.min(cells * 0.22, 1.4));
+      run(root, [{ translate: "0 0" }, { translate: `${x}% ${y}%` }, { translate: `${-x * 0.5}% ${-y * 0.5}%` }, { translate: `${x * 0.25}% ${y * 0.25}%` }, { translate: "0 0" }],
+        { duration: 200, easing: "ease-out" });
+    }
     // Whatever stopped the slide gives way a little.
     const beyond = to + delta(dir);
     const bumped = walls.find((wall) => Number(wall.dataset.cell) === beyond && beyond >= 0) ??
@@ -989,7 +1123,7 @@ export function createBoard(root, { calm, sound, on }) {
   }
 
   return {
-    mount, sync, propose, listen, steer, pick, arm, cellAt, pose, shift, slide, play, putIce, leap, restore, takeStar, point, drop,
+    mount, sync, propose, listen, steer, pick, arm, cellAt, pose, shift, slide, play, putIce, leap, restore, takeStar, cheer, enter, point, drop,
     /** For what is beside the rink: does it now, or right after the movement under way. */
     ask: (act) => (offer ? act() : remember(act, { beside: true })),
     get picked() { return picked; },

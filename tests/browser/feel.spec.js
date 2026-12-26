@@ -1204,7 +1204,7 @@ const FROM_SCREEN_TO_SCREEN = [
 ];
 
 for (const [when, work] of [["", 0], [", also when that keeps a slow phone busy for half a second", 500]])
-  test(`each screen dissolves into the next one, which can be used at once${when}`, async ({ page }) => {
+  test(`Triken slides from each screen to the next one, which can be used at once${when}`, async ({ page }) => {
     await page.addInitScript(passage);
     await open(page, { ...won([]), ...record(played(1)) });
     for (const step of FROM_SCREEN_TO_SCREEN) {
@@ -1213,7 +1213,7 @@ for (const [when, work] of [["", 0], [", also when that keeps a slow phone busy 
       expect(first.goes, `${name}: the old one is still there`).toBeGreaterThan(0.5);
       expect(first.comes, `${name}: the new one only begins to show`).toBeLessThan(0.5);
       expect(ms, `${name}: milliseconds`).toBeGreaterThan(80);
-      expect(ms, `${name}: milliseconds`).toBeLessThanOrEqual(200);
+      expect(ms, `${name}: milliseconds`).toBeLessThanOrEqual(500);
       expect(seen, `${name}: milliseconds from the first picture on`).toBeGreaterThan(80);
       expect(usable, `${name}: ${step.under} can be pressed from the first moment on, and nothing of the old one`).toBe(true);
       expect(last, name).toEqual({ goes: 0, comes: 1 });
@@ -1236,6 +1236,7 @@ for (const calm of [false, true])
       await expect(page.locator(step.goes)).toBeVisible();
       const { first, usable, ms, last } = await page.evaluate(async (step) => {
         await Promise.all(document.querySelector(step.goes).getAnimations().map(({ finished }) => finished)); // It has opened.
+        await until(() => !document.querySelector("#puzzle").getAnimations().length);
         return window.passage({ comes: "#puzzle", ...step });
       }, step);
       expect([first.comes, last.comes, last.goes], step.goes).toEqual([1, 1, 0]);
@@ -1822,3 +1823,172 @@ for (const [what, held] of [["the ice", /\/rink(s\/|\.webp)/], ["the walls and t
     expect(await missing).toEqual([]);
   });
 }
+
+// ---- 9. Triken on the move ------------------------------------------------------------------------------------------------
+
+test("whoever goes on while the snow still hides everything comes out where they wanted to go", async ({ page }) => {
+  await open(page, { ...won([]), ...record(played(1)) });
+  const { hidden, screens } = await page.evaluate(async () => {
+    const $ = (one) => document.querySelector(one);
+    $("#storyButton").click();
+    await until(() => !$("#house").hidden);
+    $("#houseBack").click();
+    $("#storyButton").click();
+    await until(() => !$("#house").hidden && $("#title").hidden);
+    await until(() => getComputedStyle($("#house")).opacity === "1" && $(".sweep").hidden);
+    return { hidden: $(".sweep").hidden, screens: [...document.querySelectorAll(".screen")].filter((one) => one.getClientRects().length).map(({ id }) => id) };
+  });
+  expect(hidden).toBe(true);
+  expect(screens).toEqual(["house"]);
+});
+
+test("Triken slides across to the right on the way in and to the left on the way back, and never in calm motion", async ({ page }) => {
+  await open(page, { ...won([]), ...record(played(1)) });
+  const across = (press, to) => page.evaluate(async ([press, to]) => {
+    const [sweep, triken] = [".sweep", ".sweep img"].map((one) => document.querySelector(one));
+    const places = [];
+    document.querySelector(press).click();
+    await until(() => !document.querySelector(to).hidden);
+    while (!sweep.hidden) {
+      places.push(triken.getBoundingClientRect().left);
+      await new Promise(requestAnimationFrame);
+    }
+    return places.length < 3 ? 0 : Math.sign(places.at(-1) - places[0]);
+  }, [press, to]);
+  expect(await across("#storyButton", "#house")).toBe(1);
+  expect(await across("#houseBack", "#title")).toBe(-1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator("html")).toHaveAttribute("data-motion", "calm");
+  expect(await across("#storyButton", "#house")).toBe(0);
+});
+
+/** Opens a stage by the button of the house, and hears of it as soon as it lies there. */
+const enterStage = (page, act) => page.evaluate(async (act) => {
+  const $ = (one) => document.querySelector(one);
+  const screen = $("#puzzle");
+  $('#housePanel [data-act="play"]').click();
+  await until(() => !screen.hidden && screen.dataset.busy === "false");
+  window.piece = $('#puzzleBoard .piece[data-player="0"]');
+  window.beside = () => {
+    const [one, home] = [piece.getBoundingClientRect(), $("#puzzleBoard .field").getBoundingClientRect()];
+    const { a: _, e, f } = new DOMMatrix(getComputedStyle(piece).transform);
+    return Math.hypot(one.left - home.left - e, one.top - home.top - f);
+  };
+  return new Function(`return (async () => { ${act} })()`)();
+}, act);
+
+test("at the beginning of a stage Triken slides onto the rink, and is there within a second", async ({ page }) => {
+  await open(page, record(played(0)));
+  await page.locator("#storyButton").click();
+  await houseShown(page);
+  const { first, ms, pose } = await enterStage(page, `
+    const since = performance.now(), first = beside();
+    await until(() => beside() < 0.5);
+    const ms = performance.now() - since;
+    await until(() => piece.dataset.pose === "stand");
+    return { first, ms, pose: piece.dataset.face };`);
+  expect(first, "pixels from his cell").toBeGreaterThan(40);
+  expect(ms).toBeLessThan(1000);
+  expect(pose).toBe("right");
+});
+
+test("whoever slides while Triken is still coming need not wait, and he does not jump", async ({ page }) => {
+  await open(page, record(played(0)));
+  await page.locator("#storyButton").click();
+  await houseShown(page);
+  const { late, slid, jump } = await enterStage(page, `
+    const place = () => piece.getBoundingClientRect().left;
+    await until(() => piece.getAnimations().some(({ currentTime, effect }) => currentTime > effect.getTiming().delay + 40));
+    const late = beside(), before = place();
+    document.querySelector('#puzzleBoard .stop[data-dir="1"]').click();
+    const jump = place() - before;
+    const slid = document.querySelector("#puzzle").dataset.busy;
+    return { late, slid, jump };`);
+  expect(late, "still on his way").toBeGreaterThan(5);
+  expect(slid, "he is off at once").toBe("true");
+  expect(Math.abs(jump), "pixels").toBeLessThan(late / 2);
+  await expect(page.locator("#clearDialog")).toBeVisible();
+});
+
+test("in calm motion Triken stands on the rink from the first moment on, and no slide leaves anything behind", async ({ page }) => {
+  await open(page, { ...record(played(0)), ...calmly });
+  await page.locator("#storyButton").click();
+  await houseShown(page);
+  expect(await enterStage(page, `
+    const seen = [beside()];
+    let echoes = 0;
+    new MutationObserver(() => { echoes += document.querySelectorAll(".echo").length; }).observe(piece.parentElement, { childList: true });
+    document.querySelector('#puzzleBoard .stop[data-dir="1"]').click();
+    await until(() => document.querySelector("#clearDialog").open);
+    return [...seen, echoes];`)).toEqual([0, 0]);
+});
+
+test("a long slide leaves fading pictures behind and shakes the rink a little, a short one does not", async ({ page }) => {
+  const match = await pair(page);
+  const seen = {};
+  for (const { dir, to } of slideMoves(match)) {
+    const from = match.state.players[0];
+    const cells = Math.max(Math.abs(to % 7 - from % 7), Math.abs(Math.floor(to / 7) - Math.floor(from / 7)));
+    seen[dir] = { cells, ...await page.evaluate(async (dir) => {
+      const board = document.querySelector("#board");
+      document.querySelector(`#board .stop[data-dir="${dir}"]`).click();
+      const echoes = document.querySelectorAll("#board .echo").length;
+      let shaken = 0;
+      await until(() => (shaken ||= board.getAnimations().length, !busy()));
+      await until(() => !document.querySelector("#board .echo"));
+      return { echoes, shaken };
+    }, dir) };
+    await yourTurn(page);
+    await page.locator("#undo").click();
+    await yourTurn(page);
+  }
+  for (const { cells, echoes, shaken } of Object.values(seen)) {
+    expect(echoes > 0, `${cells} cells`).toBe(cells >= 3);
+    expect(shaken > 0, `${cells} cells`).toBe(cells >= 4);
+  }
+  expect(Math.max(...Object.values(seen).map(({ cells }) => cells))).toBeGreaterThanOrEqual(3);
+});
+
+test("whoever takes a star turns around in the air", async ({ page }) => {
+  await stage(page, 1);
+  const turns = await page.evaluate(async () => {
+    document.querySelector('#puzzleBoard .stop[data-dir="1"]').click();
+    const body = document.querySelector('#puzzleBoard .piece[data-player="0"] .body');
+    const spin = () => body.getAnimations().find(({ effect }) => effect.getKeyframes().some(({ transform }) => /rotateY\(360deg\)/.test(transform)));
+    await until(spin);
+    return spin().effect.getTiming().duration;
+  });
+  expect(turns).toBeLessThanOrEqual(500);
+});
+
+test("left alone for a while Triken looks around, and a finger has his attention back at once", async ({ page }) => {
+  await stage(page, 1);
+  const seen = await page.evaluate(async () => {
+    const piece = document.querySelector('#puzzleBoard .piece[data-player="0"]');
+    const looks = () => piece.dataset.face;
+    await until(() => piece.dataset.pose === "stand" && looks() === "right");
+    const since = performance.now();
+    await until(() => looks() === "left", 9000);
+    const ms = performance.now() - since;
+    const { left, top } = document.querySelector("#puzzleBoard .field").getBoundingClientRect();
+    const touch = (type) => document.querySelector("#puzzleBoard .field").dispatchEvent(new PointerEvent(type,
+      { bubbles: true, isPrimary: true, pointerId: 7, pointerType: "touch", clientX: left + 5, clientY: top + 5 }));
+    touch("pointerdown");
+    const back = looks();
+    touch("pointercancel");
+    return { ms, back };
+  });
+  expect(seen.ms, "he does not fidget all the time").toBeGreaterThan(3500);
+  expect(seen.back).toBe("right");
+});
+
+test("late news of a panel that was closed before does not lead out of the stage that has just been cleared", async ({ page }) => {
+  await stage(page, 1);
+  await page.evaluate(async () => {
+    document.querySelector('#puzzleBoard .stop[data-dir="1"]').click();
+    await until(() => document.querySelector('#puzzleBoard .piece[data-player="0"]').dataset.pose === "win");
+    document.querySelector("#clearDialog").dispatchEvent(new Event("close"));
+  });
+  await expect(page.locator("#clearDialog")).toBeVisible();
+  await expect(page.locator("#puzzle")).toBeVisible();
+});

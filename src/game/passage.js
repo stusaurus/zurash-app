@@ -1,16 +1,30 @@
 // One thing gives way to the next: a screen dissolves into another one, a panel into what it covered. What goes
 // is seen for a moment longer and is in nobody's way meanwhile; what comes can be used from the first moment on.
+// From one place in the game to the next Triken slides across, and out of the snow behind him comes the next screen.
 // The movements themselves are in game.css.
 
 /** A tab that nobody looks at may hold the movements back; by then everything is over in any case. */
 const LONGEST = 1000;
+/** How deep in the game a screen lies: Triken slides to the right on the way in, and back again on the way out. */
+const DEPTH = { title: 0, house: 1, rivals: 1, friends: 1, puzzle: 2, match: 2 };
+/** Milliseconds that he takes, as in game.css. Halfway the snow hides everything: there one screen takes the other's place. */
+const SWEEP = 460;
+/** From this part of it on enough of the new screen can be seen. */
+const IN_SIGHT = 0.76;
 
-export function createPassage({ calm }) {
+export function createPassage({ calm, skater }) {
   /** The darkness around a panel. Browsers take away their own together with the panel. */
   const dusk = document.createElement("div");
   dusk.className = "dusk";
   dusk.hidden = true;
-  document.body.append(dusk);
+  const sweep = document.createElement("div");
+  sweep.className = "sweep";
+  sweep.hidden = true;
+  sweep.setAttribute("aria-hidden", "true");
+  sweep.innerHTML = '<div class="cloud"></div><img alt="" draggable="false">';
+  document.body.append(dusk, sweep);
+  /** How many milliseconds of a sweep are over; it is under way as long as it can be seen. */
+  const age = () => sweep.firstElementChild.getAnimations()[0]?.currentTime ?? SWEEP;
   const timers = new Map();
 
   /** It has gone, or it is back. */
@@ -27,11 +41,15 @@ export function createPassage({ calm }) {
     one.classList.add("leaving");
     timers.set(one, setTimeout(settle, LONGEST, one));
   }
-  document.addEventListener("animationend", ({ target, animationName }) => { if (animationName === "leave") settle(target); });
+  document.addEventListener("animationend", ({ target, animationName }) => {
+    if (animationName === "leave" || animationName === "vanish") settle(target);
+    else if (animationName === "appear") target.classList.replace("arriving", "arrived");
+    else if (animationName === "sweep") sweep.hidden = true;
+  });
 
   /** Their movements begin with the next picture: what has to be prepared until then takes none of their time. */
   function withNextPicture(ones) {
-    const movements = ones.flatMap((one) => one.getAnimations());
+    const movements = ones.flatMap((one) => one.getAnimations({ subtree: one === sweep }));
     for (const one of movements) one.pause();
     requestAnimationFrame(() => {
       for (const one of movements) if (one.playState === "paused") one.play();
@@ -57,20 +75,41 @@ export function createPassage({ calm }) {
     withNextPicture(going);
   }).observe(document.body, { attributeFilter: ["open"], subtree: true });
 
+  /** Sends Triken across, if that is how one gets from here to there. */
+  function sendAcross(from, to) {
+    if (calm() || !(from in DEPTH) || !(to in DEPTH)) return false;
+    const { lastElementChild: triken } = sweep;
+    if (!triken.src) triken.src = skater;
+    sweep.classList.toggle("back", DEPTH[to] < DEPTH[from]);
+    sweep.hidden = true;
+    void sweep.offsetWidth; // Begins anew.
+    sweep.hidden = false;
+    return true;
+  }
+
   return {
     /** Shows this screen instead of the one before. */
     show(name) {
       const screens = [...document.querySelectorAll(".screen")];
+      const old = screens.find((screen) => !screen.hidden && screen.id !== name);
+      const next = screens.find((screen) => screen.id === name);
+      // Whoever goes on before the snow hides everything has not seen that screen yet: the same snow brings the next one.
+      const unseen = Boolean(old) && !calm() && age() < SWEEP / 2;
+      const across = Boolean(old) && !unseen && age() >= SWEEP && sendAcross(old.id, name);
       for (const screen of screens) {
-        const goes = !screen.hidden && screen.id !== name;
-        screen.hidden = screen.id !== name;
-        if (!goes) {
-          settle(screen);
-          continue;
-        }
-        leave(screen);
+        screen.hidden = screen !== next;
+        if (screen === old && !unseen) {
+          screen.classList.remove("arriving", "arrived");
+          screen.classList.toggle("swept", across);
+          leave(screen);
+        } else if (screen === old || screen === next) settle(screen);
       }
-      withNextPicture(screens);
+      if (old) next.classList.remove("arriving", "arrived");
+      if (across || unseen) next.classList.add("arriving");
+      if (unseen) for (const one of next.getAnimations()) one.currentTime = age();
+      else withNextPicture([...screens, ...(across ? [sweep] : [])]);
     },
+    /** Milliseconds until the screen that has been shown last can be seen. */
+    get rest() { return calm() ? 0 : Math.max(0, SWEEP * IN_SIGHT - age()); },
   };
 }
