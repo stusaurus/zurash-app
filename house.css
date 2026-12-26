@@ -426,6 +426,21 @@
 @media (orientation: landscape) and (max-height: 360px) {
   .puzzle, .puzzle[data-tools] { --wings: 328px; padding-block: calc(4px + var(--safe-t)) calc(4px + var(--safe-b)); }
 }
+/* Tiny windows, see game.css. */
+@media (orientation: landscape) and (max-width: 559px) {
+  .puzzle, .puzzle[data-tools] { --wings: calc(46vw + 32px); column-gap: 8px; }
+  .puzzle .goal { flex-direction: column; gap: 3px; padding: 5px 4px 6px; border-radius: 16px; }
+  .puzzle .goal .stars i { width: 20px; height: 20px; }
+  .puzzle .moves { min-height: 28px; padding-inline: 8px; }
+  .puzzle .moves b { min-width: 16px; font-size: 20px; line-height: 28px; }
+  .puzzle .moves small { font-size: 12px; }
+  .puzzle .bar h2 span { font-size: 13px; }
+  .puzzle .controls .btn { font-size: 12px; }
+  .puzzle .tool { --gap: 3px; padding-inline: 4px; font-size: 11px; }
+  .puzzle .tool img { width: 24px; height: 24px; }
+}
+/* The name of the stage is the first thing that can be done without. */
+@media (orientation: landscape) and (max-width: 440px) { .puzzle .bar h2 { display: none; } }
 @media (orientation: landscape) and (min-width: 1200px) {
   .puzzle, .puzzle[data-tools] { --wings: 540px; }
 }

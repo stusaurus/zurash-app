@@ -272,7 +272,7 @@ test("a house that cannot be read is kept aside until everything is erased", () 
   save.changeHome((state) => state);
   assert.equal(storage.getItem(`${HOME_KEY}:unreadable`), '{"version":2');
   save.reset();
-  assert.deepEqual([...storage.data.keys()], [HOME_KEY]);
+  assert.deepEqual([...storage.data.keys()].filter((name) => !name.startsWith("zurash-game-")), [HOME_KEY]);
   assert.deepEqual(openSave(storage).home, newHome());
   assert.equal(save.unreadable, false);
 });
@@ -284,7 +284,7 @@ test("what another tab has erased does not come back with the next win", () => {
   here.clearWithFriends("1-1");
   here.meet("orange");
   there.reset();
-  for (const name of ["zurash-game-progress-v1", "zurash-game-friends-v1"]) here.erased(name);
+  assert.equal(here.heed(), true);
   assert.equal(here.wins.size, 0);
   here.addWin("soda", 0);
   here.clearWithFriends("1-2");
@@ -300,7 +300,8 @@ test("a device without storage, or one that fills up, still plays on", () => {
   save.keepMatch(playOut(cpuMatch(), seeded(8), 1));
   assert.ok(save.wins.has("melon-0"));
   assert.ok(save.loadMatch("cpu"));
-  const full = openSave(fakeStorage(1));
+  // The very first thing that is written is only a trial.
+  const full = openSave(fakeStorage(2));
   full.addWin("melon", 0);
   assert.equal(full.lasting, true);
   full.addWin("soda", 0);

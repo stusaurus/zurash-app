@@ -28,6 +28,13 @@ try { sessionStorage.removeItem("zurash-game-again"); } catch { /* nothing is re
 
 const $ = (id) => document.getElementById(id);
 const save = openSave();
+/** Asks whether it is to be said now that this device keeps nothing: once, each time that begins. */
+let warned = false;
+function forgetful() {
+  const news = !save.lasting && !warned;
+  warned = !save.lasting;
+  return news;
+}
 const quiet = matchMedia("(prefers-reduced-motion: reduce)");
 const calm = () => save.settings.motion ? save.settings.motion === "calm" : quiet.matches;
 const sound = createSound({ enabled: () => save.settings.sound });
@@ -74,7 +81,7 @@ const sky = {
   },
 };
 watchPointer();
-const table = createTable({ $, save, sound, sky, calm, onResult: showResult, onLesson });
+const table = createTable({ $, save, sound, sky, calm, forgetful, onResult: showResult, onLesson });
 const { bring, forget } = createWaiting($, { around });
 const [skater] = art(`triken-${YOU.color}-slide`);
 const passage = createPassage({ calm, skater });
@@ -82,7 +89,7 @@ const passage = createPassage({ calm, skater });
 const puzzle = {
   table: null,
   open(game) {
-    this.table ??= createPuzzleTable({ $, sound, sky, calm, lasting: () => save.lasting, openHowto, openSettings, unseen: () => passage.rest });
+    this.table ??= createPuzzleTable({ $, sound, sky, calm, forgetful, openHowto, openSettings, unseen: () => passage.rest });
     this.table.open(game);
     this.together = Boolean(game.rules);
   },
@@ -92,9 +99,9 @@ const puzzle = {
   get finished() { return this.table?.finished ?? false; },
   stop() { this.table?.stop(); },
 };
-const story = createStory({ $, save, sound, sky, calm, show, bring, puzzle, openTitle, onRoom: (goOn) => friends.welcome(goOn) });
+const story = createStory({ $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, onRoom: (goOn) => friends.welcome(goOn) });
 const friends = createFriends({
-  $, save, sound, sky, calm, show, bring, puzzle, openTitle, openRivals, openHouse: () => story.open(),
+  $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, openRivals, openHouse: () => story.open(),
 });
 
 // ---- Words -----------------------------------------------------------------
@@ -153,6 +160,7 @@ function openTitle() {
   $("friendsButton").textContent = news.begun ? TEXT.title.resume : TEXT.title.begin;
   $("friendsNews").textContent = news.newest ? TEXT.friends.came(news.newest) : TEXT.friends.news(news.photos, SETS.length);
   $("forgetful").hidden = save.lasting;
+  forgetful(); // Now it has been said.
 }
 
 $("playButton").onclick = () => {
@@ -161,7 +169,8 @@ $("playButton").onclick = () => {
   if (!save.practiced) return startPractice("play");
   openRivals();
 };
-$("rivalsButton").onclick = () => (save.practiced ? openRivals() : startPractice("play"));
+// It is there as long as a match waits: whoever has played one needs no practice before the next.
+$("rivalsButton").onclick = openRivals;
 $("storyButton").onclick = () => story.open();
 $("friendsButton").onclick = () => friends.open();
 // The whole card is there to be tapped, not only the button on it.
@@ -287,7 +296,7 @@ function endPractice() {
   save.markPracticed();
   if (practiceFor !== "play") return openTitle();
   const { rival, layout } = nextMatch(save.wins);
-  startMatch(rival, layout);
+  startAnew("cpu", () => startMatch(rival, layout));
 }
 
 // ---- Result ------------------------------------------------------------------------
@@ -467,11 +476,14 @@ function toggleSound() {
   drawSettings();
 }
 $("eraseButton").onclick = () => $("eraseDialog").showModal();
-// Browsers tell this to every tab but the one that did it.
-addEventListener("storage", ({ key, newValue }) => {
-  if (newValue !== null || key === null) return;
-  save.erased(key);
-  friends.news(); // Whoever comes again is announced again.
+// What another tab erases is gone here, too, wherever one is: the title shows what there is now.
+save.onErased = () => setTimeout(() => { if (document.body.dataset.screen) openTitle(); });
+// Browsers tell every tab but the one that wrote something, though not while it sleeps.
+addEventListener("storage", save.heed);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  save.heed();
+  if (document.body.dataset.screen === "match") table.catchUp();
 });
 $("eraseYes").onclick = () => {
   save.reset();
@@ -481,6 +493,7 @@ $("eraseYes").onclick = () => {
 $("menuButton").onclick = openMenu;
 function openMenu() {
   if (table.finished) return; // The result is about to open.
+  table.rest();
   const practice = $("match").dataset.kind === "practice";
   $("menuKept").textContent = practice ? "" : !save.lasting ? TEXT.title.forgetful
     : isUnderway(table.match) ? TEXT.menu.kept : "";
@@ -490,6 +503,7 @@ function openMenu() {
 $("restartButton").onclick = () => {
   const { match } = table;
   const { mode, rival, layout, starter } = match;
+  save.loadMatch(mode); // Even if another tab has gone on with it: this is what is given up.
   save.dropMatch(mode);
   const instead = isUnderway(match) ? match : null;
   if (mode === "pair") startPair(layout, starter, instead);

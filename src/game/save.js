@@ -1,6 +1,8 @@
 // Everything the finished game remembers. The house and its stages keep the form
 // and the place that the older adventure page gave them, so both go on from the
 // same record. A device that refuses storage still plays; it only forgets on closing.
+// Several tabs may be open: whatever is written is first joined to what another one has
+// written meanwhile, and what one of them erases is gone in all of them.
 import { HOME_KEY, loadHome, newHome, validateHome } from "../puzzle/house.js";
 import { EVERY_ID } from "./circle.js";
 import { SETS } from "./company.js";
@@ -12,6 +14,9 @@ const FRIENDS = "zurash-game-friends-v1";
 /** A match against a rival and a match for two do not replace each other. */
 const MATCHES = { cpu: "zurash-game-match-v1", pair: "zurash-game-pair-v1" };
 const SETTINGS = "zurash-game-settings-v1";
+/** Another word every time everything is erased. */
+const ERASED = "zurash-game-erased-v1";
+const TRIAL = "zurash-game-probe";
 /** Where a house goes that cannot be read. */
 const SPOILT = `${HOME_KEY}:unreadable`;
 const KNOWN_WINS = new Set(
@@ -20,47 +25,57 @@ const KNOWN_WINS = new Set(
 
 export function browserStorage() {
   try {
-    const storage = globalThis.localStorage;
-    const probe = "zurash-game-probe";
-    storage.setItem(probe, "1");
-    storage.removeItem(probe);
-    return storage;
+    return globalThis.localStorage ?? null;
   } catch {
     return null;
   }
 }
 
 export function openSave(storage = browserStorage()) {
-  // What the device did not take. It counts until the page closes and is
-  // offered again with every later change, in case there is room by then.
-  const refused = new Map();
+  /**
+   * What the device did not take, by name: {say, kept}. It is offered again with every later change, in case there is
+   * room by then, and is worked out anew each time: another tab may have gone on. say() is what to write, null to
+   * remove what is there, or undefined for nothing at all; kept(text) hears when it has been taken.
+   */
+  const owed = new Map();
+  let works = false;
+  try {
+    storage.setItem(TRIAL, "1");
+    storage.removeItem(TRIAL);
+    works = true;
+  } catch { /* What is there can perhaps still be read. */ }
 
-  function stored(name) {
+  function lying(name) {
     try {
-      return refused.has(name) ? refused.get(name) : storage.getItem(name);
+      return storage.getItem(name);
     } catch {
       return null;
     }
   }
   function read(name) {
     try {
-      const text = stored(name);
-      return text ? JSON.parse(text) : null;
+      return JSON.parse(lying(name));
     } catch {
       return null;
     }
   }
-  const write = (name, value) => put(name, value === null ? null : JSON.stringify(value));
-  function put(name, words) {
-    refused.set(name, words);
-    for (const [waiting, text] of refused) {
+  function put(name, say, kept) {
+    owed.set(name, { say, kept });
+    for (const [waiting, one] of owed) {
+      const text = one.say();
       try {
         if (text === null) storage.removeItem(waiting);
-        else storage.setItem(waiting, text);
-        refused.delete(waiting);
+        else if (text !== undefined) {
+          storage.setItem(waiting, text);
+          works = true;
+        }
+        owed.delete(waiting);
+        one.kept?.(text);
       } catch { /* Full, withdrawn or never there: the game goes on. */ }
     }
   }
+
+  // ---- Wins and friends: what one tab has, the other one gets as well ---------------------------
 
   function readProgress() {
     const data = read(PROGRESS);
@@ -73,15 +88,17 @@ export function openSave(storage = browserStorage()) {
   }
   let progress = readProgress();
   function changeProgress(change) {
-    // Another tab may have won something in the meantime: never lose it.
-    const stored = readProgress();
-    progress = {
-      wins: new Set([...progress.wins, ...stored.wins]),
-      practiced: progress.practiced || stored.practiced,
-      crowned: progress.crowned || stored.crowned,
-    };
+    if (heed()) return;
     change(progress);
-    write(PROGRESS, { ...progress, wins: [...progress.wins].sort() });
+    put(PROGRESS, () => {
+      const theirs = readProgress();
+      progress = {
+        wins: new Set([...progress.wins, ...theirs.wins]),
+        practiced: progress.practiced || theirs.practiced,
+        crowned: progress.crowned || theirs.crowned,
+      };
+      return JSON.stringify({ ...progress, wins: [...progress.wins].sort() });
+    });
   }
 
   /** The stages cleared together with friends, and those who have said hello: each friend, and then everybody. */
@@ -91,42 +108,95 @@ export function openSave(storage = browserStorage()) {
     return { cleared: known(data?.cleared, EVERY_ID), met: known(data?.met, SETS) };
   }
   let friends = readFriends();
-  /** Adds to one of the two lists, and to what another tab has added meanwhile. */
+  /** Adds to one of the two lists. Returns whether it is new there. */
   function addToFriends(list, one) {
-    const stored = readFriends();
-    friends = {
-      cleared: new Set([...friends.cleared, ...stored.cleared]),
-      met: new Set([...friends.met, ...stored.met]),
-    };
-    const fresh = !friends[list].has(one);
+    if (heed()) return false;
+    const fresh = !friends[list].has(one) && !readFriends()[list].has(one);
     friends[list].add(one);
-    write(FRIENDS, { cleared: [...friends.cleared].sort(), met: [...friends.met] });
+    put(FRIENDS, () => {
+      const theirs = readFriends();
+      friends = {
+        cleared: new Set([...friends.cleared, ...theirs.cleared]),
+        met: new Set([...friends.met, ...theirs.met]),
+      };
+      return JSON.stringify({ cleared: [...friends.cleared].sort(), met: [...friends.met] });
+    });
     return fresh;
   }
 
-  // A house that cannot be read is kept aside before anything new takes its place.
-  function readHome() {
+  // ---- The house ----------------------------------------------------------------------------------
+
+  /** What lay there when it was read or written here last, and every change since then that found no room. */
+  let known = lying(HOME_KEY);
+  let changes = [];
+  let home, unreadable = false;
+  try {
+    home = loadHome({ getItem: lying });
+  } catch {
+    home = newHome();
+    unreadable = true;
+    known = null;
+  }
+  function houseIn(text) {
     try {
-      return loadHome({ getItem: stored });
+      return validateHome(JSON.parse(text));
     } catch {
       return null;
     }
   }
-  let home = readHome();
-  let unreadable = home === null;
-  home ??= newHome();
-  function changeHome(change) {
-    const latest = readHome();
-    if (!latest) put(SPOILT, stored(HOME_KEY));
-    // Another tab may have gone on in the meantime, or may have started over.
-    try {
-      home = validateHome(change(latest ?? home));
-    } catch (error) {
-      if (!latest) throw error;
-      home = validateHome(change(home));
-    }
-    write(HOME_KEY, home);
+  /** Takes in what another tab has done. What found no room here comes on top of it, as far as it still can. */
+  function takeHome() {
+    const text = lying(HOME_KEY);
+    // If the browser has thrown it away, it is still remembered here.
+    const theirs = text !== null && text !== known && houseIn(text);
+    if (!theirs) return home;
+    known = text;
+    home = changes.reduce((state, change) => {
+      try {
+        return validateHome(change(state));
+      } catch {
+        return state;
+      }
+    }, theirs);
     return home;
+  }
+  function keepHome() {
+    put(HOME_KEY, () => JSON.stringify(takeHome()), (text) => {
+      known = text;
+      changes = [];
+    });
+  }
+  function changeHome(change) {
+    if (heed()) return home;
+    // A house that cannot be read is kept aside before anything new takes its place.
+    const text = lying(HOME_KEY);
+    if (text !== null && text !== known && !houseIn(text)) put(SPOILT, () => text);
+    home = validateHome(change(takeHome()));
+    if (storage) changes.push(change);
+    keepHome();
+    return home;
+  }
+
+  // ---- Unfinished matches ----------------------------------------------------------------------------
+
+  /** By mode: what lay there when it was read or written here last, and what should be there. */
+  const seen = {}, meant = {};
+  function matchIn(text, mode) {
+    try {
+      const match = restore(JSON.parse(text));
+      return match?.mode === mode && isUnderway(match) ? match : null;
+    } catch {
+      return null;
+    }
+  }
+  /** Another tab has gone on with the match of this mode, or has begun another one. */
+  function moved(mode) {
+    const text = lying(MATCHES[mode]);
+    return text !== null && text !== seen[mode] && matchIn(text, mode) !== null;
+  }
+  function putMatch(mode, text) {
+    meant[mode] = text;
+    put(MATCHES[mode], () => (moved(mode) ? undefined : text), (taken) => { if (taken !== undefined) seen[mode] = taken; });
   }
 
   const storedSettings = read(SETTINGS);
@@ -137,17 +207,47 @@ export function openSave(storage = browserStorage()) {
       : null,
   };
 
-  return {
+  // ---- Everything erased ---------------------------------------------------------------------------------
+
+  let era = lying(ERASED);
+  /** Nothing of what is remembered here counts any more, only what lies there now. */
+  function forget() {
+    for (const name of [...Object.values(MATCHES), PROGRESS, FRIENDS, HOME_KEY, SPOILT]) owed.delete(name);
+    changes = [];
+    progress = readProgress();
+    friends = readFriends();
+    home = newHome();
+    unreadable = false;
+  }
+  /** Whether another tab has erased everything since this was asked last. Then it is forgotten here as well. */
+  function heed() {
+    const now = lying(ERASED);
+    if (now === null || now === era || owed.has(ERASED)) return false;
+    era = now;
+    forget();
+    known = null;
+    takeHome();
+    save.onErased?.();
+    return true;
+  }
+
+  const save = {
+    /** Called when it turns out that another tab has erased everything. What was about to be written is not written. */
+    onErased: null,
+    heed,
     /** False as long as something would be forgotten on closing. */
-    get lasting() { return storage !== null && refused.size === 0; },
+    get lasting() { return works && owed.size === 0; },
     get wins() { return progress.wins; },
     get practiced() { return progress.practiced; },
     get crowned() { return progress.crowned; },
     /** Returns true when this rink had not been won before. */
     addWin(rival, layout) {
       const id = winKey(rival, layout);
-      const fresh = !progress.wins.has(id);
-      changeProgress((next) => next.wins.add(id));
+      let fresh = false;
+      changeProgress(({ wins }) => {
+        fresh = !wins.has(id);
+        wins.add(id);
+      });
       return fresh;
     },
     markPracticed() { changeProgress((next) => { next.practiced = true; }); },
@@ -159,40 +259,54 @@ export function openSave(storage = browserStorage()) {
     meet(color) { addToFriends("met", color); },
     settings,
     changeSettings(change) {
+      heed();
       Object.assign(settings, change);
-      write(SETTINGS, settings);
+      put(SETTINGS, () => JSON.stringify(settings));
     },
-    /** The unfinished match of a mode ("cpu" or "pair"), or null. */
+    /** The unfinished match of a mode ("cpu" or "pair"), as whoever went on with it last has left it, or null. */
     loadMatch(mode) {
-      const match = restore(read(MATCHES[mode]));
-      return match?.mode === mode && isUnderway(match) ? match : null;
+      const name = MATCHES[mode];
+      const text = lying(name);
+      if (moved(mode)) owed.delete(name);
+      seen[mode] = text;
+      return matchIn(owed.has(name) ? meant[mode] : text, mode);
     },
-    /** Taking back the very first action leaves nothing to go on with. */
+    moved,
+    /**
+     * Taking back the very first action leaves nothing to go on with. Returns false, and leaves everything as it
+     * is, if another tab has gone further with this match: loadMatch() then tells how.
+     */
     keepMatch(match) {
-      write(MATCHES[match.mode], isUnderway(match) ? serialize(match) : null);
+      if (heed()) return false;
+      const { mode } = match;
+      const text = isUnderway(match) ? JSON.stringify(serialize(match)) : null;
+      if (moved(mode) && text !== lying(MATCHES[mode])) return false;
+      seen[mode] = lying(MATCHES[mode]);
+      putMatch(mode, text);
+      return true;
     },
-    dropMatch(mode) { write(MATCHES[mode], null); },
+    /** What another tab has gone further with stays there. */
+    dropMatch(mode) { if (!heed()) putMatch(mode, null); },
     /** The house and the cleared stages, as src/puzzle/house.js describes them. */
     get home() { return home; },
     /** True when there was a house that could not be read. */
     get unreadable() { return unreadable; },
     /** Takes in what another tab has done. */
-    refreshHome() { return (home = readHome() ?? home); },
-    /** change: turns one state into the next, as the rules of the house do. */
-    changeHome,
-    /** Another tab has erased this record: what is remembered of it here must not bring it back. */
-    erased(name) {
-      refused.delete(name);
-      if (name === PROGRESS) progress = readProgress();
-      if (name === FRIENDS) friends = readFriends();
+    refreshHome() {
+      heed();
+      return takeHome();
     },
+    /** change: turns one state into the next, as the rules of the house do. It may be asked to do so more than once. */
+    changeHome,
     reset() {
-      for (const name of [...Object.values(MATCHES), PROGRESS, FRIENDS]) write(name, null);
-      progress = readProgress();
-      friends = readFriends();
-      changeHome(() => newHome());
-      put(SPOILT, null);
-      unreadable = false;
+      for (const name of [...Object.values(MATCHES), PROGRESS, FRIENDS, SPOILT]) put(name, () => null);
+      forget();
+      known = lying(HOME_KEY);
+      keepHome();
+      // Other tabs hear of one thing after the other: by the time they hear of this, everything else is gone.
+      era = `${Date.now()}.${Math.random()}`;
+      put(ERASED, () => era);
     },
   };
+  return save;
 }

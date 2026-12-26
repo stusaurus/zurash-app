@@ -18,10 +18,10 @@ const picturesOf = ({ board, inventory, iceSockets, portals }) => [...partsOf(YO
 )];
 
 /** "puzzle" is the rink of the stages. */
-export function createStory({ $, save, sound, sky, calm, show, bring, puzzle, openTitle, onRoom }) {
+export function createStory({ $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, onRoom }) {
   const words = TEXT.stage;
   const house = createHouse({
-    $, save, sound, sky, calm, show, bring, onStage: openStage, onList: openList, onBack: openTitle, onFinale: openFinale, onRoom,
+    $, save, sound, sky, calm, forgetful, show, bring, onStage: openStage, onList: openList, onBack: openTitle, onFinale: openFinale, onRoom,
   });
 
   // ---- The stages ------------------------------------------------------------------
@@ -59,7 +59,7 @@ export function createStory({ $, save, sound, sky, calm, show, bring, puzzle, op
       name: words.name(number), stage, moves,
       coached: fresh && number in words.first, first: words.first[number],
       record: (log) => record({ stage, moves }, log),
-      onClear: (prize) => onClear({ number, stage }, prize),
+      onClear: (prize, title) => onClear({ number, title }, prize),
       pause: { list: openList, quit: () => house.open(), label: words.menu.house },
     });
     if (fresh && stage.chapter.tutorialItem) introduce(...TOOLS[stage.chapter.tutorialItem]);
@@ -78,12 +78,16 @@ export function createStory({ $, save, sound, sky, calm, show, bring, puzzle, op
   /** Writes the cleared stage down, certified by the rules; its star counts once. */
   function record({ stage, moves }, log) {
     let fresh = false;
-    save.changeHome((state) => {
-      fresh = !Object.hasOwn(state.progress.completed, stage.id);
-      const { progress } = clearChapterStage(library.campaign, library.chapter, stage, state.progress, log,
-        { preview: true, houseMode: true, minimumTurns: moves });
-      return { ...state, progress };
-    });
+    try {
+      save.changeHome((state) => {
+        fresh = !Object.hasOwn(state.progress.completed, stage.id);
+        const { progress } = clearChapterStage(library.campaign, library.chapter, stage, state.progress, log,
+          { preview: true, houseMode: true, minimumTurns: moves });
+        return { ...state, progress };
+      });
+    } catch {
+      setTimeout(openTitle); // The record has gone back behind this stage. The title shows how far it goes now.
+    }
     return { fresh };
   }
 
@@ -96,13 +100,13 @@ export function createStory({ $, save, sound, sky, calm, show, bring, puzzle, op
     return element;
   }
 
-  function onClear({ number, stage }, { fresh }) {
+  function onClear({ number, title }, { fresh }) {
     const dialog = $("clearDialog");
     if (dialog.open) return;
     const { clear } = words;
     const mission = nextRepairMission(save.home);
     const ready = mission.state === "ready" || mission.state === "building";
-    $("clearStage").textContent = `${words.name(number)}　${stage.chapter.title}`;
+    $("clearStage").textContent = `${words.name(number)}　${title}`;
     $("clearPrize").classList.toggle("had", !fresh);
     $("clearPrize").querySelector("b").textContent = fresh ? clear.star : clear.had;
     $("clearNews").textContent = ready ? clear.ready(mission.task.label)

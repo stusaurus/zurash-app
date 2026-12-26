@@ -1002,10 +1002,11 @@ test("what has been erased in one tab stays erased when the other one goes on", 
   for (const name of ["settings", "erase"]) await other.locator(`#${name}Button`).click();
   await other.locator("#eraseYes").click();
   await expect.poll(() => savedFriends(other)).toBe(null);
-  // The other tab hears of it a moment later.
-  await expect(async () => {
-    await tab(page, "blue").click();
-    await expect(page.locator("#friends")).toHaveClass(/away/, { timeout: 500 });
-  }).toPass({ timeout: 15000 });
-  await expect(page.locator("#photos b")).toHaveText(`0／${SETS.length}`);
+  // This one hears of it a moment later, and shows on the title what there is now: nobody.
+  await titleShown(page);
+  await expect(page.locator("#friendsCard")).toBeHidden();
+  await page.reload();
+  await titleShown(page);
+  await expect(page.locator("#friendsCard")).toBeHidden();
+  expect(await savedFriends(page)).toBe(null);
 });

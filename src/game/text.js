@@ -63,7 +63,7 @@ export const TEXT = breakable({
     crystals: (n, all, rivals) => (n ? `雪の結晶 ${n}／${all}` : `ライバル${rivals}人`),
     howto: "あそびかた",
     settings: "せってい",
-    forgetful: "この端末では|記録を残せません。|閉じると|最初からになります。",
+    forgetful: "この端末では|記録を残せません。|これからの分は、|閉じると消えます。",
   },
 
   rivals: {

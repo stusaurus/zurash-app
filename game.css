@@ -776,6 +776,19 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
   .rival .hint { font-size: 12px; }
 }
 
+/* Tiny windows, such as the frame of a page that shows the game beside others: the rink stays large enough to be played on.
+   What can also be found elsewhere, or can be done without, gives way to it. */
+@media (orientation: landscape) and (max-width: 559px) {
+  .match, .match:not([data-kind="practice"]) { --side: 23vw; --board: min(var(--high) - 10px, var(--wide) - 46vw - 28px); --narrow: 1px; grid-template-columns: 23vw auto 23vw; column-gap: 8px; justify-content: center; }
+  .match[data-kind="practice"] { --board: min(var(--high) - 10px, var(--wide) - 40vw - 28px); grid-template-columns: 40vw auto; }
+  .match .bar [data-sound], .puzzle .bar [data-sound], .match .bar h2, .match .card .face, .match .level, .goal .face, .controls .btn .icon, #undo .icon { display: none; }
+  .match .card { padding: 6px 4px 8px; border-radius: 16px; }
+  .match .card .name { font-size: 14px; }
+  .match .stars i { --star: min(20px, 5vw); }
+  .match:not([data-kind="practice"]) .prompt, .puzzle .prompt, .match[data-kind="practice"] .prompt { font-size: 11px; }
+  .match .takeback { padding-inline: 4px; font-size: 13px; }
+}
+
 /* ---- Calm: nothing moves on its own ---------------------------------------------------------------------------------- */
 
 [data-motion="calm"] *, [data-motion="calm"] *::before, [data-motion="calm"] *::after { animation: none !important; transition: none !important; }

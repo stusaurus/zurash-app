@@ -49,6 +49,11 @@ export function rinkName({ width, height, playableCells }) {
 const turnedCell = ({ width, height }) => (cell) => (cell % width) * height + Math.floor(cell / width);
 /** Up becomes left and right becomes down. */
 export const turnedDir = (dir) => 3 - dir;
+/** The words that change with that, and one that only looks as if it did. */
+const TURNED_WORDS = {
+  上: "左", 左: "上", 右: "下", 下: "右", 縦長: "横長", 横長: "縦長", たてなが: "よこなが", よこなが: "たてなが", 仕上: "仕上",
+};
+const turnedWords = (text) => text.replace(new RegExp(Object.keys(TURNED_WORDS).join("|"), "g"), (word) => TURNED_WORDS[word]);
 
 export function turned(stage) {
   const { width, height, playableCells } = stage.board;
@@ -66,6 +71,7 @@ export function turned(stage) {
     fixed: stage.fixed.map(cell),
     iceSockets: stage.iceSockets.map(cell),
     portals: stage.portals.map((pair) => pair.map(cell)),
+    chapter: { ...stage.chapter, title: turnedWords(stage.chapter.title), focus: turnedWords(stage.chapter.focus) },
     ...(stage.friends ? turnedCompany(stage, cell) : {}),
   };
 }

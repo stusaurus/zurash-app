@@ -26,7 +26,7 @@ const BANK = 0.84;
 const PLACES = ["", ...COMPANY.map(({ color }) => color)];
 const nameOf = (color) => TEXT.names[rivalOf(color).id];
 
-export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, openSettings, unseen = () => 0 }) {
+export function createPuzzleTable({ $, sound, sky, calm, forgetful, openHowto, openSettings, unseen = () => 0 }) {
   const screen = $("puzzle");
   const room = screen.querySelector(".stage");
   const goal = $("goal");
@@ -36,7 +36,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
   /**
    * What is played: {name, stage, moves, rules, coached, first, record, onClear, pause}. The stage is as it was drawn.
    * "coached" lets the hand show the way, "first" has special words for it. record(log) writes the cleared stage down
-   * and says what it brought; onClear(prize) is called once that has been celebrated on the rink. The pause offers
+   * and says what it brought; onClear(prize, title) is called once that has been celebrated on the rink. The pause offers
    * {list, quit, label}: another stage, if there is a list, and the way out.
    */
   let game = null;
@@ -55,8 +55,6 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
   let epoch = 0;
   let aheadTimer = 0;
   let faceTimer = 0;
-  // The title already says so when nothing can be stored from the start.
-  let warned = !lasting();
 
   /** What moving this wall is called in the rules. */
   const prepOf = ({ wall, to, far }) => ({ type: far ? "glove" : "wall", from: attempt.base.walls[wall], to });
@@ -183,11 +181,9 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
       return advice.say(spentWords(), "warn");
     }
     if (prep) return advice.say(words.done[prep.type]);
-    const { stage: { stars, chapter }, moves } = game;
+    const { stage: { stars, chapter }, moves } = attempt;
     advice.say(attempt.log.length ? phrases(chapter.focus) : `${words.goal(moves, stars.length)}\n${phrases(chapter.focus)}`);
-    if (lasting() || warned) return;
-    warned = true;
-    advice.flash(TEXT.match.forgetful, 5000);
+    if (forgetful()) advice.flash(TEXT.match.forgetful, 5000);
   }
 
   function onPick(index) {
@@ -361,7 +357,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
     await Promise.all([soon, wait(calm() ? 0 : 200)]);
     if (id !== epoch) return;
     announced = true;
-    game.onClear(prize);
+    game.onClear(prize, attempt.stage.chapter.title);
   }
 
   // ---- Room for the rink --------------------------------------------------------------------
@@ -411,6 +407,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
     flipped = flip;
     attempt = createAttempt(stage, game.moves, game.rules);
     attempt = replay(before);
+    $("puzzleTitle").lastElementChild.textContent = phrases(stage.chapter.title);
     const { width, height, playableCells } = stage.board;
     const { friends = [], owners = [], gate = null } = stage;
     board.mount(seen(attempt.state), {
@@ -449,9 +446,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
     told = {};
     const { name, stage, moves, rules } = game;
     screen.classList.toggle("accompanied", Boolean(rules));
-    const [small, large] = $("puzzleTitle").children;
-    small.textContent = name;
-    large.textContent = phrases(stage.chapter.title);
+    $("puzzleTitle").firstElementChild.textContent = name;
     $("tools").replaceChildren(...TOOLS.filter(([, key]) => stage.inventory[key]).map(([tool, , art]) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -494,6 +489,7 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
 
   function openPause() {
     if (isCleared(attempt)) return; // The panel of the cleared stage is about to open.
+    board.drop(); // What has been asked for ahead is not done behind this one.
     $("pauseList").hidden = !game.pause.list;
     $("pauseQuit").textContent = game.pause.label;
     $("pauseDialog").showModal();
@@ -580,8 +576,9 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
     askForHelp,
     openPause,
     steer(dir) { board.steer(dir); },
-    /** Puts a chosen wall or tool down again; false when there was none. */
+    /** Puts a chosen wall or tool down again; false when there was none. The help would hand its own one out again. */
     unpick() {
+      if (board.armed && board.armed === help?.action?.prep.type) return false;
       if (board.armed) board.arm(null);
       else if (board.picked === null) return false;
       board.pick(null);

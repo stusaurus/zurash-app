@@ -12,7 +12,7 @@ import { HOME_ART } from "./home-art.js";
 import {
   FIRE, SCENES, SIZE, boxStyle, choiceFile, filesOf, gloomOf, isDone, isWhole, lifeOf, lightsIn, pictureOf, piecesOf, placeOf, sceneOf, spotOf, tasksIn,
 } from "./home-picture.js";
-import { art as gamePictures, imageOf, inTime, pictures } from "./pictures.js";
+import { LONG, art as gamePictures, imageOf, pictures } from "./pictures.js";
 import { YOU } from "./rivals.js";
 import { ENOUGH, Patch, brushFor, createCover, sweepOver } from "./rubbing.js";
 import { STAGES } from "./stages.js";
@@ -45,7 +45,7 @@ const HOST = gamePictures(`triken-${YOU.color}-push`, `triken-${YOU.color}-win`)
 /** All pictures that a place needs, with what lives in it. */
 const allOf = (state, scene) => [...filesOf(state, scene), ...(scene === "living" ? [FIRE] : [])];
 
-export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, onList, onBack, onFinale, onRoom }) {
+export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring, onStage, onList, onBack, onFinale, onRoom }) {
   const words = TEXT.house;
   const view = $("housePicture");
   const panel = $("housePanel");
@@ -291,6 +291,8 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
 
     const held = panel.contains(document.activeElement);
     panel.innerHTML = PANELS[mode]();
+    const hint = mode !== "choose" && panel.querySelector(".hint");
+    if (hint && forgetful()) hint.textContent = TEXT.match.forgetful;
     if (held) (panel.querySelector(".btn:not(.ice)") ?? panel.querySelector(".btn"))?.focus({ preventScroll: true });
 
     const comparing = mode === "compare";
@@ -371,7 +373,8 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     const id = ++epoch;
     // The three things at the entrance are seen from outside and from the hall.
     const place = tasksIn(scene).includes(task) ? scene : sceneOf(task);
-    bring(() => inTime([...HOST, ...looksOf(save.home, task, place)]), () => {
+    // Nothing is paid for what cannot be seen.
+    bring(() => pictures([...HOST, ...looksOf(save.home, task, place)], LONG), () => {
       if (id !== epoch) return;
       if ($("house").hidden) appear();
       scene = place;
@@ -434,11 +437,15 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
 
   // ---- The repair by hand ----------------------------------------------------------------------
 
+  /** What the house will look like once this has been repaired as it was begun, and all pictures of the work. */
+  const asBegun = (task) => withDesign(save.home, task, save.home.home.styles[task.id] ?? 0);
+  const workOf = (task, place) => pictures([...HOST, ...allOf(save.home, place), ...allOf(asBegun(task), place)], LONG);
+
   /** Puts what was there before on top of what is new. */
   async function lay(id, task) {
     const state = save.home;
-    const next = withDesign(state, task, state.home.styles[task.id] ?? 0);
-    await pictures([...HOST, ...allOf(state, scene), ...allOf(next, scene)]);
+    const next = asBegun(task);
+    await workOf(task, scene);
     if (id !== epoch) return;
     const patch = new Patch(HOME_ART[scene].cells[task.id]);
     work = { task, patch, brush: brushFor(patch), ready: false, fingers: new Map(), way: 0, by: false };
@@ -704,17 +711,22 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     drop();
     dark.clear();
     if (homeComplete(save.home) && !save.home.home.completionSeen) return onFinale();
-    appear();
     const { mission, place } = plan();
-    scene = place;
-    if (mission.state !== "building") return goHome();
     // Somebody left in the middle of a repair.
+    if (mission.state === "building") return bring(() => workOf(mission.task, place), () => goOn(mission.task, place));
+    appear();
+    scene = place;
+    goHome();
+  }
+  function goOn(task, place) {
+    if ($("house").hidden) appear();
+    scene = place;
     choice = fresh = null;
     mode = "work";
-    focus = mission.task;
+    focus = task;
     draw();
     const id = ++epoch;
-    lay(id, mission.task).then(() => id === epoch && hand(mission.task));
+    lay(id, task).then(() => id === epoch && hand(task));
   }
 
   /** Lets go of a repair that has been begun. */

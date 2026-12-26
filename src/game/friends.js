@@ -28,7 +28,7 @@ const picturesOf = ({ set, board, friends, owners, gate }) => [
 ];
 
 /** "puzzle" is the rink of the stages. */
-export function createFriends({ $, save, sound, sky, calm, show, bring, puzzle, openTitle, openRivals, openHouse }) {
+export function createFriends({ $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, openRivals, openHouse }) {
   const screen = $("friends");
   const panel = $("friendsPanel");
   const photo = createPhoto($("photo"), { calm, press });
@@ -85,7 +85,7 @@ export function createFriends({ $, save, sound, sky, calm, show, bring, puzzle, 
       name: words.stage(withWhom(which), number), stage, moves, rules: FRIENDS_RULES,
       coached: number === 1 && !cleared().has(id), first: { slide: clue, star: clue, push: clue },
       record: () => ({ fresh: save.clearWithFriends(id) }),
-      onClear: ({ fresh }) => onClear(which, number, stage, fresh),
+      onClear: ({ fresh }, title) => onClear(which, number, title, fresh),
       pause: { list: null, quit: () => open(which), label: words.clear.back },
     });
     // The next one arrives while this one is being solved.
@@ -103,14 +103,14 @@ export function createFriends({ $, save, sound, sky, calm, show, bring, puzzle, 
     return element;
   }
 
-  function onClear(which, number, { chapter }, fresh) {
+  function onClear(which, number, title, fresh) {
     const dialog = $("togetherDialog");
     if (dialog.open) return;
     const done = doneIn(which);
     const whole = done.length === PER_SET;
     const left = PER_SET - done.length;
     dialog.dataset.color = which;
-    $("togetherStage").textContent = `${words.stage(withWhom(which), number)}　${phrases(chapter.title)}`;
+    $("togetherStage").textContent = `${words.stage(withWhom(which), number)}　${phrases(title)}`;
     $("togetherTitle").textContent = whole && fresh ? words.whole : TEXT.stage.clear.title;
     $("togetherNews").textContent = whole ? words.said(words.thanks[which]) : words.clear.left(left);
     const next = whole || number === PER_SET ? nextIn(which, cleared()) : number + 1;
@@ -189,6 +189,10 @@ export function createFriends({ $, save, sound, sky, calm, show, bring, puzzle, 
 
     const held = panel.contains(document.activeElement);
     panel.innerHTML = !is ? missing() : whole ? complete() : going(next);
+    if (forgetful()) {
+      const hint = panel.querySelector(".hint");
+      (hint.lastElementChild ?? hint).textContent = TEXT.match.forgetful;
+    }
     if (held) (panel.querySelector(".btn:not(.ice)") ?? panel.querySelector(".btn"))?.focus({ preventScroll: true });
   }
 

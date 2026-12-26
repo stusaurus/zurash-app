@@ -303,3 +303,22 @@ test("a damaged file is refused, and so is one that never comes", async () => {
   await assert.rejects(openFriends(async () => "{"), SyntaxError);
   await assert.rejects(openFriends(async () => JSON.stringify({ version: 2, rules: "friends-v1", stages: [] })), /friends/);
 });
+
+test("a rink that lies turned over speaks of the directions as they are seen, and only of those", async () => {
+  const { STAGES, openStages } = await import("../src/game/stages.js");
+  const story = await openStages(async (path) => file(`data/${path}`));
+  const drawn = [...library.stages];
+  for (let number = 1; number <= STAGES; number++) drawn.push((await story.get(number)).stage);
+  // A square one is never turned over: that would make nothing larger.
+  const changed = drawn.filter(({ board }) => board.width !== board.height).flatMap((stage) =>
+    ["title", "focus"].filter((part) => turned(stage).chapter[part] !== stage.chapter[part])
+      .map((part) => `${stage.chapter[part]} → ${turned(stage).chapter[part]}`.replaceAll("|", "")));
+  assert.deepEqual(changed.sort(), [
+    "たてながの小道 → よこながの小道",
+    "縦長の盤面を上下に滑ろう → 横長の盤面を左右に滑ろう",
+    "右と左 → 下と上",
+    "グレープの出番は、右へ滑ったつぎの手だよ。 → グレープの出番は、下へ滑ったつぎの手だよ。",
+    "コーラの右がわへまわりこもう。 → コーラの下がわへまわりこもう。",
+  ].sort());
+  for (const stage of drawn) assert.deepEqual(turned(turned(stage)).chapter, stage.chapter);
+});

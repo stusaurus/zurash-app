@@ -29,7 +29,7 @@ async function uncovered() {
       document.addEventListener("close", resolve, { capture: true, once: true }));
 }
 
-export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
+export function createTable({ $, save, sound, sky, calm, forgetful, onResult, onLesson }) {
   const brain = createRivalBrain();
   const cards = [$("card0"), $("card1")];
   const screen = $("match");
@@ -39,8 +39,6 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
   let lesson = null;
   let epoch = 0;
   let faceTimer = 0;
-  // The title already says so when nothing can be stored from the start.
-  let warned = !save.lasting;
   const advice = createAdvice($("prompt"), { calm });
   const pause = (after) => wait((calm() ? CALM_PAUSE : PAUSE)[after]);
 
@@ -124,9 +122,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     advice.say(match.shifted ? TEXT.match.shifted
       : isRepeating(match) ? TEXT.match.repeat
       : TEXT.match.start);
-    if (save.lasting || warned) return;
-    warned = true;
-    advice.flash(TEXT.match.forgetful, 5000);
+    if (forgetful()) advice.flash(TEXT.match.forgetful, 5000);
   }
 
   function onPick(index) {
@@ -142,7 +138,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     epoch++;
     replaced = null;
     match = shiftWall(match, move);
-    if (!lesson) save.keepMatch(match);
+    if (!keep()) return;
     board.shift(match.base.turn, move, pulled);
     offerTurn();
   }
@@ -162,7 +158,8 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     setBusy(true);
     const scored = match.base.scores[player] > before.scores[player];
     // Remember the outcome before showing it: closing the page loses nothing.
-    const outcome = lesson ? null : record();
+    if (!isOver(match) && !keep()) return;
+    const outcome = lesson ? null : result();
     advice.say(match.mode === "cpu" && player === 1 ? TEXT.match.theirTurn(nameOf(1)) : "");
     const stop = board.slide(player, dir, to);
     // The rival thinks while your slide is still under way.
@@ -227,12 +224,21 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
 
   // ---- The end of a match --------------------------------------------------------
 
-  /** Writes down the position or the result; returns the result, if any. */
-  function record() {
-    if (!isOver(match)) {
-      save.keepMatch(match);
-      return null;
-    }
+  /** Writes the position down. Where another tab has gone further, it goes on from there instead: then false. */
+  function keep() {
+    if (lesson || save.keepMatch(match)) return true;
+    follow();
+    return false;
+  }
+  /** Shows the match as another tab has left it. Without one everything has been erased, and the title is about to open. */
+  function follow() {
+    const theirs = save.loadMatch(match.mode);
+    if (theirs) open(theirs);
+  }
+
+  /** Writes the result down and returns it, if there is one. */
+  function result() {
+    if (!isOver(match)) return null;
     save.dropMatch(match.mode);
     const { winner } = match.base;
     const fresh = match.mode === "cpu" && winner === 0 && save.addWin(match.rival, match.layout);
@@ -335,7 +341,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     $("undo").classList.remove("called");
     // A match counts from its first action on; until then, looking into another
     // rink does not cost the one that is still unfinished.
-    if (isUnderway(match)) save.keepMatch(match);
+    if (isUnderway(match) && !keep()) return;
     if (match.mode === "cpu") {
       brain.warm();
       if (greet) say(1, TEXT.hello[match.rival], 3200);
@@ -357,7 +363,7 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
     // The same actions as before: only a wall goes back.
     sound.play(match.log === log ? "wall" : "button");
     $("undo").classList.remove("called");
-    if (!lesson) save.keepMatch(match);
+    if (!keep()) return;
     board.point(null);
     board.restore(match.state);
     if (lesson) return offerTurn();
@@ -389,6 +395,12 @@ export function createTable({ $, save, sound, sky, calm, onResult, onLesson }) {
       open(match);
     },
     steer(dir) { board.steer(dir); },
+    /** For a panel that covers the rink: what has been asked for ahead is not done behind it. */
+    rest() { board.drop(); },
+    /** Somebody looks at this tab again, and may have gone on with the match in another one. */
+    catchUp() {
+      if (!lesson && match && !isOver(match) && !isStuck(match) && save.moved(match.mode)) follow();
+    },
     unpick() {
       if (board.picked === null) return false;
       board.pick(null);

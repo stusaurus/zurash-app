@@ -74,7 +74,8 @@
 .shard.next b { color: #fff; background: linear-gradient(#ffc65a, #f2741d); box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--line); text-shadow: 0 1px 0 #9c3f08; animation: call .9s ease-in-out infinite; }
 .shard.next:active b, .shard.done:active b { scale: .9; }
 .shard.done { background: none; }
-.shard.done b { color: #fff; background: #0a2a5c70; text-shadow: none; }
+/* What is open is there to be looked at: its number only helps to find a stage again. */
+.shard.done b { font-size: clamp(9px, 2.7vw, 12px); color: #fffc; background: #0a2a5c4d; text-shadow: none; }
 .whole:not(.again) .shard b, .away .shard b, .result .shard b { display: none; }
 .rims { overflow: visible; pointer-events: none; }
 .rims polygon { fill: none; stroke: none; stroke-linejoin: round; }

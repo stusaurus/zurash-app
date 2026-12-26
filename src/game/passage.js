@@ -58,8 +58,11 @@ export function createPassage({ calm, skater }) {
     clear(one, "leave", "vanish");
     one.classList.toggle("here", one.open === true);
   }
+  // Nor can its buttons be used in any other way, such as with the keyboard, while it is going.
+  const onItsWay = ({ target }) => target.closest?.(".leaving:not([open])");
+  addEventListener("focusin", (event) => { if (onItsWay(event)) event.target.blur(); });
+  addEventListener("click", (event) => { if (onItsWay(event)) event.stopImmediatePropagation(); }, true);
   function leave(one) {
-    // Nor can its buttons be pressed with the keyboard any more.
     if (one.contains(document.activeElement)) document.activeElement.blur();
     if (calm()) return settle(one);
     ends.get(one)?.();
