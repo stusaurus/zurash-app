@@ -469,6 +469,7 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
   // ---- Moving about ---------------------------------------------------------------------------------
 
   function go(name) {
+    epoch++; // What is still on its way was meant for the room before.
     scene = name;
     draw();
     paint();

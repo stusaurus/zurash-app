@@ -450,6 +450,12 @@ function toggleSound() {
   drawSettings();
 }
 $("eraseButton").onclick = () => $("eraseDialog").showModal();
+// Browsers tell this to every tab but the one that did it.
+addEventListener("storage", ({ key, newValue }) => {
+  if (newValue !== null || key === null) return;
+  save.erased(key);
+  friends.news(); // Whoever comes again is announced again.
+});
 $("eraseYes").onclick = () => {
   save.reset();
   openTitle();

@@ -961,6 +961,26 @@ test("a record from the very first version is taken over, a damaged one is kept 
   expect(clears(await saved(page))).toBe(0);
 });
 
+farAway("whoever goes on to another room does not get the comparison of the one before", async ({ page, line }) => {
+  await visit(page, finished(), {}, line.address);
+  await act(page, "redo");
+  await mode(page, "redo");
+  // The garden as it was before has not been fetched yet.
+  line.held = /assets\/house/;
+  await act(page, "compare");
+  await expect.poll(() => line.kept).toBeGreaterThan(0);
+  await page.locator('#rooms [data-room="kitchen"]').click();
+  line.release();
+  await expect(page.locator("#houseTitle")).toHaveText(HOUSE_WORDS.names.kitchen);
+  await houseShown(page);
+  await page.waitForTimeout(500);
+  await mode(page, "redo");
+  await expect(page.locator("#house .past image")).toHaveCount(0);
+  await act(page, "compare");
+  await mode(page, "compare");
+  await expect(page.locator('#house .past image[href*="kitchen"]').first()).toBeAttached();
+});
+
 test("a device without storage plays stages and house all the same, and says that it will forget", async ({ page, hasTouch }) => {
   await page.addInitScript(() => {
     Storage.prototype.setItem = () => { throw new DOMException("full", "QuotaExceededError"); };

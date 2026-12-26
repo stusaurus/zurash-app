@@ -113,7 +113,7 @@ export function openSave(storage = browserStorage()) {
     }
   }
   let home = readHome();
-  const unreadable = home === null;
+  let unreadable = home === null;
   home ??= newHome();
   function changeHome(change) {
     const latest = readHome();
@@ -175,17 +175,24 @@ export function openSave(storage = browserStorage()) {
     /** The house and the cleared stages, as src/puzzle/house.js describes them. */
     get home() { return home; },
     /** True when there was a house that could not be read. */
-    unreadable,
+    get unreadable() { return unreadable; },
     /** Takes in what another tab has done. */
     refreshHome() { return (home = readHome() ?? home); },
     /** change: turns one state into the next, as the rules of the house do. */
     changeHome,
+    /** Another tab has erased this record: what is remembered of it here must not bring it back. */
+    erased(name) {
+      refused.delete(name);
+      if (name === PROGRESS) progress = readProgress();
+      if (name === FRIENDS) friends = readFriends();
+    },
     reset() {
       for (const name of [...Object.values(MATCHES), PROGRESS, FRIENDS]) write(name, null);
       progress = readProgress();
       friends = readFriends();
       changeHome(() => newHome());
       put(SPOILT, null);
+      unreadable = false;
     },
   };
 }

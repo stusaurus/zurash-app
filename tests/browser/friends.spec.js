@@ -961,3 +961,19 @@ for (const size of EVERY_SIZE) {
     await fits(page, "the last rink", CELL, ADVICE);
   });
 }
+
+test("what has been erased in one tab stays erased when the other one goes on", async ({ page, context }) => {
+  await visit(page, together(4, { orange: 8 }));
+  const other = await context.newPage();
+  await other.goto("/");
+  await titleShown(other);
+  for (const name of ["settings", "erase"]) await other.locator(`#${name}Button`).click();
+  await other.locator("#eraseYes").click();
+  await expect.poll(() => savedFriends(other)).toBe(null);
+  // The other tab hears of it a moment later.
+  await expect(async () => {
+    await tab(page, "blue").click();
+    await expect(page.locator("#friends")).toHaveClass(/away/, { timeout: 500 });
+  }).toPass({ timeout: 15000 });
+  await expect(page.locator("#photos b")).toHaveText(`0／${SETS.length}`);
+});

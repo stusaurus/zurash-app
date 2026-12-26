@@ -274,6 +274,23 @@ test("a house that cannot be read is kept aside until everything is erased", () 
   save.reset();
   assert.deepEqual([...storage.data.keys()], [HOME_KEY]);
   assert.deepEqual(openSave(storage).home, newHome());
+  assert.equal(save.unreadable, false);
+});
+
+test("what another tab has erased does not come back with the next win", () => {
+  const storage = fakeStorage();
+  const here = openSave(storage), there = openSave(storage);
+  here.addWin("melon", 0);
+  here.clearWithFriends("1-1");
+  here.meet("orange");
+  there.reset();
+  for (const name of ["zurash-game-progress-v1", "zurash-game-friends-v1"]) here.erased(name);
+  assert.equal(here.wins.size, 0);
+  here.addWin("soda", 0);
+  here.clearWithFriends("1-2");
+  const fresh = openSave(storage);
+  assert.deepEqual([...fresh.wins], ["soda-0"]);
+  assert.deepEqual([[...fresh.friends.cleared], [...fresh.friends.met]], [["1-2"], []]);
 });
 
 test("a device without storage, or one that fills up, still plays on", () => {
