@@ -1,13 +1,14 @@
 // The way home: a try. Nothing of the finished game leads here, and nothing here changes it.
 import { ROADS, build } from "./course.js";
+import { GIFTS, goalOf, needs, pictureOf, reached } from "./gifts.js";
 import { createScene, openPictures } from "./scene.js";
-import { FLIGHT, PULL, RAMP, TICK, ask, begin, tick, wallAt } from "./skate.js";
+import { FLIGHT, PULL, RAMP, TICK, ask, begin, starsOf, tick, wallAt } from "./skate.js";
 import { createSound } from "./sound.js";
 
 const $ = (id) => document.getElementById(id);
 const KEEP = "zurash-run-try-v1";
 const kept = (() => { try { return JSON.parse(localStorage.getItem(KEEP)) ?? {}; } catch { return {}; } })();
-const state = { road: 0, best: {}, sound: true, learnt: false, ...kept };
+const state = { road: 0, best: {}, gifts: {}, sound: true, learnt: false, ball: false, ...kept };
 const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(state)); } catch { /* A try can do without. */ } };
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -15,7 +16,8 @@ const sound = createSound({ enabled: () => state.sound });
 const pictures = await openPictures();
 const scene = createScene($("ice"), pictures, { calm });
 
-let run = begin(build(ROADS[state.road % ROADS.length]));
+const roadOf = (nth) => build(ROADS[nth % ROADS.length], nth % ROADS.length);
+let run = begin(roadOf(state.road));
 let screen = "start", shown = 0, clock = 0, before = 0, owing = 0, slow = 1;
 const go = (name) => { document.body.dataset.screen = screen = name; };
 
@@ -33,8 +35,15 @@ function tell(name, more = {}) {
     sound.play("crack");
     sound.play("thud");
     scene.shatter(run, more.lane, more.rows, more.what);
+    if (more.lost) {
+      sound.play("scatter");
+      scene.scatter(run, more.lost);
+      lose(more.lost);
+    }
     if (!calm) hold = more.what === "wall" ? 0.1 : 0.06;
-  } else if (name === "ramp") sound.play("ramp");
+  } else if (name === "roll") sound.play("roll");
+  else if (name === "burst") scene.burst(more.x, more.row, more.far ? 12 : 20);
+  else if (name === "ramp") sound.play("ramp");
   else if (name === "fly") { sound.play("fly"); scene.leap(run); scene.cheer(run); }
   else if (name === "touch") {
     sound.play("touch");
@@ -42,23 +51,55 @@ function tell(name, more = {}) {
     scene.cheer(run);
   } else if (name === "star") {
     sound.play("nearer", 1 + ((more.nth - 1) % 8));
-    scene.take(run.course.stars[more.star], () => count(1));
+    const { course } = run;
+    scene.take(course.stars[more.star], () => { if (course === run.course) count(1); });
     if (more.nth % 20 === 0) cheer(`${more.nth}こ れんぞく！`);
   } else if (name === "home") arrive();
 }
+/** Plays an animation from its start. */
+function again(what, name) {
+  what.classList.remove(name);
+  void what.offsetWidth;
+  what.classList.add(name);
+}
 function count(more) {
   shown += more;
-  $("stars").lastElementChild.textContent = shown;
-  $("stars").classList.remove("got");
-  void $("stars").offsetWidth;
-  $("stars").classList.add("got");
+  $("stars").lastElementChild.textContent = Math.max(0, shown);
+  again($("stars"), "got");
+  aimAt(shown);
 }
-function cheer(words) {
+function cheer(words, heard = "crystal") {
   $("streak").textContent = words;
-  $("streak").classList.remove("on");
-  void $("streak").offsetWidth;
-  $("streak").classList.add("on");
-  sound.play("crystal");
+  again($("streak"), "on");
+  sound.play(heard);
+}
+function lose(many) {
+  shown -= many;
+  $("stars").lastElementChild.textContent = Math.max(0, shown);
+  $("loss").textContent = `−${many}`;
+  again($("loss"), "on");
+  again($("purse"), "hurt");
+  aimAt(shown);
+}
+
+// ---- What there is to win: how many stars are missing is always in sight -------------------------------
+
+const giftsOf = (road) => GIFTS[road % GIFTS.length];
+const owned = (road) => giftsOf(road).map(({ id }) => !!state.gifts[id]);
+let holding = 0; // So many new gifts are within reach with the stars one has.
+function aimAt(stars, quiet = false) {
+  const all = run.course.stars.length, have = owned(state.road), goal = goalOf(stars, all, have);
+  const now = needs(all).filter((need, i) => !have[i] && stars >= need).length;
+  $("goal").hidden = !goal && !now;
+  $("goal").querySelector("span").innerHTML = '<img src="./art/box.webp" alt="おみやげ">'.repeat(now);
+  $("goal").classList.toggle("all", !goal);
+  $("goal").classList.toggle("near", !!goal && goal.left <= 12);
+  $("goal").querySelector("b").textContent = goal?.left ?? "";
+  if (!quiet && now > holding) {
+    cheer(now === 1 ? "おみやげに とどいた！" : `おみやげ ${now}つ！`, "enough");
+    again($("goal"), "won");
+  }
+  holding = now;
 }
 
 // ---- The first time, time waits until it has been tried -----------------------------------------------
@@ -72,19 +113,23 @@ const mouse = matchMedia("(hover: hover) and (pointer: fine)").matches;
 let lessons = [], lesson = null;
 function plan() {
   lessons = [];
+  const { balls: [ball] } = run.course;
+  if (!state.ball) lessons = [{ z: ball.row - 2.4, ...LESSONS[2], ball: true, lane: ball.lane }];
   if (state.learnt || state.road % ROADS.length) return;
   const at = (name) => run.course.begins.find((one) => one.name === name).row;
-  lessons = [{ z: at("left") + 0.6, ...LESSONS[0] }, { z: at("right") + 0.6, ...LESSONS[1] }, { z: at("leapLeft") + 5.4, ...LESSONS[2] }];
+  lessons.unshift({ z: at("left") + 0.6, ...LESSONS[0] }, { z: at("right") + 0.6, ...LESSONS[1] }, { z: at("leapLeft") + 5.4, ...LESSONS[2] });
 }
 function teach(dt) {
   const [next] = lessons;
   if (!lesson && next && run.z >= next.z) {
     lessons.shift();
     if (next.what && run.lane === (next.what < 0 ? 0 : 4)) return;
+    if (next.ball && (run.lane !== next.lane || run.dir || run.y || run.down > 0)) return;
     lesson = { ...next, left: 7 };
     $("lesson").dataset.way = next.way;
     $("lesson").lastElementChild.textContent = mouse ? { left: "← キー", right: "→ キー", up: "↑ キーで、とびこえる" }[next.way] : next.what ? next.words : `${next.words}で、とびこえる`;
     $("lesson").hidden = false;
+    $("streak").classList.remove("on");
   }
   if (lesson && (lesson.left -= dt) <= 0) learnt();
   slow += ((lesson ? 0.05 : soaring() ? 0.6 : 1) - slow) * Math.min(1, dt * (lesson ? 14 : 8));
@@ -92,9 +137,11 @@ function teach(dt) {
 /** On the way up, and at the top of the great leap, time goes more slowly. */
 const soaring = () => !calm && run.flight === "air" && run.z < run.course.ramp + RAMP.long + FLIGHT.long * 0.62;
 function learnt() {
+  if (lesson?.ball) state.ball = true;
+  else if (!lessons.some((one) => !one.ball)) state.learnt = true;
   lesson = null;
   $("lesson").hidden = true;
-  if (!lessons.length && !state.learnt) { state.learnt = true; keep(); }
+  keep();
 }
 
 // ---- Hands -------------------------------------------------------------------------------------------------
@@ -146,9 +193,11 @@ addEventListener("contextmenu", (event) => event.preventDefault());
 
 function set(road) {
   state.road = road % ROADS.length;
-  run = begin(build(ROADS[state.road]));
-  shown = 0;
+  run = begin(roadOf(state.road));
+  shown = holding = 0;
+  for (const gift of giftsOf(state.road)) new Image().src = pictureOf(gift); // There before the lid comes off.
   $("stars").lastElementChild.textContent = 0;
+  aimAt(0, true);
   scene.clear();
   sound.rewind();
   lesson = null;
@@ -159,28 +208,82 @@ function set(road) {
 }
 function start(road = state.road) {
   set(road);
-  $("start").hidden = $("end").hidden = true;
+  clearTimeout(soon);
+  $("start").hidden = $("end").hidden = $("shelf").hidden = $("gift").hidden = true;
   fingers.clear();
   go("run");
   document.activeElement?.blur();
   aim();
   sound.play("button");
 }
+let soon = 0;
 function arrive() {
   go("home");
   sound.play("win");
-  const all = run.course.stars.length, got = run.taken.size;
+  const all = run.course.stars.length, got = starsOf(run), before = owned(state.road);
   const best = state.best[state.road] ?? 0;
   state.best[state.road] = Math.max(best, got);
+  const fresh = giftsOf(state.road).filter((_, i) => i < reached(got, all) && !before[i]);
+  for (const { id } of fresh) state.gifts[id] = true;
   keep();
-  setTimeout(() => {
-    $("count").querySelector("b").textContent = got;
-    $("count").querySelector("small").textContent = `／${all}`;
-    $("told").textContent = got === all ? "ぜんぶ取れた！" : got > best && best ? "新記録！" : best > got ? `いちばんは ${best}こ` : "";
-    $("end").hidden = false;
-    go("end");
-  }, 1500);
+  soon = setTimeout(() => { go("end"); present(fresh, () => tally(got, all, best, fresh)); }, 1500);
 }
+/** One after the other the new gifts are unwrapped. */
+function present([gift, ...more], done) {
+  if (!gift) { $("gift").hidden = true; return done(); }
+  $("gift").hidden = false;
+  $("gift").querySelector(".thing").src = pictureOf(gift);
+  $("gift").querySelector("b").textContent = gift.name;
+  again($("gift"), "open");
+  sound.play("gift");
+  const since = performance.now();
+  $("thanks").onclick = () => {
+    if (performance.now() - since < (calm ? 250 : 900)) return; // A tap that was still meant for the way.
+    sound.play("button");
+    present(more, done);
+  };
+  $("thanks").focus({ preventScroll: true });
+}
+const slot = (gift, need, has, extra = "") => `<li class="${has ? "has" : "not"} ${extra}"><img src="${pictureOf(gift)}" alt="${gift.name}${has ? "" : "（まだ）"}">${
+  has ? "<b>✓</b>" : `<b><img src="./art/star.webp" alt="ほし">${need}</b>`}</li>`;
+const shelfOf = (road, extra = () => "") => {
+  const has = owned(road), all = needs(roadOf(road).stars.length);
+  return giftsOf(road).map((gift, i) => slot(gift, all[i], has[i], extra(gift))).join("");
+};
+function tally(got, all, best, fresh) {
+  const goal = goalOf(got, all, owned(state.road)), name = goal && giftsOf(state.road)[goal.nth].name;
+  $("count").querySelector("b").textContent = got;
+  $("count").querySelector("small").textContent = `／${all}`;
+  $("won").innerHTML = shelfOf(state.road, (gift) => (fresh.includes(gift) ? "new" : ""));
+  $("told").textContent = !goal ? (got === all ? "ぜんぶ取れた！" : got > best ? "新記録！" : `いちばんは ${best}こ`)
+    : goal.left <= 15 ? `おしい！ あと${goal.left}こで|${name}` : `あと${goal.left}こで|${name}`;
+  $("told").innerHTML = $("told").textContent.split("|").map((part) => `<span>${part}</span>`).join(" ");
+  // What there is still to win here comes first.
+  $("again").classList.toggle("ice", !goal);
+  $("next").classList.toggle("ice", !!goal);
+  $("end").classList.toggle("more", !!goal);
+  $("end").hidden = false;
+}
+
+// ---- The shelf --------------------------------------------------------------------------------------------------
+
+let under = "start";
+function openShelf() {
+  under = $("end").hidden ? "start" : "end";
+  const all = GIFTS.flat();
+  $("shelf").querySelector("header p").textContent = `${all.filter(({ id }) => state.gifts[id]).length}／${all.length}`;
+  $("shelf").querySelector("ol").innerHTML = GIFTS.map((_, road) =>
+    `<li><h3>${road + 1}本目の道</h3><ul class="gifts">${shelfOf(road)}</ul><button class="btn ice" data-road="${road}" type="button" aria-label="${road + 1}本目の道を すべる">すべる</button></li>`).join("");
+  $("start").hidden = $("end").hidden = true;
+  $("shelf").hidden = false;
+  sound.play("button");
+}
+for (const button of document.querySelectorAll('[data-open="shelf"]')) button.onclick = openShelf;
+$("back").onclick = () => { $("shelf").hidden = true; $(under).hidden = false; sound.play("button"); };
+$("shelf").addEventListener("click", (event) => {
+  const road = event.target.closest("[data-road]")?.dataset.road;
+  if (road) start(Number(road));
+});
 $("go").onclick = () => start();
 $("again").onclick = () => start();
 $("next").onclick = () => start(state.road + 1);
@@ -283,4 +386,4 @@ resize();
 go("start");
 requestAnimationFrame(frame);
 // For tests and pictures.
-window.run = { sound, get state() { return run; }, get screen() { return screen; }, ask: want, start, scene, step };
+window.run = { sound, count, get state() { return run; }, get screen() { return screen; }, ask: want, start, scene, step };

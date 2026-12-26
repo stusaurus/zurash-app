@@ -50,7 +50,184 @@ test("whoever does nothing gets home too, and the most stars are kept", async ({
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("zurash-run-try-v1")).best[0])).toBe(got);
   await page.locator("#next").click();
   await expect(page.locator("#end")).toBeHidden();
-  expect(await page.evaluate(() => [window.run.screen, window.run.state.z < 5, window.run.state.course.stars.length])).toEqual(["run", true, 138]);
+  expect(await page.evaluate(() => [window.run.screen, window.run.state.z < 5, window.run.state.course.stars.length])).toEqual(["run", true, 152]);
+});
+
+/** Comes home on this road with so many stars. */
+const comeHome = (page, road, stars) => page.evaluate(([road, stars]) => {
+  const { run } = window;
+  run.start(road);
+  const { state } = run;
+  state.z = state.course.length - 1;
+  state.passed = state.course.stars.length;
+  state.flight = "over";
+  for (let i = 0; i < stars; i++) state.taken.add(i);
+  for (let i = 0; i < 300 && run.screen === "run"; i++) run.step(1 / 60, false);
+}, [road, stars]);
+
+test("a fall scatters ten stars, and one sees at once how many are missing for the next gift", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("zurash-run-try-v1", JSON.stringify({ road: 0, learnt: true, ball: true })));
+  await open(page);
+  await expect(page.locator("#goal")).toContainText("76");
+  const seen = await page.evaluate(() => {
+    window.requestAnimationFrame = () => 0;
+    const { run } = window, { state } = run, told = () => ({ stars: document.querySelector("#stars b").textContent, goal: document.querySelector("#goal b").textContent, boxes: document.querySelectorAll("#goal span img").length, loss: document.querySelector("#loss").textContent, words: document.querySelector("#streak").textContent });
+    const at = 0; // Four in a row, with nothing in the way.
+    // All those that lie behind have been taken, and some more.
+    for (let i = 0; i < 74; i++) state.taken.add(1000 + i);
+    run.count(74);
+    const before = told();
+    Object.assign(state, { z: state.course.stars[at].row - 0.6, x: state.course.stars[at].lane, lane: state.course.stars[at].lane, passed: at });
+    for (let i = 0; i < 400 && document.querySelectorAll("#goal span img").length < 1; i++) { state.down = 0; run.step(1 / 60); }
+    const reached = told(), had = state.taken.size - state.lost;
+    state.balls[0] = { x: state.x, speed: 0.001, gone: false };
+    state.course.balls[0].row = Math.floor(state.z);
+    for (let i = 0; i < 30 && !state.bumps; i++) run.step(1 / 60);
+    return { before, reached, after: told(), had, left: state.taken.size - state.lost, bumps: state.bumps };
+  });
+  expect(seen.before).toMatchObject({ stars: "74", goal: "2", boxes: 0 });
+  expect(seen.reached).toMatchObject({ stars: "76", goal: "25", boxes: 1, words: "おみやげに とどいた！" });
+  expect(seen.bumps).toBe(1);
+  expect(seen.left).toBe(seen.had - 10);
+  expect(seen.after).toMatchObject({ boxes: 0, loss: "−10" });
+  expect(Number(seen.after.goal)).toBe(76 - Number(seen.after.stars));
+});
+
+test("a gift is unwrapped once and stays on the shelf; without enough stars there is none", async ({ page }) => {
+  await page.addInitScript(() => localStorage.getItem("zurash-run-try-v1") ?? localStorage.setItem("zurash-run-try-v1", JSON.stringify({ road: 0, learnt: true, ball: true })));
+  await open(page);
+  // The ice need not be painted here.
+  const still = () => page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+  await still();
+  await comeHome(page, 0, 75);
+  await expect(page.locator("#end")).toBeVisible();
+  await expect(page.locator("#gift")).toBeHidden();
+  await expect(page.locator("#told")).toHaveText("おしい！ あと1こで けいとのリース");
+  // Two at once, one after the other.
+  await comeHome(page, 0, 101);
+  for (const name of ["けいとのリース", "ゆきのランタン"]) {
+    await expect(page.locator("#gift b")).toHaveText(name);
+    await expect.poll(() => page.locator("#gift .thing").evaluate((picture) => picture.complete && picture.naturalWidth)).toBe(320);
+    // Whoever is still tapping from the way does not miss what is in the box.
+    await page.evaluate(() => document.querySelector("#thanks").click());
+    await expect(page.locator("#gift b")).toHaveText(name);
+    await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
+    await expect(page.locator("#end")).toBeHidden();
+    await page.locator("#thanks").click();
+  }
+  await expect(page.locator("#gift")).toBeHidden();
+  await expect(page.locator("#won .has")).toHaveCount(2);
+  await expect(page.locator("#told")).toHaveText("あと25こで スノードーム");
+  // The next time only the third one counts, also after the page has been closed.
+  await page.reload();
+  await page.waitForFunction(() => window.run);
+  await still();
+  await page.locator('#start [data-open="shelf"]').click();
+  await expect(page.locator("#shelf .has")).toHaveCount(2);
+  await expect(page.locator("#shelf header p")).toHaveText("2／9");
+  await page.locator('[data-road="0"]').click();
+  await expect(page.locator("#goal b")).toHaveText("126");
+  await comeHome(page, 0, 110);
+  await expect(page.locator("#end")).toBeVisible();
+  await expect(page.locator("#gift")).toBeHidden();
+  await comeHome(page, 0, 126);
+  await expect(page.locator("#gift b")).toHaveText("スノードーム");
+  await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#told")).toHaveText("ぜんぶ取れた！");
+  // Another road from the shelf.
+  await page.locator('#end [data-open="shelf"]').click();
+  await page.locator("#back").click();
+  await expect(page.locator("#end")).toBeVisible();
+  await page.locator('#end [data-open="shelf"]').click();
+  await page.locator('[data-road="2"]').click();
+  expect(await page.evaluate(() => [window.run.screen, window.run.state.course.tempo > 1.25])).toEqual(["run", true]);
+  await expect(page.locator("#goal b")).toHaveText("111");
+});
+
+test("the first snowball is taught to those in its way, on whichever road it is, and only once", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("zurash-run-try-v1", JSON.stringify({ road: 0, learnt: true })));
+  await open(page);
+  const near = (page, lane) => page.evaluate((lane) => {
+    const { run } = window, { state } = run, { row } = state.course.balls[0];
+    Object.assign(state, { z: row - 6, x: lane, lane, passed: state.course.stars.findIndex((star) => star.row >= row - 6) });
+    for (let i = 0; i < 400 && state.z < row + 1 && document.querySelector("#lesson").hidden; i++) run.step(1 / 60, false);
+    return !document.querySelector("#lesson").hidden;
+  }, lane);
+  await page.evaluate(() => window.run.start(1));
+  expect(await near(page, await page.evaluate(() => window.run.state.course.balls[0].lane))).toBe(true);
+  await expect(page.locator("#lesson")).toHaveAttribute("data-way", "up");
+  await swipe(page, 5, -70);
+  const over = await page.evaluate(() => { const { run } = window; for (let i = 0; i < 60; i++) run.step(1 / 60, false); return [run.state.bumps, run.state.z > run.state.course.balls[0].row + 1]; });
+  expect(over).toEqual([0, true]);
+  await page.evaluate(() => window.run.start(0));
+  expect(await near(page, 4)).toBe(false);
+});
+
+test("whoever begins with another road is still taught left and right on the first one", async ({ page }) => {
+  await open(page);
+  const [ball, first] = await page.evaluate(() => {
+    const { run } = window, shown = () => !document.querySelector("#lesson").hidden && document.querySelector("#lesson").dataset.way;
+    const until = (what, most) => { for (let i = 0; i < most && !what(); i++) run.step(1 / 60, false); return shown(); };
+    run.start(1);
+    const { state } = run, [{ row, lane }] = state.course.balls;
+    Object.assign(state, { z: row - 6, x: lane, lane, passed: state.course.stars.findIndex((star) => star.row >= row - 6) });
+    const ball = until(shown, 400);
+    run.ask(0);
+    for (let i = 0; i < 60; i++) run.step(1 / 60, false);
+    run.start(0);
+    return [ball, until(shown, 900)];
+  });
+  expect(ball).toBe("up");
+  expect(["left", "right"]).toContain(first);
+});
+
+test("the gift, the card and the shelf fit into every window, and nothing jumps where less movement is wanted", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => localStorage.setItem("zurash-run-try-v1", JSON.stringify({ road: 0, learnt: true, ball: true, gifts: { wreath: true, sock: true } })));
+  await open(page);
+  await comeHome(page, 0, 124);
+  await expect(page.locator("#gift")).toBeVisible();
+  await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+  const sizes = [[320, 568], [375, 667], [390, 664], [390, 844], [430, 932], [568, 320], [667, 375], [844, 390], [768, 1024], [1024, 768], [1366, 768], [1920, 1080]];
+  const fits = async (list) => {
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      const boxes = await page.evaluate((list) => list.flatMap((one) => [...document.querySelectorAll(one)].map((what) => { const { left, top, right, bottom } = what.getBoundingClientRect(); return { one, text: what.textContent.trim(), left, top, right, bottom }; })), list);
+      for (const box of boxes) {
+        const where = `${box.one} "${box.text}" at ${width}×${height}: ${JSON.stringify(box)}`;
+        expect(box.left, where).toBeGreaterThanOrEqual(0);
+        expect(box.top, where).toBeGreaterThanOrEqual(0);
+        expect(box.right, where).toBeLessThanOrEqual(width + 0.5);
+        expect(box.bottom, where).toBeLessThanOrEqual(height + 0.5);
+        if (/button|btn|link|#/.test(box.one) && box.one.includes("button")) expect(Math.min(box.right - box.left, box.bottom - box.top), where).toBeGreaterThanOrEqual(44);
+      }
+    }
+  };
+  const moving = (list) => page.evaluate((list) => list.flatMap((one) => [...document.querySelectorAll(one)]).map((what) => getComputedStyle(what).animationName).filter((name) => !["none", "show", "gone", "hurt-calm", "loss-calm"].includes(name)), list);
+  await page.waitForTimeout(400);
+  await fits(["#gift .box", "#gift p", "#gift button"]);
+  expect(await moving(["#gift *"])).toEqual([]);
+  await page.locator("#thanks").click();
+  await expect(page.locator("#end")).toBeVisible();
+  await fits(["#end .card", "#end .gifts li", "#told", "#end button"]);
+  expect(await moving(["#end, #end *"])).toEqual([]);
+  await page.locator('#end [data-open="shelf"]').click();
+  await fits(["#shelf header *", "#shelf li", "#shelf li li > *", "#shelf button"]);
+  // No picture is too small to be recognised, and nothing lies on something else.
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    const { small, over } = await page.evaluate(() => {
+      const box = (what) => what.getBoundingClientRect();
+      const parts = [...document.querySelectorAll("#shelf ol > li")].flatMap((row) => {
+        const all = [...row.querySelectorAll("h3, .gifts li > img, .gifts li > b, .btn")];
+        return all.flatMap((a, i) => all.slice(i + 1).filter((b) => Math.min(box(a).right, box(b).right) - Math.max(box(a).left, box(b).left) > 1 && Math.min(box(a).bottom, box(b).bottom) - Math.max(box(a).top, box(b).top) > 1).map((b) => `${a.outerHTML.slice(0, 50)} and ${b.outerHTML.slice(0, 50)}`));
+      });
+      return { small: Math.min(...[...document.querySelectorAll("#shelf .gifts li > img")].map((what) => Math.min(box(what).width, box(what).height))), over: parts };
+    });
+    expect(over, `${width}×${height}`).toEqual([]);
+    expect(small, `${width}×${height}`).toBeGreaterThanOrEqual(40);
+  }
 });
 
 test("the ice does not flicker when a line on it passes below us", async ({ page }) => {
@@ -141,13 +318,13 @@ test("whatever is heard at the same time, nothing crackles, and the tune is loud
     const bed = (more) => render(2, (c, out) => S.createBed(c, out)(more, 0, 0.001));
     const tune = (near) => render(7, (c, out) => { for (let t = 0.02, nth = 0; t < 6.8; t += S.eighth(near)) S.playEighth(c, out, t, nth++, near, S.eighth(near)); });
     const own = {};
-    for (const name of ["leap", "land", "thud", "ramp", "fly", "touch"]) own[name] = peak(await render(2, (c, out) => S.RECIPES[name](c, out, 0.02)));
+    for (const name of ["leap", "land", "thud", "ramp", "fly", "touch", "scatter", "roll", "enough", "gift"]) own[name] = peak(await render(2, (c, out) => S.RECIPES[name](c, out, 0.02)));
     return {
       own,
       all: peak(await render(4, (c, out) => {
         S.createBed(c, out)({ quick: 1, stroke: 1, side: true, ground: true }, 0, 0.001);
         for (let t = 0.02, nth = 0; t < 3.6; t += S.eighth(1)) S.playEighth(c, out, t, nth++, 1, S.eighth(1));
-        for (const name of ["thud", "crack", "touch", "win", "crystal", "nearer"]) S.RECIPES[name](c, out, 1);
+        for (const name of ["thud", "crack", "touch", "win", "crystal", "nearer", "scatter", "roll", "enough"]) S.RECIPES[name](c, out, 1);
       })),
       slow: loud(await bed({ quick: 0.1, stroke: 0.6, ground: true })), fast: loud(await bed({ quick: 1, stroke: 0.6, ground: true })),
       air: loud(await bed({ quick: 1, ground: false })), nobody: loud(await bed({})),
@@ -195,6 +372,8 @@ test("the words of a lesson, the hand and the buttons have room in every window"
   await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
   for (const [width, height] of [[320, 568], [390, 664], [390, 844], [430, 932], [568, 320], [844, 390], [768, 1024], [1024, 768], [1366, 768], [1920, 1080]]) {
     await page.setViewportSize({ width, height });
+    // How many stars are missing stands beside the words, not under them.
+    expect(await page.evaluate(() => { const a = document.querySelector("#goal em").getBoundingClientRect(), b = document.querySelector("#lesson p").getBoundingClientRect(); return a.right <= b.left || a.bottom <= b.top; }), `${width}`).toBe(true);
     const words = await page.locator("#lesson p").boundingBox();
     const top = await page.locator("#hud").boundingBox();
     expect(words.x, `${width}`).toBeGreaterThanOrEqual(0);

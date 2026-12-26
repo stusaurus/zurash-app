@@ -1,4 +1,6 @@
 @font-face { font-family: "Zurash Rounded"; font-weight: 900; font-display: swap; src: url("./art/zurash-rounded-900.woff2") format("woff2"); }
+/* Two characters that only the names of the gifts need. */
+@font-face { font-family: "Zurash Rounded"; font-weight: 900; font-display: swap; unicode-range: U+30B4, U+30CE; src: url("./art/zurash-rounded-more-900.woff2") format("woff2"); }
 :root { --ink: #123a75; --line: #0f2f66; --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #0a1c5c; }
@@ -12,6 +14,24 @@ img { -webkit-user-drag: none; pointer-events: none; }
 #stars img { width: 34px; height: 34px; }
 #stars.got img { animation: got .22s; }
 @keyframes got { 40% { transform: scale(1.4) rotate(12deg); } }
+/* How many stars are missing for the next gift, and the boxes that are within reach already. */
+#purse { position: relative; z-index: 1; }
+#goal { position: absolute; left: 0; top: 52px; display: flex; align-items: center; gap: 7px; }
+#goal em { display: flex; align-items: center; gap: 5px; padding: 2px 13px 3px 8px; border-radius: 20px; background: #fff; border: 3px solid var(--line); color: var(--ink); font-style: normal; white-space: nowrap; line-height: 30px; }
+#goal em img { height: 27px; }
+#goal small { font-size: 15px; }
+#goal b { font-size: 22px; font-variant-numeric: tabular-nums; }
+#goal span { display: flex; gap: 2px; }
+#goal span img { height: 40px; filter: drop-shadow(0 0 5px #ffe07a) drop-shadow(0 0 2px #fff); }
+#goal.near em { background: #fff0b8; border-color: #d9820f; }
+#goal.all em { display: none; }
+#goal.won span img:last-child { animation: won .6s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes won { 0% { transform: translateY(30px) scale(0); } 55% { transform: scale(1.5) rotate(-6deg); } }
+#purse.hurt #stars, #purse.hurt em { animation: hurt .5s; }
+@keyframes hurt { 0%, 60% { background: #e2473f; color: #fff; } 15%, 45% { transform: translateX(-5px); } 30%, 60% { transform: translateX(5px); } }
+#loss { position: absolute; left: calc(100% + 6px); top: 2px; font-size: 32px; line-height: 1.2; color: #ff5b4d; -webkit-text-stroke: 7px #fff; paint-order: stroke fill; opacity: 0; }
+#loss.on { animation: loss 1.1s; }
+@keyframes loss { 0% { opacity: 0; transform: scale(.4); } 15% { opacity: 1; transform: scale(1.25); } 28% { transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(26px); } }
 #way { position: relative; flex: 1; max-width: 460px; height: 12px; margin-inline: auto; border-radius: 6px; background: #0b2563b8; box-shadow: 0 0 0 3px #0b2563b8; }
 #way i { position: absolute; inset: 0; border-radius: 6px; background: linear-gradient(#aef3ff, #38b8e6); transform-origin: 0 50%; transform: scaleX(var(--done, 0)); }
 #way span { position: absolute; left: calc(var(--done, 0) * 100%); top: 50%; width: 20px; height: 20px; margin: -10px; border-radius: 50%; background: #fff; border: 4px solid #1f9a55; }
@@ -28,7 +48,7 @@ img { -webkit-user-drag: none; pointer-events: none; }
 
 /* The words stand in the sky and the hand where a thumb is: neither hides Triken or the way. */
 #lesson { position: absolute; inset: 0; pointer-events: none; }
-#lesson p { position: absolute; left: 50%; top: calc(74px + var(--safe-t)); transform: translateX(-50%); white-space: nowrap; padding: 8px 20px 10px; border-radius: 22px; background: #fff; border: 4px solid var(--line); font-size: clamp(18px, 5.4vw, 26px); }
+#lesson p { position: absolute; left: 50%; top: calc(112px + var(--safe-t)); transform: translateX(-50%); white-space: nowrap; padding: 8px 20px 10px; border-radius: 22px; background: #fff; border: 4px solid var(--line); font-size: clamp(18px, 5.4vw, 26px); }
 #lesson i { position: absolute; left: calc(50% - 38px); bottom: calc(4% + var(--safe-b)); width: 76px; height: 76px; background: url("./art/hand.svg") center / contain no-repeat; filter: drop-shadow(0 4px 4px #0b2f6699); animation: swipe-left 1s infinite; }
 #lesson[data-way="right"] i { animation-name: swipe-right; }
 #lesson[data-way="up"] i { animation-name: swipe-up; }
@@ -39,6 +59,7 @@ img { -webkit-user-drag: none; pointer-events: none; }
 #start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(9vh + var(--safe-t)) 20px calc(26px + var(--safe-b)); color: #fff; text-align: center; background: linear-gradient(#07134c99, #07134c00 40%, #07134c00 55%, #07134ccc); }
 #start h1 { font-size: clamp(46px, 14vmin, 92px); line-height: 1.15; -webkit-text-stroke: 12px #0f3f94; paint-order: stroke fill; }
 #start .tag { padding: 1px 14px 2px; border-radius: 14px; background: #ffd25e; color: var(--ink); font-size: 15px; }
+#start .btn + .btn { margin-top: 12px; }
 #start .lead { font-size: clamp(18px, 5vmin, 26px); margin-bottom: auto; -webkit-text-stroke: 6px #0f3f94; paint-order: stroke fill; }
 #start ul { list-style: none; padding: 0; margin-top: 16px; font-size: 15px; line-height: 1.5; display: grid; gap: 4px; }
 kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; line-height: 1.6; }
@@ -47,16 +68,81 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 .btn.ice { min-height: 50px; border-color: var(--line); background: linear-gradient(#fff, #cfe9ff); box-shadow: 0 4px 0 var(--line); color: var(--ink); text-shadow: none; font-size: 19px; }
 .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #6a2c06; }
 
-#end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 16px 16px calc(22px + var(--safe-b)); }
-#end .glad { width: min(46vw, 30vh, 260px); margin-bottom: -18px; z-index: 1; animation: glad .7s cubic-bezier(.3, 1.6, .5, 1); }
+#end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 16px 16px calc(18px + var(--safe-b)); }
+#end .glad { width: min(42vw, 24vh, 240px); margin-bottom: -18px; z-index: 1; animation: glad .7s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes glad { 0% { transform: translateY(60%) scale(.6); } }
-#end .card { width: min(100%, 380px); display: grid; justify-items: center; gap: 10px; padding: 18px 18px 22px; border-radius: 30px; border: 5px solid var(--line); background: linear-gradient(#fff, #e6f4ff); text-align: center; animation: card .45s cubic-bezier(.2, 1.3, .5, 1); }
+#end .card { width: min(100%, 390px); display: grid; justify-items: center; gap: 8px; padding: 14px 16px 12px; border-radius: 30px; border: 5px solid var(--line); background: linear-gradient(#fff, #e6f4ff); text-align: center; animation: card .45s cubic-bezier(.2, 1.3, .5, 1); }
 @keyframes card { 0% { transform: translateY(110%); } }
-#end h2 { font-size: 32px; color: #1a7f45; }
-#count { display: flex; align-items: center; gap: 6px; font-size: 44px; line-height: 1; }
-#count img { width: 50px; }
-#count small { font-size: 22px; color: #47719f; }
-#told { font-size: 16px; min-height: 1.5em; }
+#end .sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 18px; }
+#end h2 { font-size: 27px; color: #1a7f45; }
+#count { display: flex; align-items: center; gap: 5px; font-size: 38px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+#count img { width: 42px; }
+#count small { font-size: 20px; color: #47719f; }
+#told { font-size: 17px; line-height: 1.35; min-height: 1.35em; }
+#told span { display: inline-block; }
+#end .ways { display: grid; justify-items: center; gap: 10px; }
+#end.more #again { order: -1; }
+#end .btn { min-height: 54px; }
+#end .btn.ice { min-height: 46px; }
+.link { min-height: 44px; padding: 0 16px; border: 0; background: none; color: #1c5fa8; font: inherit; font-size: 16px; text-decoration: underline; text-underline-offset: 4px; }
+
+/* Three gifts: those that one has, and the outline of the others with the stars they ask for. */
+.gifts { list-style: none; padding: 0; display: flex; justify-content: center; gap: 10px; }
+.gifts li { position: relative; width: 88px; }
+.gifts li > img { display: block; width: 100%; height: 76px; object-fit: contain; }
+.gifts .not > img { filter: brightness(0) opacity(.2); }
+.gifts li > b { display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 16px; line-height: 24px; color: #3d6796; font-variant-numeric: tabular-nums; }
+.gifts li > b img { width: 19px; height: 19px; }
+.gifts .has > b { width: 24px; margin: 0 auto; border-radius: 50%; background: #1f9a55; color: #fff; }
+.gifts .new > img { animation: pop .5s .35s cubic-bezier(.3, 1.7, .5, 1) backwards; }
+@keyframes pop { 0% { transform: scale(0); } }
+
+/* A new one is unwrapped. */
+#gift { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; padding: 12px; overflow: hidden; color: #fff; text-align: center; background: radial-gradient(circle at 50% 42%, #1d4fae99, #07134ce6 75%); }
+#gift .rays { position: absolute; left: 50%; top: 42%; width: 170vmax; height: 170vmax; margin: -85vmax; opacity: 0; background: repeating-conic-gradient(#ffe9a83d 0 9deg, #ffe9a800 9deg 22deg); -webkit-mask: radial-gradient(circle, #000 8%, #0000 40%); mask: radial-gradient(circle, #000 8%, #0000 40%); }
+#gift .box { position: relative; width: min(64vw, 42vh, 330px); aspect-ratio: 1; }
+#gift .box > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+#gift .box > i { background: radial-gradient(circle at 50% 46%, #fff6cf, #ffd766b3 22%, #ffd76600 58%); opacity: 0; }
+#gift .body, #gift .lid { opacity: 0; }
+#gift .thing { transform-origin: 50% 70%; opacity: 0; }
+#gift small { display: block; font-size: 18px; }
+#gift b { font-size: clamp(28px, 8vmin, 44px); line-height: 1.3; -webkit-text-stroke: 8px #0f3f94; paint-order: stroke fill; }
+#gift p, #gift .btn { position: relative; opacity: 0; }
+#gift.open .closed { animation: shiver .42s, gone .01s .42s forwards; }
+#gift.open .body { animation: show .01s .42s forwards, sink .4s .66s ease-in forwards; }
+#gift.open .lid { animation: lid .85s .42s linear forwards; }
+#gift.open .box > i { animation: shine .7s .42s forwards; }
+#gift.open .thing { animation: rise .75s .56s cubic-bezier(.3, 1.5, .5, 1) forwards; }
+#gift.open .rays { animation: show .5s .5s forwards, turn 40s linear infinite; }
+#gift.open p { animation: show .3s .8s forwards; }
+#gift.open .btn { animation: show .3s 1.05s forwards; }
+@keyframes shiver { 0%, 100% { transform: none; } 15%, 55% { transform: rotate(-4deg) scale(1.03, .97); } 35%, 75% { transform: rotate(4deg) scale(.98, 1.03); } }
+@keyframes lid {
+  0% { transform: translateY(12%); opacity: 1; animation-timing-function: cubic-bezier(.2, .8, .5, 1); }
+  22% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .8, 1); }
+  70% { opacity: 1; }
+  100% { transform: translate(46%, -96%) rotate(58deg); opacity: 0; }
+}
+@keyframes sink { 100% { transform: translateY(34%) scale(.7); opacity: 0; } }
+@keyframes shine { 100% { opacity: 1; } }
+@keyframes rise { 0% { transform: translateY(20%) scale(.2); opacity: 0; } 30% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes show { 100% { opacity: 1; } }
+@keyframes turn { 100% { transform: rotate(1turn); } }
+
+/* The shelf: a board of wood for every road, with snow on its edge. */
+#shelf { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 2.2vh; padding: calc(14px + var(--safe-t)) 14px calc(14px + var(--safe-b)); background: linear-gradient(#0a1c5cd9, #0a1c5cb3); }
+#shelf header { width: min(100%, 560px); display: flex; align-items: center; gap: 10px; color: #fff; }
+#shelf h2 { font-size: clamp(20px, 6vw, 30px); white-space: nowrap; }
+#shelf header p { font-size: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#shelf header .btn { min-width: 84px; white-space: nowrap; min-height: 46px; margin-left: auto; padding: 0 16px 4px; }
+#shelf ol { list-style: none; width: min(100%, 560px); flex: 1; min-height: 0; max-height: 660px; padding: 0; display: flex; flex-direction: column; gap: 1.8vh; }
+#shelf ol > li { position: relative; flex: 1; min-height: 0; display: grid; grid-template: auto 1fr / 1fr auto; align-items: center; gap: 0 10px; padding: 6px 12px 22px; border-radius: 20px 20px 12px 12px; background: linear-gradient(#eaf5ff, #c3def8); overflow: hidden; }
+#shelf ol > li::after { content: ""; position: absolute; inset: auto 0 0; height: 18px; background: linear-gradient(#fff 0 5px, #c98a4c 5px 12px, #8f5526); }
+#shelf h3 { grid-area: 1 / 1 / 2 / 3; font-size: 15px; line-height: 1.4; }
+#shelf .gifts { height: 100%; min-height: 0; gap: 2%; justify-content: flex-start; }
+#shelf .gifts li { flex: 1; width: auto; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+#shelf .gifts li > img { flex: 1; min-height: 0; height: 0; }
+#shelf ol .btn { min-width: 84px; min-height: 48px; padding: 0 12px 4px; }
 @media (max-height: 720px) and (orientation: portrait) {
   #start { padding-top: calc(6vh + var(--safe-t)); }
   #start ul { display: none; }
@@ -65,9 +151,51 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
   #lesson p { top: calc(58px + var(--safe-t)); }
   #lesson i { left: 78%; bottom: 26%; }
   #end { flex-direction: row; justify-content: center; align-items: center; }
-  #end .glad { width: 38vh; margin: 0 -14px 0 0; }
-  #end .card { padding: 10px 18px 14px; gap: 6px; }
+  #end .glad { width: 36vh; margin: 0 -14px 0 0; }
+  #end .card { width: auto; grid-template-columns: auto auto; align-items: center; gap: 4px 20px; padding: 10px 18px; }
+  #end .ways { grid-area: 1 / 2 / 4 / 3; gap: 8px; }
+  #gift { display: grid; grid-template: 1fr 1fr / auto auto; gap: 10px 26px; }
+  #gift .box { width: 64vh; grid-row: 1 / 3; align-self: center; }
+  #gift p { align-self: end; }
+  #gift .btn { align-self: start; justify-self: center; }
+  #gift .rays { left: 36%; }
+  #shelf { gap: 6px; padding-block: 8px; }
+  #shelf ol { width: 100%; flex-direction: row; gap: 10px; }
+  #shelf ol > li { grid-template: auto 1fr auto / 1fr; justify-items: center; }
+  #shelf h3 { grid-area: auto; }
+  #shelf .gifts { width: 100%; }
   #start { padding-block: 4vh 12px; }
   #start ul { margin-top: 8px; }
 }
-@media (prefers-reduced-motion: reduce) { #end .glad, #end .card { animation: none; } }
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
+  #end { padding-inline: 8px; }
+  #end .glad { width: 25vh; }
+  #end .card { gap: 3px 12px; padding: 8px 12px; }
+  #end .sum { gap: 0 10px; }
+  #end h2 { font-size: 21px; }
+  #count { font-size: 29px; }
+  #count img { width: 32px; }
+  #count small { font-size: 16px; }
+  #end .btn { min-width: 158px; padding-inline: 12px; font-size: 20px; }
+  #told { font-size: 15px; }
+  .gifts { gap: 6px; }
+  .gifts li { width: 74px; }
+  .gifts li > img { height: 66px; }
+}
+@media (max-width: 360px), (max-height: 600px) and (orientation: portrait) {
+  #end .glad { width: 20vh; }
+  .gifts li { width: 78px; }
+  .gifts li > img { height: 60px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #end .glad, #end .card, .gifts .new > img, #goal.won span img:last-child { animation: none; }
+  #purse.hurt #stars, #purse.hurt em { animation-name: hurt-calm; }
+  #loss.on { animation-name: loss-calm; }
+  #gift.open .closed { animation: gone .01s forwards; }
+  #gift.open .body, #gift.open .lid { animation: none; }
+  #gift.open .thing, #gift.open .box > i, #gift.open p, #gift.open .btn { animation: show .3s forwards; }
+  #gift.open .rays { animation: show .3s forwards; }
+}
+@keyframes hurt-calm { 0%, 60% { background: #e2473f; color: #fff; } }
+@keyframes loss-calm { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes gone { 100% { opacity: 0; } }

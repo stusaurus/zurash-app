@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { ROADS, build } from "../prototypes/run/course.js";
-import { LANES, ask, begin, flightAt, tick } from "../prototypes/run/skate.js";
-import { comfortable, holds, perfect } from "../prototypes/run/tune.mjs";
+import { GIFTS, goalOf, needs, reached, pictureOf } from "../prototypes/run/gifts.js";
+import { BALL, LANES, ask, begin, flightAt, starsOf, tick } from "../prototypes/run/skate.js";
+import { comfortable, holds, perfect, somebody } from "../prototypes/run/tune.mjs";
 
 const root = new URL("../", import.meta.url);
 const file = (path) => readFileSync(new URL(path, root), "utf8");
@@ -21,11 +22,12 @@ function until(run, name, seconds = 3) {
 const road = (rows) => {
   const course = build(["calm"]);
   course.walls.clear();
-  course.stars.length = 0;
+  course.stars.length = course.balls.length = 0;
   rows.split(" ").reverse().forEach((line, row) => [...line].forEach((sign, lane) => {
     if (sign === "#") course.walls.add(row * LANES + lane);
     if ("=^".includes(sign)) course.fences.add(row * LANES + lane);
     if ("*^".includes(sign)) course.stars.push({ lane, row, high: sign === "^" });
+    if (sign === "o") course.balls.push({ lane, row, side: lane < 2 ? 1 : -1 });
   }));
   return Object.assign(course, { length: rows.split(" ").length });
 };
@@ -48,7 +50,7 @@ test("a slide to the side does not end before the edge or a block stops it", () 
   assert.equal(beside.lane, 2);
 });
 
-test("a leap leads over a fence, and whoever does not leap falls, goes on and loses nothing but time", () => {
+test("a leap leads over a fence, and whoever does not leap falls and goes on", () => {
   const rows = `${open(20)} ===== ${open(6)}`;
   const over = begin(road(rows));
   while (over.z < 4.5) tick(over);
@@ -72,7 +74,7 @@ test("a leap is high and takes its time", () => {
 });
 
 ROADS.forEach((names, index) => test(`road ${index + 1} ends with a great leap for everybody: all the stars in the air, through the gate, to the house`, () => {
-  const course = build(names);
+  const course = build(names, index);
   const air = course.stars.map((star, i) => ({ ...star, i })).filter((star) => star.air);
   assert.ok(air.length >= 6);
   for (const star of air) assert.ok(Math.abs(star.air - flightAt(course, star.row + 0.5)) < 0.01);
@@ -103,7 +105,7 @@ ROADS.forEach((names, index) => test(`road ${index + 1} ends with a great leap f
 }));
 
 test("behind the gate one can still leap, and comes down again", () => {
-  const run = begin(build(ROADS[0]));
+  const run = begin(build(ROADS[0], 0));
   Object.assign(run, { z: run.course.ramp - 0.5, speed: 9 });
   while (run.flight !== "over") tick(run);
   ask(run, 0);
@@ -115,7 +117,7 @@ test("behind the gate one can still leap, and comes down again", () => {
 });
 
 test("after a fall the speed that was lost comes back twice as quickly", () => {
-  const run = begin(build(ROADS[0]));
+  const run = begin(build(ROADS[0], 0));
   run.pace = 40;
   for (let i = 0; i < 40; i++) run.taken.add(i);
   run.passed = 40;
@@ -145,12 +147,86 @@ test("what is asked for a moment too early is done as soon as it can be", () => 
   assert.equal(run.lane, 0);
 });
 
+test("a fall scatters ten stars, or all there are, and what is left counts at home", () => {
+  for (const [had, left] of [[4, 0], [10, 0], [37, 27]]) {
+    const run = begin(road(`${open(12)} ===== ${open(6)}`));
+    for (let i = 0; i < had; i++) run.taken.add(1000 + i);
+    assert.equal(starsOf(run), had);
+    assert.equal(until(run, "bump", 5).lost, had - left);
+    assert.equal(starsOf(run), left);
+    until(run, "home", 9);
+    assert.equal(starsOf(run), left);
+  }
+});
+
+/** Somebody who goes at this speed all the time towards a ball that will be in this lane. */
+function towards(speed, lane, { leap = null, slide = null } = {}) {
+  const run = begin(road([...Array(20).fill("....."), [..."....."].map((s, i) => (i === lane ? "o" : s)).join(""), ...Array(34).fill(".....")].join(" ")));
+  Object.assign(run, { x: lane, lane, z: 4 });
+  const row = run.course.balls[0].row, seen = [];
+  let told = null, began = null;
+  while (run.z < row + 3) {
+    run.speed = run.down > 0 ? run.speed : speed;
+    if (leap !== null && run.z >= row + 0.5 - leap && !run.asked) { ask(run, 0); run.asked = true; }
+    if (slide !== null && run.z >= row + 0.5 - slide && !run.asked) { ask(run, lane < 2 ? 1 : -1); run.asked = true; }
+    const { x } = run.balls[0];
+    tick(run, (name, more) => { if (name === "bump") told = more; if (name === "roll") began = run.time; });
+    if (x !== run.balls[0].x && Math.abs(run.z - row - 0.5) < 0.1) seen.push(run.balls[0].x);
+  }
+  return { told, run, there: seen[0], warning: began === null ? null : (row - 4) / speed - began };
+}
+test("a snowball waits beside the way, then rolls across it, and is in its lane when one comes: slow or fast", () => {
+  const still = begin(road(`..o.. ${open(40)}`));
+  const { x } = still.balls[0];
+  assert.ok(x < -1 || x > 5, `it waits at ${x}`);
+  for (let i = 0; i < 100; i++) tick(still);
+  assert.equal(still.balls[0].x, x);
+  for (const lane of [0, 1, 2, 3, 4]) for (const speed of [6.5, 9, 13]) {
+    const { told, warning } = towards(speed, lane);
+    assert.equal(told?.what, "ball", `lane ${lane} at ${speed}`);
+    assert.ok(warning > 1, `${warning?.toFixed(2)} s`);
+  }
+});
+test("one gets past a snowball by a leap or by a slide", () => {
+  for (const lane of [0, 4]) for (const speed of [6.5, 13]) {
+    assert.equal(towards(speed, lane, { leap: speed * 0.32 }).told, null, `leap at ${speed}`);
+    assert.equal(towards(speed, lane, { slide: speed * 0.5 }).told, null, `slide at ${speed}`);
+  }
+});
+test("whoever sits on the ice already is not hit again", () => {
+  const run = begin(road(`${open(20)} ..o.. ${open(34)}`));
+  const { row } = run.course.balls[0];
+  while (run.z < row - 0.8) { run.speed = 9; tick(run); }
+  run.down = 0.7;
+  const told = [];
+  for (let i = 0; i < 80; i++) tick(run, (name) => told.push(name));
+  assert.ok(!told.includes("bump"));
+});
+
+test("three gifts wait at the end of every road, all of them different", () => {
+  assert.deepEqual(GIFTS.map((road) => road.length), ROADS.map(() => 3));
+  const all = GIFTS.flat();
+  assert.equal(new Set(all.map(({ id }) => id)).size, 9);
+  assert.equal(new Set(all.map(({ name }) => name)).size, 9);
+  assert.deepEqual(needs(140), [84, 112, 140]);
+  assert.deepEqual(needs(123), [74, 99, 123]);
+  assert.deepEqual([0, 73, 74, 98, 99, 122, 123].map((stars) => reached(stars, 123)), [0, 0, 1, 1, 2, 2, 3]);
+});
+test("one is told how many stars are missing for the next gift that one does not have yet", () => {
+  assert.deepEqual(goalOf(50, 123, [false, false, false]), { nth: 0, left: 24 });
+  assert.deepEqual(goalOf(80, 123, [false, false, false]), { nth: 1, left: 19 });
+  assert.deepEqual(goalOf(50, 123, [true, false, false]), { nth: 1, left: 49 });
+  assert.deepEqual(goalOf(100, 123, [true, true, false]), { nth: 2, left: 23 });
+  assert.equal(goalOf(123, 123, [true, true, false]), null);
+  assert.equal(goalOf(5, 123, [true, true, true]), null);
+});
+
 ROADS.forEach((names, index) => test(`road ${index + 1}: every star can be taken, with time enough for every move, and everybody gets home`, () => {
-  const course = build(names);
+  const course = build(names, index);
   const way = perfect(course);
   assert.ok(way, "no way takes all the stars");
   const { steps, room } = comfortable(course, way.steps);
-  assert.ok(Math.min(...room) > (index ? 0.13 : 0.18), `only ${Math.min(...room).toFixed(3)} s`);
+  assert.ok(Math.min(...room) > (index ? 0.13 : 0.16), `only ${Math.min(...room).toFixed(3)} s`);
   assert.ok(holds(course, steps));
   assert.ok(way.run.time > 30 && way.run.time < 45, `${way.run.time.toFixed(1)} s`);
   // Faster and faster until the great leap.
@@ -169,14 +245,35 @@ ROADS.forEach((names, index) => test(`road ${index + 1}: every star can be taken
   const idle = begin(course);
   until(idle, "home", 100);
   assert.equal(idle.done, true);
+  assert.equal(reached(starsOf(idle), course.stars.length), 0, "a gift for nothing");
+  // The hands of somebody who sees the road for the first time, and of somebody who knows it.
+  let seed = 11;
+  const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const share = (hands) => Array.from({ length: 200 }, () => reached(starsOf(somebody(course, steps, hands, random)), course.stars.length) >= 2).filter(Boolean).length / 200;
+  const first = share({ off: 0.16, lost: 0.1 }), used = share({ off: 0.08, lost: 0.02 });
+  assert.ok(used > 0.5, `whoever knows it gets the second gift in ${(used * 100).toFixed(0)} of 100`);
+  if (index) assert.ok(first < 0.25, `whoever is new to it gets the second gift in ${(first * 100).toFixed(0)} of 100`);
 }));
 
+test("every road is quicker than the one before, and the harder ones have snowballs", () => {
+  const roads = ROADS.map(build);
+  assert.ok(roads[0].tempo > 1 && roads[1].tempo > roads[0].tempo && roads[2].tempo > roads[1].tempo);
+  assert.ok(roads[0].balls.length >= 1 && roads[1].balls.length >= 4 && roads[2].balls.length >= 6);
+  // Nothing stands in the way of a ball, and the gate has all the room it needs.
+  for (const { balls, walls, fences, ramp } of roads) for (const { row } of balls) {
+    assert.ok(row < ramp - 8);
+    for (let lane = 0; lane < LANES; lane++) assert.ok(!walls.has(row * LANES + lane) && !fences.has(row * LANES + lane), `row ${row}`);
+  }
+});
+
 test("the page has a font for all its words, all its files, and stays out of the game and of what is published", () => {
-  const font = new Set(file("assets/game/zurash-rounded-characters.txt"));
-  const words = file("prototypes/run/index.html").replace(/<!--.*?-->|<[^>]+>/gs, "") + [...file("prototypes/run/main.js").matchAll(/"[^"\n]*"|`[^`\n]*`/g)].join("");
+  const more = [...file("prototypes/run/run.css").match(/unicode-range: ([^;]+)/)[1].matchAll(/U\+(\w+)/g)].map(([, code]) => String.fromCodePoint(parseInt(code, 16)));
+  const font = new Set([...file("assets/game/zurash-rounded-characters.txt"), ...more]);
+  const words = file("prototypes/run/index.html").replace(/<!--.*?-->|<[^>]+>/gs, "") + [...(file("prototypes/run/main.js") + file("prototypes/run/gifts.js")).matchAll(/"[^"\n]*"|`[^`\n]*`/g)].join("");
   assert.deepEqual([...new Set(words)].filter((one) => one > "\u3000" && !font.has(one)), []);
   for (const [, name] of (file("prototypes/run/index.html") + file("prototypes/run/run.css")).matchAll(/["(]\.\/([\w./-]+)/g))
     assert.ok(existsSync(new URL(`prototypes/run/${name.replace(/^art\/\.\.\//, "")}`, root)), name);
+  for (const gift of GIFTS.flat()) assert.ok(existsSync(new URL(`prototypes/run/${pictureOf(gift)}`, root)), gift.name);
   assert.doesNotMatch(file("index.html") + readdirSync(new URL("src/game/", root)).map((name) => file(`src/game/${name}`)).join(""), /prototypes/);
   assert.doesNotMatch(file("scripts/build-public-site.js"), /prototypes/);
 });

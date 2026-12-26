@@ -1,6 +1,6 @@
 // The picture of the way home: one canvas, seen from behind Triken.
 // Places are given in cells: x from the middle of the road, y up from the ice, z along the road.
-import { FLIGHT, LANES, LEAP, RAMP, flightAt, wallAt } from "./skate.js";
+import { BALL, FLIGHT, LANES, LEAP, RAMP, flightAt, wallAt } from "./skate.js";
 
 const HALF = LANES / 2;
 const HIGH = 1.02;
@@ -18,7 +18,7 @@ const load = (url) => new Promise((done, fail) => {
   image.onerror = () => fail(Error(url));
   image.src = url;
 });
-const NAMES = ["glide", "lean", "jump", "sit", "rise", "soar", "touch", "glad", "fir-cold", "fir-warm", "sky", "peaks", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman", "pieces", "ramp"];
+const NAMES = ["glide", "lean", "jump", "sit", "rise", "soar", "touch", "glad", "fir-cold", "fir-warm", "sky", "peaks", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman", "pieces", "ramp", "ball", "ball-shade", "lumps"];
 export async function openPictures() {
   return Object.fromEntries(await Promise.all(NAMES.map(async (name) => [name, await load(new URL(`./art/${name}.webp`, import.meta.url))])));
 }
@@ -65,6 +65,17 @@ const puffs = (size = 128) => paper(size * PUFFS, size, (c) => {
     }
   }
 });
+/** The snowball in all its turns: the lumps go round with it, the light on it does not. */
+const TURNS = 30;
+const turning = (ball, shade, size = 200) => Array.from({ length: TURNS }, (_, i) => paper(size, size, (c) => {
+  c.imageSmoothingQuality = "high";
+  c.translate(size / 2, size / 2);
+  c.rotate((i / TURNS) * TAU);
+  c.drawImage(ball, -size / 2, -size / 2, size, size);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.globalCompositeOperation = "source-atop";
+  c.drawImage(shade, 0, 0, size, size);
+}));
 /** Farther away everything takes on the colour of the night. */
 const HAZE = "39,86,158";
 const VEILS = [0, 0.22, 0.42, 0.6, 0.78];
@@ -83,6 +94,9 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
   const c = canvas.getContext("2d", { alpha: false });
   const lights = { star: glow("255,196,64"), lamp: glow("255,170,80"), ice: glow("150,225,255"), white: glow("255,255,255"), home: glow("255,218,158"), puffs: puffs() };
   const firs = [pictures["fir-cold"], pictures["fir-warm"]];
+  const balls = turning(pictures.ball, pictures["ball-shade"]);
+  /** How fast it goes by the clock on the wall: on a quicker road more happens in the same time. */
+  const paceOf = (run) => run.speed * run.course.tempo;
   let trees = [], things = {};
   let W = 0, H = 0, unit = 1, backdrop = null;
   let fine = 2; // At most so many points of the picture for one of the page: fewer where it would stutter.
@@ -487,6 +501,40 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     c.globalAlpha = 1;
   }
 
+  /** Where a snowball will roll there is a groove in the snow on the ice: one can see it from afar. */
+  function groove(row) {
+    const z = row + 0.5, away = z - from;
+    if (away < 0.9 || away > 40) return;
+    const near = scaleAt(z - 0.42), far = scaleAt(z + 0.42), wide = HALF + 1.7;
+    const y0 = py(0.01, z - 0.42, near), y1 = py(0.01, z + 0.42, far), a = 0.75 * clamp((40 - away) / 12) * clear(away);
+    const snow = c.createLinearGradient(0, y1, 0, y0);
+    for (const [at, color, strength] of [[0, "255,255,255", 0], [0.2, "250,253,255", 1], [0.42, "142,190,236", 0.8], [0.62, "160,204,242", 0.8], [0.82, "250,253,255", 1], [1, "255,255,255", 0]]) snow.addColorStop(at, `rgba(${color},${a * strength})`);
+    quad([px(-wide, z, near), y0, px(wide, z, near), y0, px(wide, z, far), y1, px(-wide, z, far), y1], snow);
+  }
+  function snowball(ball, row, dt) {
+    const z = row + 0.5, away = z - from;
+    if (ball.gone || away < 0.8) return;
+    const s = scaleAt(z), x = ball.x - 2, over = (Math.abs(x) - 2.68) / 0.4; // Over the rim of the ice it hops.
+    const size = BALL.size * 2.24, X = px(x, z, s), hop = 0.26 * Math.exp(-over * over), Y = py(hop, z, s);
+    c.globalAlpha = clear(away);
+    c.fillStyle = `rgba(6,32,84,${0.34 - hop * 0.6})`;
+    c.beginPath();
+    c.ellipse(X + s * 0.08, py(0, z, s), s * size * 0.5, s * size * 0.15, 0, 0, TAU);
+    c.fill();
+    const turn = Math.floor((((x / BALL.size / TAU) % 1) + 1) * TURNS) % TURNS;
+    c.drawImage(balls[turn], X - (size * s) / 2, Y - size * s * 0.97, size * s, size * s);
+    c.globalAlpha = 1;
+    if (ball.speed && away < 24 && Math.random() < dt * 34)
+      fly("snow", x - Math.sign(ball.speed) * 0.3, 0.06, z - 0.15, { vx: ball.speed * 0.25 + spread(0.7), vy: 1 + Math.random() * 1.5, vz: spread(0.6), size: 0.05 + Math.random() * 0.06, life: 0.4 });
+  }
+  /** The rows beside which nothing may hide a snowball. */
+  let bare = new Set(), whose = null;
+  function clearFor(course) {
+    if (whose === course) return;
+    whose = course;
+    bare = new Set(course.balls.flatMap(({ row }) => Array.from({ length: 8 }, (_, i) => row - 5 + i)));
+  }
+
   /** Those of the great leap hang where Triken holds up its hands. */
   const heightOf = (star) => star.air ? star.air + 1.75 : star.high ? 1.25 : 0.4;
   function drawStar(star, z, time) {
@@ -512,6 +560,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       const few = spread > 12 ? 4 : 3;
       for (let k = few; k >= 1; k--) {
         const n = row * 11 + k * 5 + side * 2;
+        if (k < 3 && bare.has(row)) continue;
         if (k === 1 && row % 23 === (side > 0 ? 9 : 20)) { snowman(side * (HALF + 1.9), z, 1.9); continue; }
         if (dice(n) > (k === 1 ? 0.34 : 0.5)) continue;
         const x = side * (HALF + 0.9 + (k - 1) * 3 + dice(n + 1) * 2.6);
@@ -625,10 +674,10 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
   // ---- What flies about ------------------------------------------------------------------------------------------
 
   const bits = [];
-  /** kind: snow, ice, spark. */
-  function fly(kind, x, y, z, { vx = 0, vy = 0, vz = 0, size = 0.1, life = 0.6, pull = 9 }) {
+  /** kind: snow, ice, lump (of snow), star, spark. */
+  function fly(kind, x, y, z, { vx = 0, vy = 0, vz = 0, size = 0.1, life = 0.6, pull = 9, form = Math.floor(Math.random() * 6) }) {
     if (bits.length > 260) bits.shift();
-    bits.push({ kind, x, y, z, vx, vy, vz, size, life, full: life, pull, turn: Math.random() * TAU, spin: Math.random() < 0.5 ? -0.6 : 0.6, form: Math.floor(Math.random() * 6) });
+    bits.push({ kind, x, y, z, vx, vy, vz, size, life, full: life, pull, turn: Math.random() * TAU, spin: Math.random() < 0.5 ? -0.6 : 0.6, form });
   }
   const spread = (n) => (Math.random() - 0.5) * 2 * n;
   function moveBits(dt) {
@@ -640,21 +689,29 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       b.y += b.vy * dt;
       b.z += b.vz * dt;
       b.turn += dt * 9;
-      if (b.y < 0) { b.y = 0; b.vy *= -0.3; b.vx *= 0.7; b.vz *= 0.7; }
+      if (b.y < 0) { b.y = 0; b.vy *= b.kind === "star" ? -0.55 : -0.3; b.vx *= 0.7; b.vz *= 0.7; }
     }
   }
   function drawBits(behind, z) {
     for (const b of bits) {
       if (b.z > z !== behind || b.z - from < 0.7) continue;
       const s = scaleAt(b.z), X = px(b.x, b.z, s), Y = py(b.y, b.z, s), size = b.size * s, left = b.life / b.full;
-      if (b.kind === "ice") {
-        const part = pictures.pieces.height;
+      if (b.kind === "ice" || b.kind === "lump") {
+        const picture = pictures[b.kind === "ice" ? "pieces" : "lumps"], part = picture.height;
         c.globalAlpha = clamp(left * 2.4);
         c.save();
         c.translate(X, Y);
         c.rotate(b.turn * b.spin);
         c.scale(1, 0.55 + 0.45 * Math.abs(Math.cos(b.turn * 0.7))); // It turns over as it flies.
-        c.drawImage(pictures.pieces, (b.form % 6) * part, 0, part, part, -size, -size, size * 2, size * 2);
+        c.drawImage(picture, (b.form % 6) * part, 0, part, part, -size, -size, size * 2, size * 2);
+        c.restore();
+      } else if (b.kind === "star") {
+        c.globalAlpha = clamp(left * 3);
+        c.save();
+        c.translate(X, Y - size * 0.5);
+        c.rotate(b.turn * b.spin * 0.6);
+        c.scale(0.45 + 0.55 * Math.abs(Math.cos(b.turn * 0.8)), 1);
+        c.drawImage(pictures.star, -size / 2, -size / 2, size, size);
         c.restore();
       } else if (b.kind === "spark") light("star", X, Y, size * 4 * left + 1, clamp(left * 1.6));
       else {
@@ -804,10 +861,12 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     drawRoad(run, time);
     lit = null;
 
-    if (!calm) drawDrifts(dt, run.speed, quick, time);
+    if (!calm) drawDrifts(dt, paceOf(run), quick, time);
 
     // From far to near.
     const { course } = run;
+    clearFor(course);
+    for (const { row } of course.balls) groove(row);
     let star = course.stars.length - 1;
     const end = Math.min(rows.at(-1).z, course.length + 40);
     let triken = false;
@@ -824,6 +883,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       const z = row + 0.5;
       if (z - from > 0.8 && !(row > course.length + 3 && row < course.length + 9)) drawBeside(row, z, time);
       if (row === course.gate) arch(z);
+      course.balls.forEach((one, i) => { if (one.row === row) snowball(run.balls[i], row, dt); });
       if (row >= course.length || row < 0) continue;
       for (const lane of [0, 4, 1, 3, 2]) {
         if (wallAt(run, lane, row)) block(lane - 2, row, !wallAt(run, lane, row - 1), { left: !wallAt(run, lane - 1, row) || lane === 0, right: !wallAt(run, lane + 1, row) || lane === 4, back: !wallAt(run, lane, row + 1) });
@@ -835,7 +895,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
         if (!run.taken.has(star) && z - from > 1.4) drawStar(course.stars[star], z, time);
     }
     if (!triken) { drawTrack(); drawTriken(run, time); drawBits(false, run.z); }
-    drawFlakes(dt, calm ? 1 : run.speed, quick);
+    drawFlakes(dt, calm ? 1 : paceOf(run), quick);
     c.setTransform(1, 0, 0, 1, 0, 0);
     drawFlying(dt);
     dim();
@@ -879,22 +939,22 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     },
     spray(run, amount = 1) { // Sideways the skates scrape.
       for (let i = 0; i < 2 * amount; i++)
-        fly("snow", run.x - 2 - run.dir * 0.25, 0.04, run.z + 0.1 + spread(0.15), { vx: -run.dir * (1.5 + Math.random() * 3.5), vy: 1.4 + Math.random() * 2.2, vz: run.speed * 0.75 + spread(1), size: 0.05 + Math.random() * 0.06, life: 0.4 + Math.random() * 0.2 });
+        fly("snow", run.x - 2 - run.dir * 0.25, 0.04, run.z + 0.1 + spread(0.15), { vx: -run.dir * (1.5 + Math.random() * 3.5), vy: 1.4 + Math.random() * 2.2, vz: paceOf(run) * 0.75 + spread(1), size: 0.05 + Math.random() * 0.06, life: 0.4 + Math.random() * 0.2 });
     },
     /** Glides along a block. */
     scrape(run, side) {
-      if (Math.random() < 0.55) fly("snow", run.x - 2 + side * 0.46, 0.15 + Math.random() * 0.5, run.z + 0.1, { vx: -side * (0.6 + Math.random() * 1.6), vy: 0.6 + Math.random() * 1.2, vz: run.speed * 0.45, size: 0.03 + Math.random() * 0.04, life: 0.35 });
+      if (Math.random() < 0.55) fly("snow", run.x - 2 + side * 0.46, 0.15 + Math.random() * 0.5, run.z + 0.1, { vx: -side * (0.6 + Math.random() * 1.6), vy: 0.6 + Math.random() * 1.2, vz: paceOf(run) * 0.45, size: 0.03 + Math.random() * 0.04, life: 0.35 });
     },
     hit(run, dir) {
       for (let i = 0; i < 18; i++)
-        fly("snow", run.x - 2 + dir * 0.45, 0.1 + Math.random() * 0.7, run.z + spread(0.3), { vx: -dir * (0.6 + Math.random() * 3), vy: 1 + Math.random() * 3, vz: run.speed * 0.7 + spread(2.4), size: 0.05 + Math.random() * 0.08, life: 0.45 + Math.random() * 0.25 });
+        fly("snow", run.x - 2 + dir * 0.45, 0.1 + Math.random() * 0.7, run.z + spread(0.3), { vx: -dir * (0.6 + Math.random() * 3), vy: 1 + Math.random() * 3, vz: paceOf(run) * 0.7 + spread(2.4), size: 0.05 + Math.random() * 0.08, life: 0.45 + Math.random() * 0.25 });
       view.shake = Math.max(view.shake, 0.6);
       pose.squash = 0.9;
     },
     /** Off the ice. */
     leap(run) {
       for (let i = 0; i < 8; i++)
-        fly("snow", run.x - 2 + spread(0.3), 0.03, run.z - 0.1, { vx: spread(1.6), vy: 0.6 + Math.random() * 1.2, vz: run.speed * 0.5, size: 0.05 + Math.random() * 0.05, life: 0.35 });
+        fly("snow", run.x - 2 + spread(0.3), 0.03, run.z - 0.1, { vx: spread(1.6), vy: 0.6 + Math.random() * 1.2, vz: paceOf(run) * 0.5, size: 0.05 + Math.random() * 0.05, life: 0.35 });
       pose.squash = -0.7;
     },
     /** The snow flies up in a ring; hard: 1 after a leap, more after the great one. */
@@ -902,7 +962,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       const many = Math.round(22 * hard);
       for (let i = 0; i < many; i++) {
         const a = ((i + Math.random()) / many) * TAU, fast = (0.8 + Math.random() * 3.4) * hard ** 0.7;
-        fly("snow", run.x - 2 + Math.cos(a) * 0.25, 0.05, run.z + Math.sin(a) * 0.2, { vx: Math.cos(a) * fast, vy: (1.5 + Math.random() * 2.4) * hard ** 0.5, vz: run.speed * 0.86 + Math.sin(a) * fast, size: (0.07 + Math.random() * 0.09) * hard ** 0.4, life: 0.45 + Math.random() * 0.3 * hard, pull: 8 });
+        fly("snow", run.x - 2 + Math.cos(a) * 0.25, 0.05, run.z + Math.sin(a) * 0.2, { vx: Math.cos(a) * fast, vy: (1.5 + Math.random() * 2.4) * hard ** 0.5, vz: paceOf(run) * 0.86 + Math.sin(a) * fast, size: (0.07 + Math.random() * 0.09) * hard ** 0.4, life: 0.45 + Math.random() * 0.3 * hard, pull: 8 });
       }
       pose.squash = 1.1;
       view.shake = Math.max(view.shake, 0.5 * hard);
@@ -910,12 +970,17 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     /** Over the gate and down again: sparks for everybody. */
     cheer(run) {
       for (let i = 0; i < 46; i++)
-        fly("spark", run.x - 2 + spread(2.6), 0.6 + Math.random() * 2.4, run.z + 0.6 + Math.random() * 3, { vx: spread(2.6), vy: 1.4 + Math.random() * 3.4, vz: run.speed * 0.8, size: 0.09 + Math.random() * 0.07, life: 0.8 + Math.random() * 0.6, pull: 5 });
+        fly("spark", run.x - 2 + spread(2.6), 0.6 + Math.random() * 2.4, run.z + 0.6 + Math.random() * 3, { vx: spread(2.6), vy: 1.4 + Math.random() * 3.4, vz: paceOf(run) * 0.8, size: 0.09 + Math.random() * 0.07, life: 0.8 + Math.random() * 0.6, pull: 5 });
       view.zoom = 1.06;
     },
     /** It breaks into large pieces, and some of them fly past us. */
     shatter(run, lane, rows, what) {
       const wall = what === "wall";
+      if (what === "ball") {
+        this.burst(run.x, rows[0], 22);
+        pose.squash = 1.4;
+        return Object.assign(view, { shake: 2.1, zoom: 1.07, flash: 0.4 });
+      }
       rows.slice(0, 6).forEach((row, at) => {
         for (let i = 0; i < (at ? 7 : wall ? 20 : 13); i++) {
           const large = i < (at ? 2 : 7);
@@ -927,6 +992,22 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       view.shake = wall ? 2.6 : 1.7;
       view.zoom = wall ? 1.09 : 1.05;
       view.flash = wall ? 0.5 : 0.3;
+    },
+    /** What was held flies apart, hops over the ice and is gone. */
+    scatter(run, many) {
+      for (let i = 0; i < many; i++) {
+        const a = ((i + Math.random() * 0.8) / many) * Math.PI * 1.5 - Math.PI * 0.25;
+        fly("star", run.x - 2 + Math.cos(a) * 0.3, 0.7 + Math.random() * 0.5, run.z + 0.35, { vx: Math.cos(a) * (2.6 + Math.random() * 2.4), vy: 4.4 + Math.random() * 3.4, vz: 1.5 + Math.random() * 5, size: 0.62, life: 1 + Math.random() * 0.45, pull: 15 });
+      }
+    },
+    /** A snowball falls to pieces. */
+    burst(x, row, many = 20) {
+      for (let i = 0; i < many; i++)
+        fly("snow", x - 2 + spread(0.35), 0.15 + Math.random() * 0.8, row + 0.5 + spread(0.3), { vx: spread(3.6), vy: 1.4 + Math.random() * 3.6, vz: spread(3), size: 0.09 + Math.random() * 0.15, life: 0.5 + Math.random() * 0.4, pull: 9 });
+      for (let form = 0; form < 6; form++) {
+        const a = (form / 6) * TAU + Math.random() * 0.6;
+        fly("lump", x - 2 + Math.cos(a) * 0.25, 0.5 + Math.sin(a) * 0.25, row + 0.4, { vx: Math.cos(a) * 3.4 + spread(0.6), vy: 3 + Math.sin(a) * 2, vz: 1.5 + Math.random() * 2.5, size: form < 5 ? 0.3 + Math.random() * 0.07 : 0.15, life: 0.85 + Math.random() * 0.35, pull: 12, form });
+      }
     },
     take(star, done) {
       const z = star.row + 0.5, s = scaleAt(z), x = star.lane - 2, y = heightOf(star);

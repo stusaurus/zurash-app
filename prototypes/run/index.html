@@ -11,7 +11,11 @@
 <body data-screen="start">
 <canvas id="ice"></canvas>
 <header id="hud">
-  <p id="stars"><img src="./art/star.webp" alt=""><b>0</b></p>
+  <div id="purse">
+    <p id="stars"><img src="./art/star.webp" alt=""><b>0</b></p>
+    <p id="goal"><em><img src="./art/box.webp" alt="おみやげまで"><small>あと</small><b></b></em><span></span></p>
+    <p id="loss" aria-hidden="true"></p>
+  </div>
   <div id="way" aria-hidden="true"><i></i><span></span><img src="./art/house.webp" alt=""></div>
   <button id="sound" type="button" aria-label="音" aria-pressed="true"><i></i></button>
 </header>
@@ -22,20 +26,37 @@
   <h1>かえりみち</h1>
   <p class="lead">家まで、すべってかえろう</p>
   <button id="go" class="btn" type="button">はじめる</button>
+  <button class="btn ice" data-open="shelf" type="button">おみやげの たな</button>
   <ul>
     <li><kbd>←→</kbd>当たるまで、すべりつづける</li>
     <li><kbd>↑</kbd>とびこえる</li>
   </ul>
 </main>
+<section id="gift" hidden aria-live="polite">
+  <i class="rays"></i>
+  <div class="box"><img class="closed" src="./art/box-closed.webp" alt=""><img class="body" src="./art/box-body.webp" alt=""><i></i><img class="thing" alt=""><img class="lid" src="./art/box-lid.webp" alt=""></div>
+  <p><small>おみやげを もらった！</small><b></b></p>
+  <button id="thanks" class="btn" type="button">やった！</button>
+</section>
 <section id="end" hidden>
   <img class="glad" src="./art/win.webp" alt="">
   <div class="card">
-    <h2>ただいま！</h2>
-    <p id="count"><img src="./art/star.webp" alt=""><b>0</b><small></small></p>
+    <div class="sum">
+      <h2>ただいま！</h2>
+      <p id="count"><img src="./art/star.webp" alt=""><b>0</b><small></small></p>
+    </div>
+    <ul id="won" class="gifts"></ul>
     <p id="told"></p>
-    <button id="next" class="btn" type="button">つぎの道</button>
-    <button id="again" class="btn ice" type="button">もう一度</button>
+    <div class="ways">
+      <button id="next" class="btn" type="button">つぎの道</button>
+      <button id="again" class="btn ice" type="button">もう一度</button>
+      <button class="link" data-open="shelf" type="button">おみやげの たな</button>
+    </div>
   </div>
+</section>
+<section id="shelf" hidden>
+  <header><h2>おみやげの たな</h2><p></p><button id="back" class="btn ice" type="button">もどる</button></header>
+  <ol></ol>
 </section>
 <script type="module" src="./main.js"></script>
 </body>

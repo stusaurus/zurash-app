@@ -10,7 +10,11 @@ export const LEAP = 7.4, PULL = 21.6; // cells a second: 1.25 high, in the air f
 const LOW = 0.3; // How high the fence is for the skates: lower than it looks.
 const NOSE = 0.34, TAIL = 0.2;
 const PATIENCE = 0.34; // This long a wish waits for its turn.
-const SITTING = { wall: 0.75, fence: 0.55 };
+const SITTING = { wall: 0.75, fence: 0.55, ball: 0.65 };
+export const SCATTERED = 10; // So many stars fly away with every fall.
+
+/** Snowballs wait beside the road, and roll across it when one comes near. "ahead": so many rows before. */
+export const BALL = { size: 0.52, ahead: 17, wait: 4.4, end: 6.5, top: 0.62 };
 
 /** The end of every road: up the ramp, through the air, down behind the gate. */
 export const RAMP = { long: 3, high: 1.1 }, FLIGHT = { long: 16, high: 2.4, slowest: 9.4 };
@@ -23,9 +27,13 @@ export function flightAt({ ramp }, z) {
   return way >= 1 ? 0 : RAMP.high * (1 - way) + 4 * FLIGHT.high * way * (1 - way);
 }
 
+/** The stars one has just now: those that were taken, without those that were scattered. */
+export const starsOf = (run) => run.taken.size - run.lost;
+
 export const begin = (course) => ({
   course, z: 0, x: 2, lane: 2, dir: 0, side: 0, y: 0, rise: 0, speed: 4, pace: 0, time: 0,
-  down: 0, wish: null, streak: 0, best: 0, taken: new Set(), passed: 0, broken: new Set(), bumps: 0, done: false,
+  down: 0, wish: null, streak: 0, best: 0, taken: new Set(), passed: 0, broken: new Set(), bumps: 0, lost: 0, done: false,
+  balls: course.balls.map(({ side }) => ({ x: 2 + side * BALL.wait, speed: 0, gone: false })),
   flight: null, above: 0, // "ramp", "air" or "over"; and how far above the way one still is from a leap
 });
 
@@ -41,26 +49,26 @@ export function ask(run, what) {
   run.wish = { what, until: run.time + PATIENCE };
 }
 
-/** One tick further. Whatever happens in it is told by name. */
+/** One tick further. Whatever happens in it is told by name. On a quicker road everything goes on by more in the same time. */
 export function tick(run, tell = () => {}) {
   if (run.done) return;
-  const { course } = run;
+  const { course } = run, dt = TICK * course.tempo;
   run.time += TICK;
 
   // Ahead.
-  if (run.flight === "ramp" || run.flight === "air") run.speed += (Math.max(run.speed, FLIGHT.slowest) - run.speed) * Math.min(1, 9 * TICK);
+  if (run.flight === "ramp" || run.flight === "air") run.speed += (Math.max(run.speed, FLIGHT.slowest) - run.speed) * Math.min(1, 9 * dt);
   else if (run.down > 0) {
-    run.down -= TICK;
-    run.speed *= 1 - 7 * TICK;
+    run.down -= dt;
+    run.speed *= 1 - 7 * dt;
     if (run.down <= 0) tell("up");
   } else {
     const wanted = SLOWEST + BY_ROAD * Math.min(1, run.z / (course.ramp ?? course.length)) + BY_STARS * Math.min(1, run.pace / (course.steady || 1));
-    run.speed += (wanted - run.speed) * Math.min(1, 2.6 * TICK);
+    run.speed += (wanted - run.speed) * Math.min(1, 2.6 * dt);
   }
   const before = run.z;
-  run.z += run.speed * TICK;
+  run.z += run.speed * dt;
 
-  if (run.flight !== "over" && run.z >= course.ramp) fly(run, tell);
+  if (run.flight !== "over" && run.z >= course.ramp) fly(run, tell, dt);
 
   // What has been asked for.
   if (run.wish && run.time > run.wish.until) run.wish = null;
@@ -84,8 +92,8 @@ export function tick(run, tell = () => {}) {
 
   // Up and down.
   if (run.y > 0 && (!run.flight || run.flight === "over")) {
-    run.rise -= PULL * TICK;
-    run.y += run.rise * TICK;
+    run.rise -= PULL * dt;
+    run.y += run.rise * dt;
     if (run.y <= 0) {
       run.y = run.rise = 0;
       tell("land");
@@ -95,12 +103,12 @@ export function tick(run, tell = () => {}) {
   // To the side.
   if (run.dir) {
     const { dir } = run;
-    run.side = Math.min(SIDEWAYS, run.side + GATHER * TICK);
+    run.side = Math.min(SIDEWAYS, run.side + GATHER * dt);
     const next = run.lane + dir;
     const way = (run.x - run.lane) * dir; // 0 to 1 on the way to the next lane
     if (way < 0.55 && beside(run, next)) halt(run, tell);
     else {
-      run.x += dir * run.side * TICK;
+      run.x += dir * run.side * dt;
       if ((run.x - next) * dir >= 0) {
         run.lane = next;
         if (beside(run, next + dir)) halt(run, tell);
@@ -108,10 +116,12 @@ export function tick(run, tell = () => {}) {
     }
   } else if (run.x !== run.lane) {
     const gap = run.lane - run.x;
-    run.x = Math.abs(gap) < 0.01 ? run.lane : run.x + gap * Math.min(1, 26 * TICK);
+    run.x = Math.abs(gap) < 0.01 ? run.lane : run.x + gap * Math.min(1, 26 * dt);
   }
 
-  // Into something. Nothing is lost by it but time: what was hit breaks, and it goes on.
+  roll(run, dt, tell);
+
+  // Into something: what was hit breaks, stars are scattered, and it goes on.
   const row = Math.floor(run.z + NOSE);
   if (!run.dir && run.down <= 0 && wallAt(run, run.lane, row)) {
     const gone = [];
@@ -150,8 +160,30 @@ export function tick(run, tell = () => {}) {
   }
 }
 
+/** The snowballs. Each is aimed when it sets off: at the speed one has just then, both come to its lane at the same time. */
+function roll(run, dt, tell) {
+  run.course.balls.forEach(({ lane, row, side }, i) => {
+    const ball = run.balls[i], away = row + 0.5 - run.z;
+    if (ball.gone || away > BALL.ahead || away < -8) return;
+    if (!ball.speed) {
+      const soon = away / Math.max(4, run.speed);
+      ball.speed = (lane - ball.x) / soon;
+      tell("roll", { ball: i, side });
+    }
+    ball.x += ball.speed * dt;
+    if ((ball.x - 2) * -side > BALL.end) {
+      ball.gone = true;
+      return tell("burst", { ball: i, x: ball.x, row, far: true });
+    }
+    if (Math.abs(away) > 0.5 || Math.abs(ball.x - run.x) > BALL.size + 0.24 || run.y > BALL.top) return;
+    ball.gone = true;
+    if (run.down > 0 || run.flight) tell("burst", { ball: i, x: ball.x, row });
+    else bump(run, tell, "ball", [row], { x: ball.x });
+  });
+}
+
 /** The great leap. It needs no hands, and leads everybody to the middle, where the gate is. */
-function fly(run, tell) {
+function fly(run, tell, dt) {
   const { course } = run, way = flightAt(course, run.z);
   if (!run.flight) {
     run.flight = "ramp";
@@ -161,9 +193,9 @@ function fly(run, tell) {
     tell("ramp");
   }
   run.wish = null;
-  run.above *= 1 - 7 * TICK;
+  run.above *= 1 - 7 * dt;
   run.y = Math.max(1e-6, way + run.above);
-  run.x += (2 - run.x) * Math.min(1, 5.5 * TICK);
+  run.x += (2 - run.x) * Math.min(1, 5.5 * dt);
   if (run.flight === "ramp" && run.z >= course.ramp + RAMP.long) {
     run.flight = "air";
     tell("fly");
@@ -180,12 +212,14 @@ function halt(run, tell) {
   run.dir = run.side = 0;
   tell("stop", { dir, hard: side });
 }
-function bump(run, tell, what, rows) {
+function bump(run, tell, what, rows, more = {}) {
   run.down = SITTING[what];
   run.speed = what === "wall" ? -2.4 : 2.6;
   run.pace = Math.floor(run.pace / 2);
   run.dir = run.streak = 0;
   run.wish = null;
   run.bumps++;
-  tell("bump", { what, lane: run.lane, rows });
+  const lost = Math.min(SCATTERED, starsOf(run));
+  run.lost += lost;
+  tell("bump", { what, lane: run.lane, rows, lost, ...more });
 }

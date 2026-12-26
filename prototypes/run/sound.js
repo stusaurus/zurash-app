@@ -84,6 +84,25 @@ export const RECIPES = {
     // The pieces come down one after the other.
     [0.16, 0.25, 0.31, 0.42, 0.5].forEach((d, i) => bell(c, out, t + d, 2100 + ((i * 737) % 1500), 0.1 - i * 0.014, 0.14));
   },
+  /** Stars hop away over the ice. */
+  scatter(c, out, t) {
+    [19, 16, 12, 14, 9, 7, 4, 2, 0].forEach((note, i) => bell(c, out, t + 0.03 + i * 0.062 + (i % 3) * 0.012, hertz(note + 12), 0.2 - i * 0.017, 0.24));
+  },
+  /** A snowball sets off. */
+  roll(c, out, t) {
+    hiss(c, out, t, { filter: "lowpass", sweep: [130, 330, 420, 200], q: 1.4, attack: 0.25, hold: 0.8, fall: 0.5, peak: 0.75 });
+    [0, 0.21, 0.4, 0.58, 0.75, 0.91, 1.07].forEach((d) => tone(c, out, t + d, { from: 74, to: 46, glide: 0.08, peak: 0.26, attack: 0.01, fall: 0.12 }));
+  },
+  /** Enough stars for one more gift. */
+  enough(c, out, t) {
+    [0, 7, 12, 16, 19].forEach((note, i) => bell(c, out, t + i * 0.065, hertz(note + 12), 0.2, 0.55));
+  },
+  /** The lid comes off. */
+  gift(c, out, t) {
+    [0, 0.13, 0.26].forEach((d, i) => tone(c, out, t + d, { from: 210 + i * 40, to: 150 + i * 40, glide: 0.05, type: "triangle", peak: 0.34, fall: 0.08 }));
+    hiss(c, out, t + 0.4, { filter: "highpass", sweep: [2200, 6400], peak: 0.2, attack: 0.02, hold: 0.05, fall: 0.5 });
+    [0, 4, 7, 12, 16, 19, 24, 28].forEach((note, i) => bell(c, out, t + 0.42 + i * 0.055, hertz(note + 12), 0.17, 0.9));
+  },
   /** Up the ramp. */
   ramp(c, out, t) {
     hiss(c, out, t, { sweep: [700, 2600], q: 1.1, attack: 0.03, hold: 0.16, fall: 0.12, peak: 0.42 });
