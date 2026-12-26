@@ -71,16 +71,23 @@ def bedroom():
     return rooms, beds, lamps
 
 
-def led(path, far, near, steps=5, lean=0.4, light=(1, 1, 1)):
+def led(path, far, near, steps=5, lean=0.4, light=(1, 1, 1), above=(0.13, 0.04), without=()):
     """A path drawn straight ahead, led from one place to another: (middle, height, how wide) at its end and at its beginning.
 
     One drawing after the other, each as much smaller as the way is farther off. Of each just so much is taken that it
     needs no bending, and where it was cut the snow at the beginning of the one behind it lies over it.
+    above: how much more is taken, and over what part of that it fades in; it stands out beside the narrower one behind.
+    without: corners of what would be cut through there and is left out, as parts of the drawing.
     """
     s = Image.open(path).convert("RGBA")
     s = s.crop(s.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox())
     a = np.asarray(s).astype(np.float32) / 255
     h, w = a.shape[:2]
+    if without:
+        hidden = Image.new("L", (w, h))
+        for shape in without:
+            ImageDraw.Draw(hidden).polygon([(x * w, y * h) for x, y in shape], fill=255)
+        a[..., 3] *= 1 - blur(np.asarray(hidden).astype(np.float32) / 255, 1.2)
     a[..., :3] *= a[..., 3:]
     # Its own way of growing towards us, as one straight line: lamps and snow at its edge stay as they were drawn.
     rows = np.arange(h)
@@ -101,9 +108,9 @@ def led(path, far, near, steps=5, lean=0.4, light=(1, 1, 1)):
         centre = middle(yy) * lean + middle((top + bottom) / 2) * (1 - lean)
         column = (xx - centre) / scale + w / 2
         farthest = step == steps - 1
-        beyond = first - (0 if farthest else 0.16 * h)
+        beyond = first - (0 if farthest else above[0] * h)
         there = (row >= max(0, beyond)) & (row <= h - 1) & (column >= 0) & (column <= w - 1)
-        there = there * np.clip((row - max(0, beyond)) / (0.09 * h), 0, 1)
+        there = there * np.clip((row - max(0, beyond)) / ((0.09 if farthest else above[1]) * h), 0, 1)
         # As small as it gets, it must not glitter.
         fine = blur(a, max(0, 0.42 * w / size(np.float32((top + bottom) / 2)) - 0.3))
         one = np.dstack([nd.map_coordinates(fine[..., i], [row, column], order=1, mode="constant") * there for i in range(4)])
@@ -112,11 +119,17 @@ def led(path, far, near, steps=5, lean=0.4, light=(1, 1, 1)):
     return whole
 
 
+# The crystals in the middle of the third path, which would be cut through where one drawing ends.
+CRYSTALS = [[(0.215, 0.36), (0.10, 0.36), (0.10, 0.585), (0.15, 0.6), (0.2, 0.6), (0.245, 0.57)],
+            [(0.77, 0.36), (0.92, 0.36), (0.905, 0.585), (0.86, 0.6), (0.8, 0.6), (0.765, 0.56)]]
+
+
 def garden():
     room = load(PARTS / "backgrounds/garden-shell-fixed-v1.webp")[..., :3]
     paths = {}
     for n in NAMES:
-        p = led(part("garden", "crystal-gate", n), (216, 292, 84), (405, 1110, 400), light=(0.97, 0.95, 1))
+        p = led(part("garden", "crystal-gate", n), (216, 292, 84), (405, 1110, 400), light=(0.97, 0.95, 1),
+                above=(0.155, 0.02) if n == "a" else (0.13, 0.04), without=CRYSTALS if n == "c" else ())
         paths[n] = layer(p, blur(p[..., 3], 14) * 0.2, SNOW_SHADE)
     beds = {n: stand(part("garden", "home-garden-1", n), 556, 808, 306, (1, 0.96, 0.98), k=0.34, cast=(30, 2), wide=0.34, shade=SNOW_SHADE, sunk=11) for n in NAMES}
     benches = {n: stand(part("garden", "home-garden-2", n), 2, 640, 206, (1, 0.96, 0.98), k=0.34, cast=(18, 2), wide=0.34, shade=SNOW_SHADE, sunk=8) for n in NAMES}
