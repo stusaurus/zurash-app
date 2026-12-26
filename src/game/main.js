@@ -42,6 +42,13 @@ const sky = {
         colors: ["#ffc233", "#fff", "#7fd3ff", "#f2701d", "#ff9fb6"],
       });
   },
+  /** Snow crystals whirl up from below and sink slowly, like confetti. */
+  crystals() {
+    const height = (innerHeight / innerWidth) * 10;
+    for (const x of [1, 3.7, 6.3, 9])
+      snow.burst({ x, y: height * 0.86, count: 14, spread: 1.1, speed: 11 + height * 0.55, shape: "flake", size: 0.27, pull: 7, drag: 1,
+        spin: 3, sway: 0.8, life: 2.8, colors: ["#fff", "#d8f3ff", "#9fdcfb"] });
+  },
   /** Glitter around a point of the screen, in its pixels. */
   sparkle({ x, y }) {
     const unit = innerWidth / 10;

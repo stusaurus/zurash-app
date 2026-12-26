@@ -85,7 +85,7 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
 .leaving { pointer-events: none; animation: leave .16s ease-in forwards; }
 .leaving * { pointer-events: none !important; }
 .screen.leaving { display: grid !important; }
-.screen.leaving.swept { animation: vanish .46s linear forwards; }
+.leaving.swept { animation: vanish .46s linear forwards; }
 .sweep { --edge: 34vmin; --far: calc(115vw + var(--edge)); position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; }
 .sweep.back { transform: scaleX(-1); }
 .cloud { position: absolute; inset: 0 -15vw; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='%23a9d8f5' stroke-width='6' stroke-linecap='round'%3E%3Cpath d='M50 14v72M19 32l62 36M81 32 19 68M50 26l-9-8M50 26l9-8M50 74l-9 8M50 74l9 8M29 38l-11 3M29 38l-3-11M71 62l11-3M71 62l3 11M71 38l3-11M71 38l11 3M29 62l-3 11M29 62l-11-3'/%3E%3Cpath transform='translate(130 118) scale(.8) rotate(12 50 50)' d='M50 14v72M19 32l62 36M81 32 19 68M50 26l-9-8M50 26l9-8M50 74l-9 8M50 74l9 8M29 38l-11 3M29 38l-3-11M71 62l11-3M71 62l3 11M71 38l3-11M71 38l11 3M29 62l-3 11M29 62l-11-3'/%3E%3Cpath transform='translate(150 20) scale(.42)' d='M50 14v72M19 32l62 36M81 32 19 68M50 26l-9-8M50 26l9-8M50 74l-9 8M50 74l9 8M29 38l-11 3M29 38l-3-11M71 62l11-3M71 62l3 11M71 38l3-11M71 38l11 3M29 62l-3 11M29 62l-11-3'/%3E%3Cpath transform='translate(34 150) scale(.5)' d='M50 14v72M19 32l62 36M81 32 19 68M50 26l-9-8M50 26l9-8M50 74l-9 8M50 74l9 8M29 38l-11 3M29 38l-3-11M71 62l11-3M71 62l3 11M71 38l3-11M71 38l11 3M29 62l-3 11M29 62l-11-3'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 56vmin 56vmin round, linear-gradient(90deg, #dff1fd, #cbe7f9 40%, #cbe7f9 60%, #dff1fd); animation: sweep .46s linear both; }
@@ -344,6 +344,11 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
 .piece img { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
 .piece[data-pose="stand"] [data-pose="stand"], .piece[data-pose="slide"] [data-pose="slide"], .piece[data-pose="push"] [data-pose="push"],
 .piece[data-pose="stop"] [data-pose="stop"], .piece[data-pose="win"] [data-pose="win"], .piece[data-pose="lose"] [data-pose="lose"] { visibility: visible; }
+/* The last star makes the whole rink shine. */
+.shine { position: absolute; inset: 3.5%; z-index: 5; overflow: hidden; border-radius: 6%; pointer-events: none; }
+.shine > * { position: absolute; inset: 0; }
+.shine i { background: radial-gradient(closest-side, #fffffff2, #d9f6ffb0 60%, #9fe3ff70); }
+.shine b { background: linear-gradient(115deg, transparent 30%, #ffffffe6 48%, #fff7c9e6 52%, transparent 70%); transform: translateX(-100%); }
 /* What a long slide leaves behind for a moment. */
 .echo img { position: absolute; left: -12%; bottom: -1%; width: 124%; height: 124%; }
 .echo[data-face="left"] img { transform: scaleX(-1); }
@@ -376,6 +381,7 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
 .ghost i { grid-area: 1 / 1; width: 66%; height: 66%; border-radius: 50%; border: 3px dashed #123a75aa; }
 .ghost b { grid-area: 1 / 1; font-size: clamp(9px, calc(var(--cell) * .2352), 15px); font-weight: 900; text-shadow: 0 0 3px #fff, 0 0 3px #fff; }
 .trail line { stroke-linecap: round; stroke-dasharray: 1; }
+.gleam { stroke: #e9fbff; stroke-width: .3; stroke-linecap: round; stroke-dasharray: 1; }
 .trail .frost { stroke: #58b2e2; stroke-width: .2; opacity: .4; }
 .trail .blade { stroke: var(--tint); stroke-width: .05; opacity: .8; }
 .hand { pointer-events: none; z-index: 300; }

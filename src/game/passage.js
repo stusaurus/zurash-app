@@ -87,6 +87,9 @@ export function createPassage({ calm, skater }) {
     // What lies under an open panel is not looked at.
     if (open) return closed.forEach(settle);
     const going = [...closed, dusk];
+    // Whatever changes behind the snow is not seen before.
+    const swept = age() < SWEEP / 2;
+    for (const one of going) one.classList.toggle("swept", swept);
     going.forEach(leave);
     withNextPicture(going);
   }).observe(document.body, { attributeFilter: ["open"], subtree: true });
@@ -112,6 +115,8 @@ export function createPassage({ calm, skater }) {
       // Whoever goes on before the snow hides everything has not seen that screen yet: the same snow brings the next one.
       const unseen = Boolean(old) && !calm() && age() < SWEEP / 2;
       const across = Boolean(old) && !unseen && age() >= SWEEP && sendAcross(old.id, name);
+      // One stage follows the other on the same screen. It lies there at once, and the snow passes over it.
+      const onward = !old && name === "puzzle" && !next.hidden && age() >= SWEEP && sendAcross(name, name);
       for (const screen of screens) {
         screen.hidden = screen !== next;
         if (screen === old && !unseen) {
@@ -126,13 +131,13 @@ export function createPassage({ calm, skater }) {
         clear(next, "appear");
       }
       clearTimeout(landing);
-      if (across || unseen) {
-        next.classList.add("arriving");
+      if (across || unseen) next.classList.add("arriving");
+      if (across || unseen || onward) {
         landing = setTimeout(() => { arrived(next); sweep.hidden = true; }, LONGEST);
       }
       if (unseen) for (const one of next.getAnimations()) one.currentTime = age();
       // Only what begins now: a screen that is still going from before would start all over again.
-      else withNextPicture([...(old ? [old] : []), next, ...(across ? [sweep] : [])]);
+      else withNextPicture([...(old ? [old] : []), next, ...(across || onward ? [sweep] : [])]);
     },
     /** Milliseconds until the screen that has been shown last can be seen. */
     get rest() { return calm() ? 0 : Math.max(0, SWEEP * IN_SIGHT - age()); },

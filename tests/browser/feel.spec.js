@@ -1241,7 +1241,7 @@ for (const calm of [false, true])
   test(`a panel ${calm ? "is gone at once in calm motion" : "dissolves"}, and what lay under it can be used at once`, async ({ page }) => {
     await page.addInitScript(passage);
     await stage(page, 1, { calm });
-    const close = async (step) => {
+    const close = async ({ longest = 200, ...step }) => {
       await expect(page.locator(step.goes)).toBeVisible();
       const { first, usable, ms, last } = await page.evaluate(async (step) => {
         await Promise.all(document.querySelector(step.goes).getAnimations().map(({ finished }) => finished)); // It has opened.
@@ -1253,7 +1253,7 @@ for (const calm of [false, true])
       if (calm) return expect([first.goes, ms]).toEqual([0, 0]);
       expect(first.goes, `${step.goes}: still there at first`).toBeGreaterThan(0.5);
       expect(ms, `${step.goes}: milliseconds`).toBeGreaterThan(80);
-      expect(ms, `${step.goes}: milliseconds`).toBeLessThanOrEqual(200);
+      expect(ms, `${step.goes}: milliseconds`).toBeLessThanOrEqual(longest);
     };
     // As on a Mac, where a press with the mouse leaves the focus where it is: then nothing gets it back later.
     await page.evaluate(() => {
@@ -1262,7 +1262,8 @@ for (const calm of [false, true])
     });
     await close({ goes: "#pauseDialog", press: "#pauseDialog [data-close]", under: "#hintButton" });
     await page.evaluate(() => fingers.slide.swipe({ dir: 1 }));
-    await close({ goes: "#clearDialog", press: "#clearButtons .btn", under: "#puzzleBoard .field" });
+    // The snow takes it along on the way to the next stage.
+    await close({ goes: "#clearDialog", press: "#clearButtons .btn", under: "#puzzleBoard .field", longest: 500 });
     await onStage(page, 2);
   });
 
@@ -2029,8 +2030,8 @@ test("a long slide leaves fading pictures behind and shakes the rink a little, a
     await yourTurn(page);
   }
   for (const { cells, echoes, shaken } of Object.values(seen)) {
-    expect(echoes > 0, `${cells} cells`).toBe(cells >= 3);
-    expect(shaken > 0, `${cells} cells`).toBe(cells >= 4);
+    expect(echoes > 0, `${cells} cells`).toBe(cells >= 2);
+    expect(shaken > 0, `${cells} cells`).toBe(cells >= 2);
   }
   expect(Math.max(...Object.values(seen).map(({ cells }) => cells))).toBeGreaterThanOrEqual(3);
 });
@@ -2077,4 +2078,42 @@ test("late news of a panel that was closed before does not lead out of the stage
   });
   await expect(page.locator("#clearDialog")).toBeVisible();
   await expect(page.locator("#puzzle")).toBeVisible();
+});
+
+test("snow sweeps over from one stage to the next as well, and never in calm motion", async ({ page }) => {
+  await stage(page, 1);
+  /** Clears the stage and goes on. How the snow hides the change, and what can be done meanwhile. */
+  const onward = () => page.evaluate(async () => {
+    const $ = (one) => document.querySelector(one);
+    document.querySelector('#puzzleBoard .stop[data-dir="1"]').click();
+    await until(() => $("#clearDialog").open);
+    const comes = new Promise((done) => new MutationObserver((_, watch) => { watch.disconnect(); queueMicrotask(done); })
+      .observe($("#clearDialog"), { attributeFilter: ["open"] }));
+    $("#clearButtons .btn").click();
+    await comes;
+    const snow = !$(".sweep").hidden;
+    const usable = $("#puzzle").dataset.busy === "false" && getComputedStyle($("#puzzle")).opacity === "1";
+    await until(() => $(".sweep").hidden && !$("#clearDialog").getClientRects().length && !$(".dusk").getClientRects().length);
+    return { snow, usable };
+  });
+  expect(await onward()).toMatchObject({ snow: true, usable: true });
+  await onStage(page, 2);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await enter(page, 1);
+  expect(await onward()).toMatchObject({ snow: false, usable: true });
+});
+
+test("the last star makes the whole rink shine, and nothing of it is left", async ({ page }) => {
+  await stage(page, 1);
+  const seen = await page.evaluate(async () => {
+    const board = document.querySelector("#puzzleBoard");
+    let lit = 0;
+    new MutationObserver((changes) => { for (const { addedNodes } of changes) for (const one of addedNodes) if (one.className === "shine") lit++; })
+      .observe(board, { childList: true });
+    document.querySelector('#puzzleBoard .stop[data-dir="1"]').click();
+    await until(() => document.querySelector("#clearDialog").open);
+    await until(() => !document.querySelector("#puzzleBoard .shine, #puzzleBoard .gleam, #puzzleBoard .echo"));
+    return lit;
+  });
+  expect(seen).toBe(1);
 });

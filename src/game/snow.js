@@ -38,6 +38,15 @@ const DRAW = {
     }
     g.stroke();
   },
+  /** A ring of light that opens fast and grows thin. */
+  ring(g, p) {
+    const left = 1 - p.age / p.life;
+    g.lineWidth = p.size * 0.2 * left + 0.01;
+    g.strokeStyle = g.fillStyle;
+    g.beginPath();
+    g.arc(0, 0, p.size * (1 - left ** 3), 0, TAU);
+    g.stroke();
+  },
   paper(g, p) {
     g.fillRect(-p.size, -p.size * 0.6 * Math.abs(Math.cos(p.age * 7 + p.turn)),
       p.size * 2, p.size * 1.2 * Math.abs(Math.cos(p.age * 7 + p.turn)));
@@ -72,7 +81,7 @@ export function createSnow(canvas, { columns = 7, calm = () => false } = {}) {
   new ResizeObserver(fit).observe(canvas);
 
   function add(particle) {
-    if (particles.length > 260) return;
+    if (particles.length > 420) return;
     particles.push({
       shape: "dot", color: "#fff", size: 0.05, vx: 0, vy: 0, pull: 0, drag: 0,
       spin: 0, turn: Math.random() * TAU, life: 0.6, age: 0, fade: true, sway: 0,
@@ -139,6 +148,9 @@ export function createSnow(canvas, { columns = 7, calm = () => false } = {}) {
           ...(colors ? { color: colors[Math.floor(Math.random() * colors.length)] } : {}),
         });
       }
+    },
+    ring({ x, y, size = 1, life = 0.5, color = "#fff" }) {
+      if (!calm()) add({ shape: "ring", x, y, size, life, color });
     },
     /** Steady snowfall, flakes per second; 0 stops it and lets the rest land. */
     snowfall(rate) {

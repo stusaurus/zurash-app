@@ -352,6 +352,8 @@ export function createPuzzleTable({ $, sound, sky, calm, lasting, openHowto, ope
     advice.say("");
     everybody("win");
     face("win");
+    board.shine();
+    sky.crystals();
     await Promise.all(landings);
     if (id !== epoch) return;
     sound.play("clear");

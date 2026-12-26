@@ -39,7 +39,7 @@ const BACK = 150;
 const GLIDE = "cubic-bezier(.3,.12,.7,.76)";
 
 /** From so many cells on a slide leaves pictures of itself behind, and its end shakes the rink. */
-const LONG = { echo: 3, shake: 4 };
+const LONG = 2;
 /** Milliseconds until whoever stands about gets restless, for the first time and then again and again. */
 const IDLE = { first: 6000, again: 4500 };
 
@@ -953,7 +953,7 @@ export function createBoard(root, { calm, sound, on }) {
 
   /** Pictures that follow somebody fast, each fainter than the one before. */
   function echo(piece, from, to, pace, cells) {
-    for (const n of cells > LONG.echo ? [1, 2, 3] : [1, 2]) {
+    for (let n = 1; n <= Math.min(cells, 4); n++) {
       const shadow = document.createElement("div");
       shadow.className = "echo";
       shadow.dataset.face = piece.dataset.face;
@@ -962,17 +962,45 @@ export function createBoard(root, { calm, sound, on }) {
       shadow.style.zIndex = String(Number(piece.style.zIndex) - 1);
       shadow.style.opacity = 0;
       things.append(shadow);
-      const strength = 0.5 - n * 0.12;
+      const strength = 0.72 - n * 0.13;
       run(shadow, [{ transform: spot(from), opacity: strength }, { opacity: strength, offset: 0.75 }, { transform: spot(to), opacity: 0 }],
         { ...pace, delay: n * 34 }).then(() => shadow.remove());
     }
   }
 
+  /** The ice lights up under the skates, and the light fades. */
+  function gleam(from, to, pace) {
+    const line = document.createElementNS(SVG, "line");
+    for (const [name, value] of Object.entries({ class: "gleam", pathLength: 1, x1: column(from) + 0.5, y1: row(from) + 0.8,
+      x2: column(to) + 0.5, y2: row(to) + 0.8 })) line.setAttribute(name, value);
+    tracks.append(line);
+    run(line, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], pace);
+    run(line, [{ opacity: 1 }, { opacity: 0 }], { duration: pace.duration + 450, easing: "ease-in" }).then(() => line.remove());
+  }
+
+  /** The last star: light runs over the whole rink, and crystals rise from it. */
+  function shine() {
+    if (calm()) return;
+    const light = document.createElement("div");
+    light.className = "shine";
+    light.innerHTML = "<i></i><b></b>";
+    root.append(light);
+    const [glow, streak] = light.children;
+    Promise.all([
+      run(glow, [{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: 620, easing: "ease-out" }),
+      run(streak, [{ transform: "translateX(-100%)" }, { transform: "translateX(100%)" }], { duration: 620, easing: "ease-in-out" }),
+    ]).then(() => light.remove());
+    for (let cell = 0; cell < columns * rows; cell++) if ((column(cell) + row(cell)) % 2 === 0)
+      spray.burst({ x: column(cell) + Math.random(), y: row(cell) + Math.random(), count: 2, shape: "flake", spread: 1.4, speed: 3.2, size: 0.17,
+        pull: 1.5, drag: 1, spin: 3, life: 1.1, colors: ["#fff", "#2f9be6", "#1673c9"] });
+  }
+
   /** Whoever has taken a star turns once around in the air, as skaters do. */
   function cheer(player) {
     run(pieces[player].querySelector(".body"), [
-      { transform: "rotateY(0deg)", translate: "0 0" }, { translate: "0 -34%", offset: 0.45 }, { transform: "rotateY(360deg)", translate: "0 0" },
-    ], { duration: 460, easing: "ease-in-out" });
+      { transform: "rotateY(0deg)", translate: "0 0", scale: "1" }, { translate: "0 -58%", scale: "1.24", offset: 0.45 },
+      { transform: "rotateY(360deg)", translate: "0 0", scale: "1" },
+    ], { duration: 500, easing: "ease-in-out" });
   }
 
   async function travel(player, dir, to) {
@@ -994,9 +1022,10 @@ export function createBoard(root, { calm, sound, on }) {
     const pace = { duration: time, easing: GLIDE };
     for (const line of trail(player, from, to))
       run(line, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], pace);
+    if (!calm()) gleam(from, to, pace);
     put(piece, to, 2);
     piece.style.zIndex = String(Math.max(Number(depth(from)), Number(depth(to))) + 3);
-    if (!calm() && cells >= LONG.echo) echo(piece, from, to, pace, cells);
+    if (!calm() && cells >= LONG) echo(piece, from, to, pace, cells);
     if (!calm()) {
       const started = performance.now();
       const puff = () => {
@@ -1005,8 +1034,8 @@ export function createBoard(root, { calm, sound, on }) {
         spray.burst({
           x: column(from) + 0.5 + dx * cells * t - dx * 0.25,
           y: row(from) + 0.88 + dy * cells * t,
-          count: 2, angle: Math.atan2(-dy - 0.5, -dx), spread: 1.2, speed: 1.9,
-          size: 0.05, pull: 4, life: 0.42, colors: ["#fff", "#9edcf7", "#4fb4e6"],
+          count: 3, angle: Math.atan2(-dy - 0.5, -dx), spread: 1.2, speed: 2.3,
+          size: 0.065, pull: 4, life: 0.42, colors: ["#fff", "#9edcf7", "#4fb4e6"],
         });
         setTimeout(puff, 34);
       };
@@ -1020,14 +1049,17 @@ export function createBoard(root, { calm, sound, on }) {
     put(piece, to, 2);
     pose(player, "stop", { ms: 420 });
     sound.play("stop", loud);
-    spray.burst({ x: column(to) + 0.5 + dx * 0.34, y: row(to) + 0.86 + dy * 0.1, count: 12 + Math.max(0, cells - LONG.echo) * 4,
-      angle: Math.atan2(dy * 0.4 - 0.8, dx), spread: 1.7, speed: 3, size: 0.06, pull: 8, life: 0.5,
-      colors: ["#fff", "#9edcf7", "#4fb4e6"] });
+    // Snow and splinters of ice fly on where the skates have stopped, the more the faster it was.
+    const [x, y] = [column(to) + 0.5 + dx * 0.34, row(to) + 0.86 + dy * 0.1];
+    const force = Math.min(cells, 5);
+    for (const [shape, count, size] of [["dot", 12 + force * 3, 0.095], ["chip", 6 + force * 2, 0.13], ["flake", 3 + force, 0.17]])
+      spray.burst({ x, y, shape, count, size, angle: Math.atan2(dy * 0.4 - 0.8, dx), spread: 1.9, speed: 3.4 + force * 0.35, pull: 8,
+        spin: 7, life: 0.65, colors: ["#fff", "#fff", "#4fb4ee", "#1673c9"] });
     // The faster it was, the harder it stops.
-    if (cells >= LONG.shake && loud === 1) {
-      const [x, y] = [dx, dy].map((way) => way * Math.min(cells * 0.22, 1.4));
+    if (cells >= LONG && loud === 1) {
+      const [x, y] = [dx, dy].map((way) => way * Math.min(cells * 0.66, 3.6));
       run(root, [{ translate: "0 0" }, { translate: `${x}% ${y}%` }, { translate: `${-x * 0.5}% ${-y * 0.5}%` }, { translate: `${x * 0.25}% ${y * 0.25}%` }, { translate: "0 0" }],
-        { duration: 200, easing: "ease-out" });
+        { duration: 240, easing: "ease-out" });
     }
     // Whatever stopped the slide gives way a little.
     const beyond = to + delta(dir);
@@ -1071,9 +1103,11 @@ export function createBoard(root, { calm, sound, on }) {
     stars.delete(cell);
     const box = star.querySelector("img").getBoundingClientRect();
     star.remove();
-    for (const [shape, count, colors] of [["spark", 12, ["#ffe27a", "#fff3c4", "#ffc233"]], ["dot", 8, ["#fff", "#ffe9a8"]]])
-      spray.burst({ x: column(cell) + 0.5, y: row(cell) + 0.45, count, spread: Math.PI * 2, speed: 3.6,
-        shape, size: 0.075, drag: 3, spin: 5, life: 0.75, colors });
+    const [x, y] = [column(cell) + 0.5, row(cell) + 0.45];
+    spray.ring({ x, y, size: 1.7, life: 0.55, color: "#ffd34d" });
+    spray.ring({ x, y, size: 1.1, life: 0.4, color: "#fff" });
+    for (const [shape, count, size, colors] of [["spark", 20, 0.12, ["#ffe27a", "#fff3c4", "#ffc233", "#ff9d00"]], ["dot", 14, 0.08, ["#fff", "#ffe9a8", "#ffc233"]]])
+      spray.burst({ x, y, count, spread: Math.PI * 2, speed: 5.2, shape, size, drag: 2.8, spin: 5, life: 0.85, colors });
     return box;
   }
 
@@ -1123,7 +1157,7 @@ export function createBoard(root, { calm, sound, on }) {
   }
 
   return {
-    mount, sync, propose, listen, steer, pick, arm, cellAt, pose, shift, slide, play, putIce, leap, restore, takeStar, cheer, enter, point, drop,
+    mount, sync, propose, listen, steer, pick, arm, cellAt, pose, shift, slide, play, putIce, leap, restore, takeStar, cheer, shine, enter, point, drop,
     /** For what is beside the rink: does it now, or right after the movement under way. */
     ask: (act) => (offer ? act() : remember(act, { beside: true })),
     get picked() { return picked; },
