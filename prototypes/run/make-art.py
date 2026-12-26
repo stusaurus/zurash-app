@@ -1,0 +1,119 @@
+"""Cuts the pictures of the way home out of paintings that the game has already.
+
+    python3 prototypes/run/make-art.py     (needs Pillow, NumPy and OpenCV)
+
+Triken from behind comes from reports/run/back.webp; firs, crystals and the house from the paintings of the house.
+"""
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = Path(__file__).resolve().parent / "art"
+HOME = ROOT / "assets/home"
+
+
+def keep(image, name, quality=88):
+    image.save(OUT / f"{name}.webp", quality=quality, method=6, alpha_quality=95)
+    print(name, image.size, (OUT / f"{name}.webp").stat().st_size // 1024, "KB")
+
+
+def triken():
+    sheet = Image.open(ROOT / "reports/run/back.webp").convert("RGBA")
+    half = sheet.width // 2
+    for index, name in enumerate(("glide", "lean", "jump", "sit")):
+        x, y = index % 2 * half, index // 2 * half
+        one = np.array(sheet.crop((x, y, x + half, y + half)))
+        alpha = one[..., 3].astype(float)
+        alpha = np.clip((alpha - 10) * 255 / 235, 0, 255)  # The painting has a very faint veil where nothing should be.
+        # Only the figure itself: whatever floats beside it goes.
+        count, labels, stats, _ = cv2.connectedComponentsWithStats((alpha > 60).astype(np.uint8))
+        largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+        near = cv2.dilate((labels == largest).astype(np.uint8), np.ones((5, 5)))
+        one[..., 3] = np.where(near > 0, alpha, 0).astype(np.uint8)
+        figure = Image.fromarray(one)
+        # All four on the same square, with their feet on its lower edge.
+        left, top, right, bottom = figure.getbbox()
+        square = Image.new("RGBA", (560, 560))
+        square.alpha_composite(figure.crop((left, top, right, bottom)), ((560 - (right - left)) // 2, 560 - (bottom - top)))
+        keep(square.resize((400, 400), Image.LANCZOS), name)
+
+
+def outlined(picture, outline):
+    """How much of every point belongs to what has been outlined by hand. The outline is rough: close to it, the colours decide."""
+    height, width = picture.shape[:2]
+    inside = np.zeros((height, width), np.uint8)
+    cv2.fillPoly(inside, [np.array([(x * width, y * height) for x, y in outline], np.int32)], 1)
+    mask = np.full((height, width), cv2.GC_BGD, np.uint8)
+    mask[cv2.dilate(inside, np.ones((13, 13))) > 0] = cv2.GC_PR_BGD
+    mask[inside > 0] = cv2.GC_PR_FGD
+    mask[cv2.erode(inside, np.ones((21, 21))) > 0] = cv2.GC_FGD
+    cv2.grabCut(cv2.cvtColor(picture, cv2.COLOR_RGB2BGR), mask, None, np.zeros((1, 65)), np.zeros((1, 65)), 4, cv2.GC_INIT_WITH_MASK)
+    solid = np.isin(mask, (cv2.GC_FGD, cv2.GC_PR_FGD)).astype(np.uint8)
+    solid = cv2.morphologyEx(solid, cv2.MORPH_OPEN, np.ones((5, 5)))
+    return cv2.GaussianBlur(cv2.erode(solid, np.ones((3, 3))).astype(np.float32), (0, 0), 1.4)
+
+
+def fir(source, box, name, middle, right, left, whole):
+    """A fir, along an outline drawn by hand. Below "whole" something stands before its left side: there it is its own mirror image."""
+    picture = np.array(Image.open(HOME / source).convert("RGB").crop(box).resize((580, 800), Image.LANCZOS))
+    height, width = picture.shape[:2]
+    alpha = outlined(picture, [*right, *reversed(left)])
+    axis, row = round(middle * width), round(whole * height)
+    reach = min(axis, width - axis)
+    blend = np.clip((np.arange(height) - row) / 40, 0, 1)[:, None, None]  # Not from one line to the next.
+    for layer in (picture, alpha):
+        there = layer[:, axis - reach:axis].astype(np.float32)
+        mirrored = layer[:, axis:axis + reach][:, ::-1].astype(np.float32)
+        mix = blend if layer.ndim == 3 else blend[..., 0]
+        layer[:, axis - reach:axis] = there * (1 - mix) + mirrored * mix
+    alpha[row:, :axis - reach] = 0
+    alpha *= np.clip((height * .93 - np.arange(height)) / (height * .09), 0, 1)[:, None]  # It sinks into the snow.
+    tree = Image.fromarray(np.dstack([picture, (alpha * 255).astype(np.uint8)]))
+    tree = tree.crop(tree.getbbox())
+    keep(tree.resize((round(tree.width * .62), round(tree.height * .62)), Image.LANCZOS), name)
+
+
+def home():
+    """The house as it is once it has been repaired, without what is around it."""
+    house = Image.open(HOME / "exterior-a.webp").convert("RGBA")
+    for name, at in (("home-entry-0", (372, 556)), ("home-entry-2", (565, 594))):
+        house.alpha_composite(Image.open(HOME / f"exterior-{name}-a.webp").convert("RGBA"), at)
+    picture = np.array(house.convert("RGB"))
+    alpha = outlined(picture, [(x / 100, y / 100) for x, y in [
+        (4.4, 44), (6, 49.5), (8.5, 48.5), (11, 48.5), (11, 72), (10, 72.5), (10, 77), (6, 77.5), (5, 79.5), (5.5, 84.5), (14, 85.5),
+        (24.5, 87), (25, 89), (28.5, 90), (28.5, 93), (25, 94.5), (24.5, 96.5), (40, 97.3), (44, 95.5), (44, 93.5), (47, 92.5), (47.5, 89.5),
+        (54, 90.5), (68, 91.3), (76, 88.5), (84, 85), (94, 77), (97.5, 73.5), (97.5, 70.5), (94.5, 68.5), (93.5, 64), (93.5, 41),
+        (94.5, 37), (94.5, 34), (92, 31.5), (85, 27), (79, 22.5), (77, 21.5), (76.5, 10), (77.2, 8.5), (77, 5.5), (74, 3.8), (68, 3.3),
+        (64.5, 5), (64, 8), (65.5, 9.5), (66, 14.5), (60, 12), (56, 10.2), (53, 11), (46, 17), (42.5, 18.3), (38, 20.5), (30, 26),
+        (20, 34), (10, 38.5), (5.5, 41.5)]])
+    house = Image.fromarray(np.dstack([picture, (alpha * 255).astype(np.uint8)]))
+    house = house.crop(house.getbbox())
+    keep(house.resize((round(house.width * .75), round(house.height * .75)), Image.LANCZOS), "house", 84)
+
+
+def others():
+    """What the game has already: the sky of its title, a star, and Triken who is glad."""
+    keep(Image.open(ROOT / "assets/game/title-tall.webp").convert("RGB").crop((0, 0, 1504, 312)), "sky", 82)
+    keep(Image.open(ROOT / "assets/game/star.webp").convert("RGBA"), "star")
+    keep(Image.open(ROOT / "assets/game/triken-green-win.webp").convert("RGBA"), "win")
+
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    triken()
+    home()
+    others()
+    fir("garden.webp", (590, 40, 735, 240), "fir-cold", .487, [
+        (.487, .02), (.51, .08), (.525, .12), (.56, .155), (.52, .18), (.52, .2), (.58, .24), (.635, .285), (.55, .31), (.57, .34),
+        (.65, .38), (.72, .44), (.6, .46), (.62, .49), (.72, .54), (.8, .615), (.68, .63), (.72, .66), (.82, .71), (.79, .74), (.86, .8),
+        (.88, .84), (.75, .87), (.82, .9), (.8, .95)], [
+        (.47, .08), (.455, .12), (.415, .155), (.46, .18), (.46, .2), (.4, .24), (.345, .285), (.42, .32), (.35, .36), (.25, .445),
+        (.38, .46), (.33, .5), (.26, .55), (.18, .61), (.27, .63), (.2, .68), (.13, .72), (.1, .8), (.1, .95)], .66)
+    fir("exterior-a.webp", (110, 10, 255, 210), "fir-warm", .43, [
+        (.43, .035), (.445, .09), (.46, .13), (.51, .18), (.525, .22), (.47, .225), (.48, .26), (.54, .3), (.6, .385), (.52, .4),
+        (.56, .43), (.65, .51), (.69, .6), (.58, .6), (.62, .64), (.7, .71), (.71, .77), (.66, .77), (.72, .8), (.8, .84), (.87, .93), (.87, .95)], [
+        (.415, .09), (.4, .13), (.35, .17), (.32, .21), (.38, .22), (.38, .25), (.3, .3), (.245, .37), (.31, .38), (.3, .42), (.25, .45),
+        (.17, .55), (.25, .56), (.26, .6), (.16, .65), (.1, .71), (.1, .8), (.1, .95)], .62)

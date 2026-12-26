@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0a1c5c">
+<title>ズラッシュ！ かえりみち（試作）</title>
+<meta name="claude:search" content="オリジナルゲーム「ズラッシュ！」の、うしろ姿のトリケンがスケートで家まで滑って帰るランゲームの試作。左右にスワイプすると何かに当たるまで横に滑り、上にスワイプすると低い氷を飛びこえる。夜の雪の森と氷の道、星、家が見える。A prototype of a three-dimensional endless-runner-style ice skating game.">
+<link rel="stylesheet" href="./run.css">
+</head>
+<body data-screen="start">
+<canvas id="ice"></canvas>
+<header id="hud">
+  <p id="stars"><img src="./art/star.webp" alt=""><b>0</b></p>
+  <div id="way" aria-hidden="true"><i></i><span></span><img src="./art/house.webp" alt=""></div>
+  <button id="sound" type="button" aria-label="音" aria-pressed="true"><i></i></button>
+</header>
+<p id="streak" aria-hidden="true"></p>
+<div id="lesson" hidden><i></i><p></p></div>
+<main id="start">
+  <p class="tag">試作</p>
+  <h1>かえりみち</h1>
+  <p class="lead">家まで、すべってかえろう</p>
+  <button id="go" class="btn" type="button">はじめる</button>
+  <ul>
+    <li><kbd>←→</kbd>当たるまで、すべりつづける</li>
+    <li><kbd>↑</kbd>とびこえる</li>
+  </ul>
+</main>
+<section id="end" hidden>
+  <img class="glad" src="./art/win.webp" alt="">
+  <div class="card">
+    <h2>ただいま！</h2>
+    <p id="count"><img src="./art/star.webp" alt=""><b>0</b><small></small></p>
+    <p id="told"></p>
+    <button id="next" class="btn" type="button">つぎの道</button>
+    <button id="again" class="btn ice" type="button">もう一度</button>
+  </div>
+</section>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
