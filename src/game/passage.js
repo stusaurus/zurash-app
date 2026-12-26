@@ -43,9 +43,15 @@ export function createPassage({ calm, skater }) {
   }
   document.addEventListener("animationend", ({ target, animationName }) => {
     if (animationName === "leave" || animationName === "vanish") settle(target);
-    else if (animationName === "appear") target.classList.replace("arriving", "arrived");
+    else if (animationName === "appear") arrived(target);
     else if (animationName === "sweep") sweep.hidden = true;
   });
+  /** It can be seen, and the snow is gone. No screen stays hidden behind a movement that was held back. */
+  let landing = 0;
+  function arrived(screen) {
+    clearTimeout(landing);
+    screen.classList.replace("arriving", "arrived");
+  }
 
   /** Their movements begin with the next picture: what has to be prepared until then takes none of their time. */
   function withNextPicture(ones) {
@@ -105,7 +111,11 @@ export function createPassage({ calm, skater }) {
         } else if (screen === old || screen === next) settle(screen);
       }
       if (old) next.classList.remove("arriving", "arrived");
-      if (across || unseen) next.classList.add("arriving");
+      clearTimeout(landing);
+      if (across || unseen) {
+        next.classList.add("arriving");
+        landing = setTimeout(() => { arrived(next); sweep.hidden = true; }, LONGEST);
+      }
       if (unseen) for (const one of next.getAnimations()) one.currentTime = age();
       else withNextPicture([...screens, ...(across ? [sweep] : [])]);
     },

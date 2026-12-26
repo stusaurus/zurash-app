@@ -1296,6 +1296,7 @@ test("the next rink of the practice comes in softly, and can be played at once",
   await page.locator('#board .stop[data-dir="1"]').click();
   await page.locator("#lessonNext").click({ trial: true });
   const { first, usable, ms, last } = await page.evaluate(async () => {
+    await until(() => !document.querySelector("#match").getAnimations().length); // The practice itself has come.
     const above = [];
     for (let one = document.querySelector("#board .things"); one; one = one.parentElement) above.push(one);
     const strength = () => above.reduce((all, one) => all * Number(getComputedStyle(one).opacity), 1);
@@ -1842,18 +1843,37 @@ test("whoever goes on while the snow still hides everything comes out where they
   expect(screens).toEqual(["house"]);
 });
 
+test("the next screen can be seen in the end even if the browser never says that a movement is over", async ({ page }) => {
+  await open(page, { ...won([]), ...record(played(1)) });
+  await page.evaluate(() => addEventListener("animationend", (event) => event.stopImmediatePropagation(), { capture: true }));
+  await page.locator("#storyButton").click();
+  await houseShown(page);
+  await expect(page.locator("#house")).toHaveClass(/arrived/);
+  await expect(page.locator(".sweep")).toBeHidden();
+  expect(await page.evaluate(() => [getComputedStyle(document.querySelector("#house")).opacity, document.querySelector("#title").getClientRects().length])).toEqual(["1", 0]);
+});
+
 test("Triken slides across to the right on the way in and to the left on the way back, and never in calm motion", async ({ page }) => {
   await open(page, { ...won([]), ...record(played(1)) });
   const across = (press, to) => page.evaluate(async ([press, to]) => {
     const [sweep, triken] = [".sweep", ".sweep img"].map((one) => document.querySelector(one));
-    const places = [];
+    let way = 0;
+    // Heard before the next picture, so that a slow machine misses nothing.
+    const shown = new Promise((done) => new MutationObserver((_, watch) => {
+      if (document.querySelector(to).hidden) return;
+      watch.disconnect();
+      const [slide] = sweep.hidden ? [] : triken.getAnimations();
+      if (slide) {
+        const at = (time) => { slide.currentTime = time; return triken.getBoundingClientRect().left; };
+        way = Math.sign(-at(100) + at(300));
+        at(0);
+      }
+      done();
+    }).observe(document.querySelector(to), { attributeFilter: ["hidden"] }));
     document.querySelector(press).click();
-    await until(() => !document.querySelector(to).hidden);
-    while (!sweep.hidden) {
-      places.push(triken.getBoundingClientRect().left);
-      await new Promise(requestAnimationFrame);
-    }
-    return places.length < 3 ? 0 : Math.sign(places.at(-1) - places[0]);
+    await shown;
+    await until(() => sweep.hidden && !document.querySelector(to).getAnimations().length);
+    return way;
   }, [press, to]);
   expect(await across("#storyButton", "#house")).toBe(1);
   expect(await across("#houseBack", "#title")).toBe(-1);
@@ -1898,7 +1918,8 @@ test("whoever slides while Triken is still coming need not wait, and he does not
   await houseShown(page);
   const { late, slid, jump } = await enterStage(page, `
     const place = () => piece.getBoundingClientRect().left;
-    await until(() => piece.getAnimations().some(({ currentTime, effect }) => currentTime > effect.getTiming().delay + 40));
+    const [coming] = piece.getAnimations();
+    coming.currentTime = coming.effect.getTiming().delay + 60;
     const late = beside(), before = place();
     document.querySelector('#puzzleBoard .stop[data-dir="1"]').click();
     const jump = place() - before;

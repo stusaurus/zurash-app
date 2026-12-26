@@ -1326,8 +1326,11 @@ test("leaving, starting over or turning the phone in the middle of a movement le
     pose: document.querySelector("#puzzleBoard .piece").dataset.pose, trail: document.querySelectorAll("#puzzleBoard .trail").length,
     ice: document.querySelectorAll("#puzzleBoard .block").length, busy: document.querySelector("#puzzle").dataset.busy,
   }));
+  /** Triken has slid onto the rink. */
+  const come = () => expect(page.locator("#puzzleBoard .piece").first()).toHaveAttribute("data-pose", "stand");
   const fresh = (number) => ({ screen: "puzzle", flying: 0, left: String(STAGE[number].moves), won: 0, pose: "stand", trail: 0, ice: 0, busy: "false" });
   await enter(page, 14);
+  await come();
   expect(await clean()).toEqual(fresh(14));
   // Another stage from the list, at different moments of a slide.
   for (const after of [0, 120, 400]) {
@@ -1347,6 +1350,7 @@ test("leaving, starting over or turning the phone in the middle of a movement le
   await page.waitForTimeout(600);
   await expect(page.locator("#house")).toBeVisible();
   await enter(page, 14);
+  await come();
   expect(await clean()).toEqual(fresh(14));
   // Turned on its side in the middle of a slide, the stage goes on from where the slide ends.
   await enter(page, 3);
