@@ -1,7 +1,7 @@
 // The way home: a try. Nothing of the finished game leads here, and nothing here changes it.
 import { ROADS, build } from "./course.js";
 import { createScene, openPictures } from "./scene.js";
-import { TICK, ask, begin, tick, wallAt } from "./skate.js";
+import { FLIGHT, PULL, RAMP, TICK, ask, begin, tick, wallAt } from "./skate.js";
 import { createSound } from "./sound.js";
 
 const $ = (id) => document.getElementById(id);
@@ -22,16 +22,24 @@ const go = (name) => { document.body.dataset.screen = screen = name; };
 // ---- What happens is seen and heard --------------------------------------------------------------------
 
 let quiet = 0;
+let hold = 0; // For a moment everything stands still: so one feels how hard it was.
 function tell(name, more = {}) {
   if (name === "slide") sound.play("slide", 0.3);
-  else if (name === "leap") sound.play("button");
-  else if (name === "land") { sound.play("stop", 0.5); scene.land(run); }
+  else if (name === "leap") { sound.play("leap"); scene.leap(run); }
+  else if (name === "land") { sound.play("land"); scene.land(run); }
   else if (name === "stop") { sound.play("stop"); scene.hit(run, more.dir); }
   else if (name === "blocked") { sound.play("stop", 0.4); scene.hit(run, more.dir); }
   else if (name === "bump") {
     sound.play("crack");
-    sound.play("bump");
+    sound.play("thud");
     scene.shatter(run, more.lane, more.rows, more.what);
+    if (!calm) hold = more.what === "wall" ? 0.1 : 0.06;
+  } else if (name === "ramp") sound.play("ramp");
+  else if (name === "fly") { sound.play("fly"); scene.leap(run); scene.cheer(run); }
+  else if (name === "touch") {
+    sound.play("touch");
+    scene.land(run, 2.6);
+    scene.cheer(run);
   } else if (name === "star") {
     sound.play("nearer", 1 + ((more.nth - 1) % 8));
     scene.take(run.course.stars[more.star], () => count(1));
@@ -66,7 +74,7 @@ function plan() {
   lessons = [];
   if (state.learnt || state.road % ROADS.length) return;
   const at = (name) => run.course.begins.find((one) => one.name === name).row;
-  lessons = [{ z: at("left") + 0.6, ...LESSONS[0] }, { z: at("right") + 0.6, ...LESSONS[1] }, { z: at("leapLeft") + 4.4, ...LESSONS[2] }];
+  lessons = [{ z: at("left") + 0.6, ...LESSONS[0] }, { z: at("right") + 0.6, ...LESSONS[1] }, { z: at("leapLeft") + 5.4, ...LESSONS[2] }];
 }
 function teach(dt) {
   const [next] = lessons;
@@ -79,8 +87,10 @@ function teach(dt) {
     $("lesson").hidden = false;
   }
   if (lesson && (lesson.left -= dt) <= 0) learnt();
-  slow += ((lesson ? 0.05 : 1) - slow) * Math.min(1, dt * 14);
+  slow += ((lesson ? 0.05 : soaring() ? 0.6 : 1) - slow) * Math.min(1, dt * (lesson ? 14 : 8));
 }
+/** On the way up, and at the top of the great leap, time goes more slowly. */
+const soaring = () => !calm && run.flight === "air" && run.z < run.course.ramp + RAMP.long + FLIGHT.long * 0.62;
 function learnt() {
   lesson = null;
   $("lesson").hidden = true;
@@ -140,8 +150,10 @@ function set(road) {
   shown = 0;
   $("stars").lastElementChild.textContent = 0;
   scene.clear();
+  sound.rewind();
   lesson = null;
   slow = 1;
+  hold = 0;
   $("lesson").hidden = true;
   plan();
 }
@@ -202,14 +214,27 @@ function idle(dt) {
     run.z += run.speed * dt;
     run.x += (2 - run.x) * Math.min(1, dt * 2.4);
     run.lane = 2;
-    if (run.y > 0) { run.rise -= 17.4 * dt; run.y = Math.max(0, run.y + run.rise * dt); }
+    if (run.y > 0) { run.rise -= PULL * dt; run.y = Math.max(0, run.y + run.rise * dt); }
     run.dir = 0;
   }
+}
+/** What one hears goes along with the skates. */
+function listen() {
+  if (screen === "start" || screen === "end") return sound.follow({});
+  const near = Math.min(1, run.z / run.course.length), fast = Math.max(0, Math.min(1, (run.speed - 4) / 9));
+  sound.follow({
+    quick: fast, near, stroke: scene.pose.stroke, side: !!run.dir, ground: run.y === 0 && run.down <= 0,
+    tune: screen !== "run" ? 0 : lesson ? 0.45 : run.flight === "ramp" || run.flight === "air" ? 0.6 : 1,
+  });
 }
 /** seen: false only passes the time, for tests. */
 function step(dt, seen = true) {
   clock += dt;
+  const still = Math.min(hold, dt);
+  hold -= still;
+  listen();
   if (screen === "run") {
+    dt -= still;
     teach(dt);
     owing += dt * slow;
     while (owing >= TICK && screen === "run") {
@@ -258,4 +283,4 @@ resize();
 go("start");
 requestAnimationFrame(frame);
 // For tests and pictures.
-window.run = { get state() { return run; }, get screen() { return screen; }, ask: want, start, scene, step };
+window.run = { sound, get state() { return run; }, get screen() { return screen; }, ask: want, start, scene, step };

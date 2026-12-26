@@ -3,13 +3,13 @@ import { ROADS, build } from "./course.js";
 import { TICK, ask, begin, tick } from "./skate.js";
 
 const copy = (run) => ({ ...run, taken: new Set(run.taken), broken: new Set(run.broken), wish: null });
-/** Looks for a way that takes every star, asking at most every so many ticks. Returns where to ask for what. */
-export function perfect(course, every = 8) {
-  let level = [{ run: begin(course), asked: null, count: 0 }];
+/** Looks for a way that takes every star, asking at most every so many ticks. Returns where to ask for what, or tells how far one gets. */
+export function perfect(course, every = 8, stuck = () => {}) {
+  let level = [{ run: begin(course), asked: null, count: 0 }], far = 0;
   for (let now = 0; level.length && now < 120 * 90; now += every) {
     const next = new Map();
     for (const { run, asked, count } of level)
-      for (const what of run.dir || run.y || run.down > 0 ? [null] : [null, -1, 0, 1]) {
+      for (const what of run.dir || run.y || run.down > 0 || run.flight ? [null] : [null, -1, 0, 1]) {
         const one = copy(run);
         let fine = true;
         const news = (name) => { if (["missed", "bump", "blocked"].includes(name)) fine = false; };
@@ -22,6 +22,7 @@ export function perfect(course, every = 8) {
         if (!next.has(same) || next.get(same).count > total) next.set(same, { run: one, asked: way, count: total });
       }
     level = [...next.values()];
+    for (const { run } of level) far = Math.max(far, run.z);
     const home = level.filter(({ run }) => run.done).sort((a, b) => a.count - b.count)[0];
     if (home) {
       const steps = [];
@@ -29,6 +30,7 @@ export function perfect(course, every = 8) {
       return { steps, run: home.run };
     }
   }
+  stuck(far);
   return null;
 }
 /** Whether every star is taken without a bump if this is asked for at these places. */
@@ -86,11 +88,11 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   ROADS.forEach((names, index) => {
     const course = build(names);
-    const way = perfect(course);
-    if (!way) {
-      for (let n = 1; n <= names.length; n++) if (!perfect(build(names.slice(0, n)))) { console.log(`road ${index + 1}: no way to take every star in "${names[n - 1]}"`); break; }
-      return;
-    }
+    const way = perfect(course, 8, (far) => {
+      const { name, row } = course.begins.filter((one) => one.row <= far).at(-1);
+      console.log(`road ${index + 1}: no way to take every star behind row ${(far - row).toFixed(1)} of "${name}"`);
+    });
+    if (!way) return;
     const { steps, room } = comfortable(course, way.steps);
     const line = [`road ${index + 1}: ${course.length} rows, ${course.stars.length} stars, ${way.steps.length} moves, ${(way.run.time).toFixed(1)} s`];
     for (const off of [0.04, 0.08, 0.14, 0.22]) {
@@ -99,7 +101,8 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
       line.push(`±${off * 1000}ms: ${(mean((r) => r.taken.size) / course.stars.length * 100).toFixed(0)}% stars, ${mean((r) => r.bumps).toFixed(1)} bumps, ${mean((r) => r.time).toFixed(0)} s`);
     }
     const narrow = room.map((time, i) => ({ time, i })).sort((a, b) => a.time - b.time).slice(0, 5);
-    line.push(`least time for a move: ${narrow.map(({ time }) => `${(time * 1000).toFixed(0)}ms`).join(", ")}`);
+    const place = (z) => { const { name, row } = course.begins.filter((one) => one.row <= z).at(-1); return `${name}+${(z - row).toFixed(1)}`; };
+    line.push(`least time for a move: ${narrow.map(({ time, i }) => `${(time * 1000).toFixed(0)}ms at ${place(steps[i].z)}`).join(", ")}`);
     const idle = begin(course);
     while (!idle.done && idle.time < 200) tick(idle);
     line.push(`nobody: ${idle.taken.size} stars, ${idle.bumps} bumps, ${idle.time.toFixed(0)} s`);

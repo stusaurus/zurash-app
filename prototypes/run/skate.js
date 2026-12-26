@@ -4,17 +4,29 @@
 export const LANES = 5;
 export const TICK = 1 / 120;
 
-const SLOWEST = 6.4, FASTEST = 10.4, PER_STAR = 0.07; // rows a second
+const SLOWEST = 6.4, BY_ROAD = 1.4, BY_STARS = 5.6; // rows a second: the nearer home, and the more stars, the faster
 const PUSH = 9, SIDEWAYS = 15, GATHER = 60; // lanes a second, and a second of that
-const LEAP = 5.4, PULL = 17.4; // cells a second: in the air for 0.62 seconds
+export const LEAP = 7.4, PULL = 21.6; // cells a second: 1.25 high, in the air for 0.68 seconds
 const LOW = 0.3; // How high the fence is for the skates: lower than it looks.
 const NOSE = 0.34, TAIL = 0.2;
 const PATIENCE = 0.34; // This long a wish waits for its turn.
 const SITTING = { wall: 0.75, fence: 0.55 };
 
+/** The end of every road: up the ramp, through the air, down behind the gate. */
+export const RAMP = { long: 3, high: 1.1 }, FLIGHT = { long: 16, high: 2.4, slowest: 9.4 };
+/** How high the way is there: by the place alone, so that it is the same for everybody. */
+export function flightAt({ ramp }, z) {
+  const on = z - ramp;
+  if (!(on > 0)) return 0;
+  if (on < RAMP.long) return RAMP.high * (on / RAMP.long) ** 1.5;
+  const way = (on - RAMP.long) / FLIGHT.long;
+  return way >= 1 ? 0 : RAMP.high * (1 - way) + 4 * FLIGHT.high * way * (1 - way);
+}
+
 export const begin = (course) => ({
   course, z: 0, x: 2, lane: 2, dir: 0, side: 0, y: 0, rise: 0, speed: 4, pace: 0, time: 0,
   down: 0, wish: null, streak: 0, best: 0, taken: new Set(), passed: 0, broken: new Set(), bumps: 0, done: false,
+  flight: null, above: 0, // "ramp", "air" or "over"; and how far above the way one still is from a leap
 });
 
 const key = (lane, row) => row * LANES + lane;
@@ -36,16 +48,19 @@ export function tick(run, tell = () => {}) {
   run.time += TICK;
 
   // Ahead.
-  if (run.down > 0) {
+  if (run.flight === "ramp" || run.flight === "air") run.speed += (Math.max(run.speed, FLIGHT.slowest) - run.speed) * Math.min(1, 9 * TICK);
+  else if (run.down > 0) {
     run.down -= TICK;
     run.speed *= 1 - 7 * TICK;
     if (run.down <= 0) tell("up");
   } else {
-    const wanted = Math.min(FASTEST, SLOWEST + run.pace * PER_STAR);
+    const wanted = SLOWEST + BY_ROAD * Math.min(1, run.z / (course.ramp ?? course.length)) + BY_STARS * Math.min(1, run.pace / (course.steady || 1));
     run.speed += (wanted - run.speed) * Math.min(1, 2.6 * TICK);
   }
   const before = run.z;
   run.z += run.speed * TICK;
+
+  if (run.flight !== "over" && run.z >= course.ramp) fly(run, tell);
 
   // What has been asked for.
   if (run.wish && run.time > run.wish.until) run.wish = null;
@@ -68,7 +83,7 @@ export function tick(run, tell = () => {}) {
   }
 
   // Up and down.
-  if (run.y > 0) {
+  if (run.y > 0 && (!run.flight || run.flight === "over")) {
     run.rise -= PULL * TICK;
     run.y += run.rise * TICK;
     if (run.y <= 0) {
@@ -120,11 +135,11 @@ export function tick(run, tell = () => {}) {
     tell("missed", { star: run.passed });
   }
   for (let i = run.passed; i < course.stars.length && course.stars[i].row < run.z + 0.6; i++) {
-    const { lane, row: r, high } = course.stars[i];
-    if (run.taken.has(i) || Math.abs(r + 0.5 - run.z) > 0.6 || Math.abs(run.x - lane) > 0.62) continue;
-    if (high ? run.y < 0.22 : run.y > 0.62) continue;
+    const { lane, row: r, high, air } = course.stars[i];
+    if (run.taken.has(i) || Math.abs(r + 0.5 - run.z) > 0.6 || (!air && Math.abs(run.x - lane) > 0.62)) continue;
+    if (air ? run.flight !== "air" : high ? run.y < 0.22 : run.y > 0.62) continue;
     run.taken.add(i);
-    run.pace++;
+    if (!run.course.stars[i].air) run.pace = Math.min(run.taken.size, run.pace + 2); // What a fall has taken comes back twice as quickly.
     run.best = Math.max(run.best, ++run.streak);
     tell("star", { star: i, nth: run.streak });
   }
@@ -135,6 +150,31 @@ export function tick(run, tell = () => {}) {
   }
 }
 
+/** The great leap. It needs no hands, and leads everybody to the middle, where the gate is. */
+function fly(run, tell) {
+  const { course } = run, way = flightAt(course, run.z);
+  if (!run.flight) {
+    run.flight = "ramp";
+    run.above = Math.max(0, run.y - way);
+    run.down = run.dir = run.side = run.rise = 0;
+    run.lane = 2;
+    tell("ramp");
+  }
+  run.wish = null;
+  run.above *= 1 - 7 * TICK;
+  run.y = Math.max(1e-6, way + run.above);
+  run.x += (2 - run.x) * Math.min(1, 5.5 * TICK);
+  if (run.flight === "ramp" && run.z >= course.ramp + RAMP.long) {
+    run.flight = "air";
+    tell("fly");
+  }
+  if (run.z >= course.ramp + RAMP.long + FLIGHT.long) {
+    run.flight = "over";
+    run.y = 0;
+    run.x = 2;
+    tell("touch");
+  }
+}
 function halt(run, tell) {
   const { dir, side } = run;
   run.dir = run.side = 0;

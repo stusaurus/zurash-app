@@ -1,2 +1,229 @@
-// The game's own sounds.
-export { createSound } from "../../src/game/sound.js";
+// What one hears on the way home: the game's own sounds, the skates and the wind that go with the speed, and a tune.
+// All of it is synthesised. Everything takes a context, so that it can also be rendered without a loudspeaker.
+import { RECIPES as GAME } from "../../src/game/sound.js";
+
+/** The way out. Much is heard at the same time here: what is too loud is held back, and nothing gets beyond the top. */
+export function loudspeaker(context) {
+  const input = context.createGain(), limiter = context.createDynamicsCompressor(), round = context.createWaveShaper();
+  input.gain.value = 0.9;
+  limiter.threshold.value = -13;
+  limiter.ratio.value = 7;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.16;
+  round.curve = Float32Array.from({ length: 2049 }, (_, i) => 0.96 * Math.tanh((i / 1024 - 1) * 1.15) / Math.tanh(1.15));
+  input.connect(limiter).connect(round).connect(context.destination);
+  return input;
+}
+
+const cached = new WeakMap();
+function noise(context) {
+  if (!cached.has(context)) {
+    const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate), data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    cached.set(context, buffer);
+  }
+  return cached.get(context);
+}
+function shape(context, out, at, { attack = 0.005, hold = 0, fall = 0.2, peak = 0.2 }) {
+  const gain = context.createGain();
+  gain.gain.setValueAtTime(0.0001, at);
+  gain.gain.exponentialRampToValueAtTime(peak, at + attack);
+  gain.gain.setValueAtTime(peak, at + attack + hold);
+  gain.gain.exponentialRampToValueAtTime(0.0001, at + attack + hold + fall);
+  gain.connect(out);
+  return gain;
+}
+const long = ({ attack = 0.005, hold = 0, fall = 0.2 }) => attack + hold + fall;
+function tone(context, out, at, { from, to = from, type = "sine", glide = 0.05, ...form }) {
+  const one = context.createOscillator();
+  one.type = type;
+  one.frequency.setValueAtTime(from, at);
+  if (to !== from) one.frequency.exponentialRampToValueAtTime(to, at + glide);
+  one.connect(shape(context, out, at, form));
+  one.start(at);
+  one.stop(at + long(form) + 0.03);
+}
+function hiss(context, out, at, { filter = "bandpass", sweep, q = 0.8, ...form }) {
+  const one = context.createBufferSource(), tint = context.createBiquadFilter();
+  one.buffer = noise(context);
+  one.loop = true;
+  tint.type = filter;
+  tint.Q.value = q;
+  sweep.forEach((hz, i) => tint.frequency[i ? "linearRampToValueAtTime" : "setValueAtTime"](hz, at + (long(form) * i) / Math.max(1, sweep.length - 1)));
+  one.connect(tint).connect(shape(context, out, at, form));
+  one.start(at, Math.random());
+  one.stop(at + long(form) + 0.03);
+}
+function bell(context, out, at, hz, peak = 0.12, fall = 0.4) {
+  tone(context, out, at, { from: hz, peak, fall, attack: 0.004 });
+  tone(context, out, at, { from: hz * 2.01, peak: peak * 0.3, fall: fall * 0.5, attack: 0.003 });
+  tone(context, out, at, { from: hz * 3.9, peak: peak * 0.1, fall: fall * 0.25, attack: 0.002 });
+}
+/** Notes are counted in half tones from the middle C. */
+const hertz = (note) => 261.63 * 2 ** (note / 12);
+
+export const RECIPES = {
+  ...GAME,
+  /** Off the ice: the blades let go, and the air goes by. */
+  leap(c, out, t) {
+    hiss(c, out, t, { filter: "highpass", sweep: [3200, 5400], peak: 0.26, attack: 0.004, fall: 0.07 });
+    hiss(c, out, t + 0.02, { sweep: [420, 1500, 900], q: 0.7, attack: 0.09, hold: 0.06, fall: 0.3, peak: 0.42 });
+    tone(c, out, t, { from: 300, to: 760, glide: 0.2, type: "triangle", peak: 0.26, attack: 0.012, hold: 0.06, fall: 0.16 });
+  },
+  /** Into the snow that lies on it. */
+  land(c, out, t) {
+    tone(c, out, t, { from: 170, to: 62, glide: 0.09, peak: 0.9, fall: 0.19 });
+    hiss(c, out, t, { filter: "lowpass", sweep: [2600, 700], peak: 0.62, attack: 0.004, fall: 0.18 });
+    hiss(c, out, t + 0.02, { filter: "highpass", sweep: [4800, 3600], peak: 0.13, attack: 0.02, fall: 0.24 });
+  },
+  /** Into the ice. */
+  thud(c, out, t) {
+    tone(c, out, t, { from: 150, to: 38, glide: 0.16, peak: 1.3, attack: 0.003, hold: 0.03, fall: 0.3 });
+    tone(c, out, t, { from: 390, to: 120, glide: 0.07, type: "triangle", peak: 0.6, fall: 0.12 });
+    hiss(c, out, t, { filter: "lowpass", sweep: [3800, 500], peak: 0.8, attack: 0.002, fall: 0.2 });
+    // The pieces come down one after the other.
+    [0.16, 0.25, 0.31, 0.42, 0.5].forEach((d, i) => bell(c, out, t + d, 2100 + ((i * 737) % 1500), 0.1 - i * 0.014, 0.14));
+  },
+  /** Up the ramp. */
+  ramp(c, out, t) {
+    hiss(c, out, t, { sweep: [700, 2600], q: 1.1, attack: 0.03, hold: 0.16, fall: 0.12, peak: 0.42 });
+    tone(c, out, t, { from: 180, to: 520, glide: 0.28, type: "triangle", peak: 0.24, attack: 0.03, hold: 0.16, fall: 0.1 });
+  },
+  /** High up everything is quiet but the air and the stars. */
+  fly(c, out, t) {
+    hiss(c, out, t, { sweep: [600, 1900, 1100, 500], q: 0.6, attack: 0.16, hold: 0.5, fall: 0.8, peak: 0.4 });
+    [0, 4, 7, 12, 16, 19, 24].forEach((note, i) => bell(c, out, t + i * 0.075, hertz(note + 12), 0.11, 0.8));
+  },
+  /** Down again. */
+  touch(c, out, t) {
+    tone(c, out, t, { from: 140, to: 36, glide: 0.2, peak: 1.3, attack: 0.003, hold: 0.04, fall: 0.4 });
+    hiss(c, out, t, { filter: "lowpass", sweep: [4200, 900, 400], peak: 0.85, attack: 0.004, hold: 0.04, fall: 0.42 });
+    hiss(c, out, t + 0.03, { filter: "highpass", sweep: [6200, 4200], peak: 0.17, attack: 0.03, hold: 0.1, fall: 0.6 });
+  },
+};
+
+/** The skates on the ice and the wind: they never end, they only change. */
+export function createBed(context, out) {
+  const layer = (type, hz, q) => {
+    const source = context.createBufferSource(), tint = context.createBiquadFilter(), gain = context.createGain();
+    source.buffer = noise(context);
+    source.loop = true;
+    tint.type = type;
+    tint.frequency.value = hz;
+    tint.Q.value = q;
+    gain.gain.value = 0;
+    source.connect(tint).connect(gain).connect(out);
+    source.start(0, Math.random());
+    return { tint: tint.frequency, gain: gain.gain };
+  };
+  const wind = layer("bandpass", 300, 0.55), blade = layer("bandpass", 3000, 0.9);
+  /**
+   * quick: 0 to 1; stroke: 0 to 1, how much weight is on the skate just now; side: whether they scrape sideways;
+   * ground: whether they touch the ice at all. Without any of it nobody skates, and only a little wind is left.
+   */
+  return ({ quick = 0, stroke = 0, side = false, ground = null } = {}, at = 0, soon = 0.03) => {
+    const heard = ground === null ? { wind: 0.02, blade: 0 } : {
+      wind: 0.03 + 0.1 * quick * quick + (ground ? 0 : 0.05),
+      blade: ground ? (side ? 0.17 : 0.02 + 0.075 * stroke * (0.7 + 0.5 * quick)) : 0,
+    };
+    wind.gain.setTargetAtTime(heard.wind, at, soon * 3);
+    wind.tint.setTargetAtTime(280 + 900 * quick + (ground ? 0 : 260), at, soon * 3);
+    blade.gain.setTargetAtTime(heard.blade, at, soon * (ground ? 0.8 : 0.4));
+    blade.tint.setTargetAtTime(side ? 1900 : 2500 + 1500 * quick + 700 * stroke, at, soon);
+    return heard;
+  };
+}
+
+/** The tune: sixteen bars of eight. A dot goes on; the letters are notes of the scale, a dash above for the octave above. */
+const SCALE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const TUNE = `
+  E.GEc.G. A.cAE... F.AFc.A. BAGAB.d. e.dcG.E. G.BGE.G. A.c.B.d. c..Gc...
+  AA.c.AE. FF.A.cA. GG.c.ec. d.B.G... cc.e.cA. AA.c.fc. B.c.d.e. d...GABd`.trim().split(/\s+/);
+const CHORDS = ["C", "Am", "F", "G", "C", "Em", "FG", "C", "Am", "F", "C", "G", "Am", "F", "G", "G"].map((name) => (name === "FG" ? ["F", "G"] : [name, name]));
+const THREE = { C: [0, 4, 7], Am: [-3, 0, 4], F: [-7, -3, 0], G: [-5, -1, 2], Em: [-8, -5, -1] };
+export const EIGHTHS = TUNE.length * 8;
+/** One eighth of the tune. near: 0 at the start of the road to 1 at its end; the nearer home, the more play along. */
+export function playEighth(context, out, at, nth, near, lasts) {
+  const bar = Math.floor(nth / 8) % 16, beat = nth % 8;
+  const chord = THREE[CHORDS[bar][beat < 4 ? 0 : 1]];
+  const sign = TUNE[bar][beat];
+  if (sign !== ".") {
+    const note = SCALE[sign.toUpperCase()] + (sign === sign.toLowerCase() ? 24 : 12);
+    bell(context, out, at, hertz(note), 0.1, 0.34);
+    if (near > 0.62) bell(context, out, at, hertz(note + 12), 0.035, 0.24);
+  }
+  // Plucked: the bass goes, the chord answers.
+  if (beat % 4 === 0) tone(context, out, at, { from: hertz(chord[beat ? 2 : 0] - 12), type: "triangle", peak: 0.2, attack: 0.006, hold: 0.03, fall: 0.2 });
+  else if (beat % 2 === 0) for (const note of chord) tone(context, out, at, { from: hertz(note + 12), type: "triangle", peak: 0.036, attack: 0.004, fall: 0.11 });
+  // Sleigh bells.
+  if (near > 0.28) hiss(context, out, at, { filter: "highpass", sweep: [7200], peak: beat % 2 ? 0.022 : 0.045, attack: 0.003, fall: 0.07 });
+  // And quick little ones for the last piece.
+  if (near > 0.62) for (const [i, part] of [0, 0.5].entries()) bell(context, out, at + lasts * part, hertz(chord[(beat * 2 + i) % 3] + 24), 0.022, 0.12);
+  if (near > 0.45 && beat % 4 === 0) tone(context, out, at, { from: 120, to: 48, glide: 0.07, peak: 0.2, fall: 0.12 });
+}
+/** Seconds for an eighth: the nearer home, the quicker. */
+export const eighth = (near) => 30 / (136 + 24 * near);
+
+export function createSound({ enabled = () => true } = {}) {
+  const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
+  let context = null, output = null, band = null, bed = null, woken = -Infinity;
+  let next = 0, nth = 0;
+  const heard = { wind: 0, blade: 0, tune: 0, all: 0 };
+
+  /** Must first run inside a tap or key press; browsers stay silent before. */
+  function unlock() {
+    if (!Context) return;
+    try {
+      if (!context) {
+        if (!enabled()) return;
+        context = new Context();
+        output = context.createGain();
+        output.connect(loudspeaker(context));
+        band = context.createGain();
+        band.gain.value = 0;
+        band.connect(output);
+        bed = createBed(context, output);
+      }
+      heard.all = enabled() ? 1 : 0;
+      output.gain.setTargetAtTime(heard.all, context.currentTime, 0.015);
+      if (enabled() && context.state !== "running" && !document.hidden) {
+        woken = performance.now();
+        context.resume().catch(() => {});
+      }
+    } catch {
+      context = null; // Sound is a bonus: never let it stop the game.
+    }
+  }
+  function play(name, ...options) {
+    if (!context || !enabled() || document.hidden) return;
+    // The very first sound is asked for while the browser is still waking up.
+    if (context.state !== "running" && performance.now() - woken > 400) return;
+    try { RECIPES[name](context, output, context.currentTime + 0.005, ...options); } catch { /* see unlock */ }
+  }
+  /** Goes along with every picture. near: how much of the road is done; tune: how loud the tune is, 0 when there is none. */
+  function follow({ near = 0, tune = 0, ...skates }) {
+    if (!context || context.state !== "running") return;
+    try {
+      const now = context.currentTime;
+      Object.assign(heard, bed(skates, now), { tune });
+      band.gain.setTargetAtTime(tune, now, 0.06);
+      if (!tune || !enabled()) { next = 0; return; }
+      if (next < now) next = now + 0.05;
+      while (next < now + 0.2) {
+        const lasts = eighth(near);
+        playEighth(context, band, next, nth++, near, lasts);
+        next += lasts;
+      }
+    } catch { /* see unlock */ }
+  }
+  /** The tune begins with its first note. */
+  const rewind = () => { nth = 0; next = 0; };
+  if (typeof document !== "undefined") {
+    for (const type of ["pointerdown", "pointerup", "keydown"]) document.addEventListener(type, unlock, { capture: true, passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (!context) return;
+      (document.hidden ? context.suspend() : enabled() ? context.resume() : Promise.resolve()).catch(() => {});
+    });
+  }
+  return { play, unlock, follow, rewind, heard };
+}

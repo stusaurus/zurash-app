@@ -50,7 +50,90 @@ test("whoever does nothing gets home too, and the most stars are kept", async ({
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("zurash-run-try-v1")).best[0])).toBe(got);
   await page.locator("#next").click();
   await expect(page.locator("#end")).toBeHidden();
-  expect(await page.evaluate(() => [window.run.screen, window.run.state.z < 5, window.run.state.course.stars.length])).toEqual(["run", true, 114]);
+  expect(await page.evaluate(() => [window.run.screen, window.run.state.z < 5, window.run.state.course.stars.length])).toEqual(["run", true, 138]);
+});
+
+test("the ice does not flicker when a line on it passes below us", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => localStorage.setItem("zurash-run-try-v1", JSON.stringify({ road: 0, learnt: true })));
+  await open(page);
+  const light = await page.evaluate(() => {
+    window.requestAnimationFrame = () => 0;
+    const { width, height } = document.querySelector("#ice"), small = Object.assign(document.createElement("canvas"), { width: 8, height: 4 }).getContext("2d", { willReadFrequently: true });
+    window.run.state.z = 2;
+    return Array.from({ length: 60 }, () => {
+      // Past one line and the next, in steps so small that none can hide between two pictures.
+      Object.assign(window.run.state, { speed: 1, z: window.run.state.z });
+      window.run.step(1 / 60);
+      small.drawImage(document.querySelector("#ice"), width * 0.3, height * 0.86, width * 0.4, height * 0.1, 0, 0, 8, 4);
+      const { data } = small.getImageData(0, 0, 8, 4);
+      return data.reduce((sum, v, i) => sum + (i % 4 < 3 ? v : 0), 0) / 96;
+    });
+  });
+  // The line itself makes a difference of about 15 there; a picture full of it made one of 65.
+  const jumps = light.slice(1).map((v, i) => Math.abs(v - light[i]));
+  expect(Math.max(...jumps), light.map((v) => v.toFixed(0)).join(" ")).toBeLessThan(25);
+});
+
+test("whatever is heard at the same time, nothing crackles, and the tune is louder than the wind", async ({ page }) => {
+  await open(page);
+  const heard = await page.evaluate(async () => {
+    const S = await import("./sound.js");
+    const render = async (long, make) => {
+      const context = new OfflineAudioContext(1, 44100 * long, 44100);
+      make(context, S.loudspeaker(context));
+      return (await context.startRendering()).getChannelData(0);
+    };
+    const peak = (wave) => wave.reduce((most, v) => Math.max(most, Math.abs(v)), 0);
+    const loud = (wave) => Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length);
+    const bed = (more) => render(2, (c, out) => S.createBed(c, out)(more, 0, 0.001));
+    const tune = (near) => render(7, (c, out) => { for (let t = 0.02, nth = 0; t < 6.8; t += S.eighth(near)) S.playEighth(c, out, t, nth++, near, S.eighth(near)); });
+    const own = {};
+    for (const name of ["leap", "land", "thud", "ramp", "fly", "touch"]) own[name] = peak(await render(2, (c, out) => S.RECIPES[name](c, out, 0.02)));
+    return {
+      own,
+      all: peak(await render(4, (c, out) => {
+        S.createBed(c, out)({ quick: 1, stroke: 1, side: true, ground: true }, 0, 0.001);
+        for (let t = 0.02, nth = 0; t < 3.6; t += S.eighth(1)) S.playEighth(c, out, t, nth++, 1, S.eighth(1));
+        for (const name of ["thud", "crack", "touch", "win", "crystal", "nearer"]) S.RECIPES[name](c, out, 1);
+      })),
+      slow: loud(await bed({ quick: 0.1, stroke: 0.6, ground: true })), fast: loud(await bed({ quick: 1, stroke: 0.6, ground: true })),
+      air: loud(await bed({ quick: 1, ground: false })), nobody: loud(await bed({})),
+      first: loud(await tune(0)), last: loud(await tune(0.9)),
+    };
+  });
+  for (const [name, peak] of Object.entries(heard.own)) expect(peak, name).toBeGreaterThan(0.15);
+  expect(heard.all).toBeLessThanOrEqual(1);
+  expect(heard.fast).toBeGreaterThan(heard.slow * 1.4);
+  expect(heard.nobody).toBeLessThan(heard.slow / 2);
+  expect(heard.last).toBeGreaterThan(heard.first * 1.1);
+  expect(heard.first).toBeGreaterThan(heard.slow);
+  expect(heard.last).toBeGreaterThan(heard.fast);
+});
+
+test("skates, wind and tune go with the way, and the button silences all of it", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("zurash-run-try-v1", JSON.stringify({ road: 0, learnt: true })));
+  await open(page);
+  await page.waitForFunction(() => window.run.sound.heard.tune > 0);
+  const slow = await page.evaluate(() => window.run.sound.heard.wind);
+  const { air, ground } = await page.evaluate(() => {
+    const { run } = window, { state } = run, heard = () => ({ ...run.sound.heard });
+    const wait = (until) => { for (let i = 0; i < 6000 && !until(); i++) run.step(1 / 60, false); };
+    wait(() => state.flight === "air");
+    run.step(1 / 60, false);
+    const air = heard();
+    wait(() => state.flight === "over");
+    run.step(1 / 60, false);
+    return { air, ground: heard() };
+  });
+  expect(air.blade).toBe(0);
+  expect(air.wind).toBeGreaterThan(slow);
+  expect(air.tune).toBeGreaterThan(0);
+  expect(ground.blade).toBeGreaterThan(0);
+  await page.locator("#sound").click();
+  expect(await page.evaluate(() => window.run.sound.heard.all)).toBe(0);
+  await page.locator("#sound").click();
+  expect(await page.evaluate(() => window.run.sound.heard.all)).toBe(1);
 });
 
 test("the words of a lesson, the hand and the buttons have room in every window", async ({ page }) => {

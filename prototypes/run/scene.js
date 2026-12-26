@@ -1,6 +1,6 @@
 // The picture of the way home: one canvas, seen from behind Triken.
 // Places are given in cells: x from the middle of the road, y up from the ice, z along the road.
-import { LANES, wallAt } from "./skate.js";
+import { LANES, LEAP, RAMP, flightAt, wallAt } from "./skate.js";
 
 const HALF = LANES / 2;
 const HIGH = 1.02;
@@ -18,7 +18,7 @@ const load = (url) => new Promise((done, fail) => {
   image.onerror = () => fail(Error(url));
   image.src = url;
 });
-const NAMES = ["glide", "lean", "jump", "sit", "fir-cold", "fir-warm", "sky", "peaks", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman"];
+const NAMES = ["glide", "lean", "jump", "sit", "fir-cold", "fir-warm", "sky", "peaks", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman", "pieces", "ramp"];
 export async function openPictures() {
   return Object.fromEntries(await Promise.all(NAMES.map(async (name) => [name, await load(new URL(`./art/${name}.webp`, import.meta.url))])));
 }
@@ -40,6 +40,31 @@ const glow = (color, size = 128) => paper(size, size, (c) => {
   c.fillStyle = light;
   c.fillRect(0, 0, size, size);
 });
+/** A handful of loose snow: lumps in the light, blue where they lie in the shade, and crumbs all around. */
+const PUFFS = 4;
+const puffs = (size = 128) => paper(size * PUFFS, size, (c) => {
+  const lump = (x, y, r, color, soft) => {
+    const snow = c.createRadialGradient(x, y, 0, x, y, r);
+    snow.addColorStop(0, `rgba(${color},1)`);
+    snow.addColorStop(soft, `rgba(${color},.92)`);
+    snow.addColorStop(1, `rgba(${color},0)`);
+    c.fillStyle = snow;
+    c.fillRect(x - r, y - r, r * 2, r * 2);
+  };
+  for (let form = 0; form < PUFFS; form++) {
+    const at = (n) => dice(form * 31 + n), middle = (form + 0.5) * size;
+    const lumps = Array.from({ length: 9 }, (_, i) => {
+      const a = at(i) * TAU, far = (0.06 + at(i + 9) * 0.2) * size;
+      return [middle + Math.cos(a) * far, size * 0.5 + Math.sin(a) * far * 0.8, size * (0.09 + at(i + 18) * 0.09)];
+    });
+    for (const [x, y, r] of lumps) lump(x, y + r * 0.35, r * 1.15, "150,190,236", 0.35);
+    for (const [x, y, r] of lumps) lump(x - r * 0.12, y - r * 0.16, r, "255,255,255", 0.5);
+    for (let i = 0; i < 26; i++) {
+      const a = at(i + 40) * TAU, far = (0.24 + at(i + 70) * 0.22) * size;
+      lump(middle + Math.cos(a) * far, size * 0.5 + Math.sin(a) * far, size * (0.012 + at(i + 100) * 0.022), "250,253,255", 0.6);
+    }
+  }
+});
 /** Farther away everything takes on the colour of the night. */
 const HAZE = "39,86,158";
 const VEILS = [0, 0.22, 0.42, 0.6, 0.78];
@@ -56,7 +81,7 @@ const veiled = (image, height, veils = VEILS) => veils.map((veil) => {
 
 export function createScene(canvas, pictures, { calm = false } = {}) {
   const c = canvas.getContext("2d", { alpha: false });
-  const lights = { star: glow("255,196,64"), lamp: glow("255,170,80"), ice: glow("150,225,255"), white: glow("255,255,255"), home: glow("255,218,158") };
+  const lights = { star: glow("255,196,64"), lamp: glow("255,170,80"), ice: glow("150,225,255"), white: glow("255,255,255"), home: glow("255,218,158"), puffs: puffs() };
   const firs = [pictures["fir-cold"], pictures["fir-warm"]];
   let trees = [], things = {};
   let W = 0, H = 0, unit = 1, backdrop = null;
@@ -72,14 +97,21 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     canvas.width = W;
     canvas.height = H;
     cell = Math.min((W * 0.93) / LANES, H * 0.118);
-    eye = 4.9; // rows behind Triken
-    focus = cell * eye;
-    horizon = H * 0.36;
-    camera = (H * 0.8 - horizon) / cell; // So high that Triken's feet stand at four fifths of the picture.
+    aim(0, 0);
     trees = firs.map((fir) => veiled(fir, Math.min(720, cell * 5.4)));
     const steps = Array.from({ length: 12 }, (_, i) => i * 0.062);
     things = Object.fromEntries([["block-ice", 2.2], ["block-snow", 1], ["fence", 1.1], ["snowman", 3.2], ["arch", 5]].map(([name, high]) => [name, veiled(pictures[name], cell * high, steps)]));
     backdrop = paintBackdrop();
+  }
+  /**
+   * Where one looks from. The faster, the lower and the closer, so that the ice rushes by; Triken stays as large as before.
+   * Who is up in the air sees the way from higher up.
+   */
+  function aim(quick, up) {
+    eye = mix(5.1, 3.7, quick); // rows behind Triken
+    focus = cell * eye;
+    horizon = H * mix(0.35, 0.405, quick);
+    camera = (H * 0.8 - horizon) / cell + up; // So high that Triken's feet stand at four fifths of the picture.
   }
   /** A thing as it looks from so far away. */
   const thing = (name, away) => things[name][Math.min(11, Math.floor(clamp((away - 9) / 40) * 12))];
@@ -255,7 +287,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       const a = rows[i], near = clamp(1.1 - (a.z - from) / 30);
       if (near <= 0) continue;
       c.fillStyle = `rgba(176,232,255,${0.62 * near})`;
-      const thick = Math.max(0.6, a.s * 0.022 * (camera / (a.z - from)) * 0.8);
+      const thick = Math.max(0.6, a.s * 0.018 * Math.min(1.4, camera / Math.max(0.6, a.z - from))); // Right below us it would fill the picture.
       c.fillRect(a.x - HALF * a.s, a.y - thick / 2, LANES * a.s, thick);
     }
     for (let lane = 1; lane < LANES; lane++) {
@@ -314,7 +346,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     }
   }
   /** What is between us and Triken must not hide the way. */
-  const clear = (away) => (away < eye - 0.55 ? clamp((away - 2.2) / 1.6, 0.1) : 1);
+  const clear = (away) => (away < eye - 0.55 ? clamp((away - eye + 2.7) / 1.6, 0.1) : 1);
   /** One cell of a block: clear ice, and snow on it. */
   function block(x, z, front, open) {
     const near = Math.max(z, from + 0.62), far = z + 1;
@@ -388,6 +420,39 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     for (const side of [-0.44, 0.44]) light("lamp", X + side * s, Y - high * 0.84, s * 0.62 * beat, 0.8 * alpha);
     light("lamp", X, Y - high * 0.4, s * 1.5, 0.22 * alpha);
   }
+  /** The ramp before the great leap, as wide as the road. */
+  function ramp(course, time) {
+    const near = Math.max(course.ramp, from + 0.62), far = course.ramp + RAMP.long;
+    if (near >= far || near - from > FAR) return;
+    const edgeAt = (z) => { const s = scaleAt(z); return { z, s, x: px(0, z, s), y: py(flightAt(course, z), z, s) }; };
+    const strips = clamp(Math.ceil(Math.abs(edgeAt(near).y - edgeAt(far).y) / (3 * unit)), 8, 72);
+    const edges = Array.from({ length: strips + 1 }, (_, i) => edgeAt(mix(near, far, i / strips)));
+    const last = edges.at(-1), image = pictures.ramp, snow = 40 / image.height;
+    c.save();
+    c.beginPath();
+    edges.forEach((e, i) => c[i ? "lineTo" : "moveTo"](e.x - HALF * e.s, e.y));
+    c.lineTo(last.x - HALF * last.s, last.y - last.s * 0.2);
+    c.lineTo(last.x + HALF * last.s, last.y - last.s * 0.2);
+    for (let i = edges.length - 1; i >= 0; i--) c.lineTo(edges[i].x + HALF * edges[i].s, edges[i].y);
+    c.clip();
+    for (let i = 0; i < strips; i++) {
+      const a = edges[i], b = edges[i + 1];
+      // From its lower edge, which is the lower edge of the picture, to the roll of snow at the top.
+      const low = 1 - ((a.z - course.ramp) / RAMP.long) * (1 - snow), high = 1 - ((b.z - course.ramp) / RAMP.long) * (1 - snow);
+      const wide = (LANES * (a.s + b.s)) / 2, end = i === strips - 1, top = end ? b.y - b.s * 0.2 : b.y, from = end ? 0 : high;
+      c.drawImage(image, 0, from * image.height, image.width, (low - from) * image.height, (a.x + b.x) / 2 - wide / 2, top, wide, a.y - top + 1.5);
+    }
+    const veil = clamp((near - from - 14) / 34) * 0.8;
+    if (veil) { c.fillStyle = `rgba(${HAZE},${veil})`; c.fillRect(0, last.y - last.s, W, H); }
+    c.restore();
+    // Lights run up along both sides: here one flies.
+    for (let i = 0; i <= 4; i++) {
+      const z = course.ramp + (RAMP.long * i) / 4;
+      if (z - from < 0.9) continue;
+      const s = scaleAt(z), on = 0.55 + 0.45 * Math.sin(time * 9 - i * 1.3);
+      for (const side of [-1, 1]) light("lamp", px(side * (HALF - 0.12), z, s), py(flightAt(course, z) + 0.12, z, s), s * (0.7 + 0.5 * on), 0.95 * on);
+    }
+  }
   /** The gate before the house. */
   function arch(z) {
     const away = z - from;
@@ -415,8 +480,9 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     c.globalAlpha = 1;
   }
 
+  const heightOf = (star) => star.air ? star.air + 0.75 : star.high ? 1.25 : 0.4;
   function drawStar(star, z, time) {
-    const x = star.lane - 2, s = scaleAt(z), high = star.high ? 1.02 : 0.4;
+    const x = star.lane - 2, s = scaleAt(z), high = heightOf(star);
     const beat = Math.sin(time * 4 + star.row * 0.7);
     const X = px(x, z, s), Y = py(high + beat * 0.04, z, s), size = s * 0.74;
     const away = z - from;
@@ -478,15 +544,16 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
 
   // ---- Triken ------------------------------------------------------------------------------------------------
 
-  const pose = { name: "glide", since: 0, tilt: 0, squash: 0, flip: 1 };
+  const pose = { name: "glide", since: 0, tilt: 0, squash: 0, flip: 1, stride: 0, stroke: 0 };
   function drawTriken(run, time) {
     const z = run.z, s = scaleAt(z), x = run.x - 2;
     const X = px(x, z, s), ground = py(0, z, s), size = s * 1.72;
+    const way = run.flight === "ramp" ? flightAt(run.course, z) : 0; // The ramp is no air.
     const air = run.y;
-    const name = run.down > 0 ? "sit" : air > 0 ? "jump" : run.dir ? "lean" : "glide";
+    const name = run.down > 0 ? "sit" : air - way > 0.02 ? "jump" : run.dir ? "lean" : "glide";
     if (name !== pose.name) Object.assign(pose, { name, since: time });
     // From one leg to the other.
-    const stride = Math.sin(time * (3.1 + run.speed * 0.28));
+    const stride = Math.sin(pose.stride);
     let flip = 1, tilt = 0, hop = 0;
     if (name === "glide") {
       flip = stride > 0 ? 1 : -1;
@@ -494,14 +561,19 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       hop = Math.abs(stride) * 0.05;
     } else if (name === "lean") {
       flip = run.dir;
-      tilt = run.dir * 0.12;
-    } else if (name === "jump") tilt = run.rise * 0.012 + (run.dir || 0) * 0.16;
-    else tilt = Math.sin(time * 9) * 0.05 * clamp(run.down * 2);
+      tilt = run.dir * 0.2;
+    } else if (name === "jump") tilt = run.flight ? Math.sin((time - pose.since) * 3.4) * 0.16 : run.rise * 0.014 + (run.dir || 0) * 0.2;
+    else {
+      // Bounces off and lands on its seat.
+      const since = time - pose.since;
+      hop = Math.max(0, Math.sin((since / 0.34) * Math.PI)) * 0.5 * Math.exp(-since * 4.5);
+      tilt = Math.sin(time * 9) * 0.07 * clamp(run.down * 2);
+    }
     pose.tilt += (tilt - pose.tilt) * 0.3;
     pose.squash *= 0.84;
-    const wide = 1 + pose.squash * 0.24, tall = 1 - pose.squash * 0.26 + (name === "jump" ? 0.05 : 0);
+    const wide = 1 + pose.squash * 0.24, tall = 1 - pose.squash * 0.26 + (name === "jump" ? 0.04 + clamp(run.rise / LEAP) * 0.12 : 0);
 
-    shadow(x, z, s, 0.62 * (1 - air * 0.42), 0.42 * (1 - air * 0.5));
+    shadow(x, z, s, 0.62 * (1 - clamp(air * 0.26, 0, 0.6)), 0.42 * (1 - clamp(air * 0.26, 0, 0.75)));
     const image = pictures[name];
     const put = (turn, alpha) => {
       c.save();
@@ -519,7 +591,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     c.beginPath();
     c.rect(0, ground, W, s * 1.1);
     c.clip();
-    put(-0.8, 0.2 * (1 - air * 0.5));
+    if (air < 1.6) put(-0.8, 0.2 * (1 - air * 0.6));
     c.restore();
     put(1, 1);
   }
@@ -530,7 +602,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
   /** kind: snow, ice, spark. */
   function fly(kind, x, y, z, { vx = 0, vy = 0, vz = 0, size = 0.1, life = 0.6, pull = 9 }) {
     if (bits.length > 260) bits.shift();
-    bits.push({ kind, x, y, z, vx, vy, vz, size, life, full: life, pull, turn: Math.random() * TAU });
+    bits.push({ kind, x, y, z, vx, vy, vz, size, life, full: life, pull, turn: Math.random() * TAU, spin: Math.random() < 0.5 ? -0.6 : 0.6, form: Math.floor(Math.random() * 6) });
   }
   const spread = (n) => (Math.random() - 0.5) * 2 * n;
   function moveBits(dt) {
@@ -550,19 +622,23 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       if (b.z > z !== behind || b.z - from < 0.7) continue;
       const s = scaleAt(b.z), X = px(b.x, b.z, s), Y = py(b.y, b.z, s), size = b.size * s, left = b.life / b.full;
       if (b.kind === "ice") {
-        c.globalAlpha = clamp(left * 2);
+        const part = pictures.pieces.height;
+        c.globalAlpha = clamp(left * 2.4);
         c.save();
         c.translate(X, Y);
-        c.rotate(b.turn);
-        quad([-size, -size * 0.6, size * 0.7, -size, size, size * 0.5, -size * 0.4, size], left > 0.5 ? "#d6f4ff" : "#7cc6f2");
+        c.rotate(b.turn * b.spin);
+        c.scale(1, 0.55 + 0.45 * Math.abs(Math.cos(b.turn * 0.7))); // It turns over as it flies.
+        c.drawImage(pictures.pieces, (b.form % 6) * part, 0, part, part, -size, -size, size * 2, size * 2);
         c.restore();
       } else if (b.kind === "spark") light("star", X, Y, size * 4 * left + 1, clamp(left * 1.6));
       else {
-        c.globalAlpha = clamp(left * 1.5) * 0.92;
-        c.fillStyle = "#fff";
-        c.beginPath();
-        c.arc(X, Y, size * (0.5 + left * 0.6), 0, TAU);
-        c.fill();
+        const wide = Math.min(size * (5.4 - left * 2.6), cell * 1.7), part = lights.puffs.height; // It spreads as it settles.
+        c.globalAlpha = clamp(left * 1.7) * 0.95;
+        c.save();
+        c.translate(X, Y);
+        c.rotate((b.turn - b.full * 9) * 0.12);
+        c.drawImage(lights.puffs, (b.form % PUFFS) * part, 0, part, part, -wide / 2, -wide / 2, wide, wide);
+        c.restore();
       }
       c.globalAlpha = 1;
     }
@@ -609,17 +685,17 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
   }
 
   // Snow in the air, and what rushes by when it gets fast.
-  const flakes = Array.from({ length: 46 }, (_, i) => ({ x: spread(7), y: Math.random() * 5.5, z: Math.random() * 18, size: 0.02 + dice(i) * 0.035 }));
-  function drawFlakes(dt, speed) {
-    const quick = clamp((speed - 6.5) / 4);
-    for (const f of flakes) {
+  const flakes = Array.from({ length: 72 }, (_, i) => ({ x: spread(7), y: Math.random() * 5.5, z: Math.random() * 18, size: 0.02 + dice(i) * 0.035 }));
+  function drawFlakes(dt, speed, quick) {
+    // The faster, the more of it, and the longer it is drawn out.
+    for (const f of flakes.slice(0, Math.round(34 + 38 * quick))) {
       f.z -= speed * dt * 0.9;
       f.y -= 0.35 * dt;
       if (f.z < 0.8 || f.y < 0) Object.assign(f, { x: spread(7), y: 0.4 + Math.random() * 5.2, z: 12 + Math.random() * 8 });
       const s = focus / f.z, X = W / 2 + f.x * s, Y = horizon + (camera - f.y) * s;
-      const f2 = focus / (f.z + 0.12 + quick * 0.75), X2 = W / 2 + f.x * f2, Y2 = horizon + (camera - f.y) * f2;
+      const f2 = focus / (f.z + 0.12 + quick * quick * 1.7), X2 = W / 2 + f.x * f2, Y2 = horizon + (camera - f.y) * f2;
       c.strokeStyle = `rgba(255,255,255,${0.75 * clamp((18 - f.z) / 6)})`;
-      c.lineWidth = Math.max(1, Math.min(6 * unit, f.size * s));
+      c.lineWidth = Math.max(1, Math.min(3.6 * unit, f.size * s));
       c.lineCap = "round";
       c.beginPath();
       c.moveTo(X, Y);
@@ -646,15 +722,40 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
 
   // ---- One picture ---------------------------------------------------------------------------------------------------------
 
-  const view = { x: 0, shake: 0, roll: 0, zoom: 1 };
+  /** Loose snow that the wind drives over the ice, towards us. */
+  const drifts = Array.from({ length: 16 }, (_, i) => ({ x: spread(HALF), z: Math.random() * 20, long: 0.8 + dice(i + 3) * 1.6, wave: dice(i) * TAU }));
+  function drawDrifts(dt, speed, quick, time) {
+    if (quick < 0.12) return;
+    c.lineCap = "round";
+    for (const d of drifts) {
+      d.z -= speed * dt * 1.25;
+      if (d.z < 1.1) Object.assign(d, { x: spread(HALF), z: 13 + Math.random() * 9 });
+      const spot = (z) => { const s = scaleAt(from + z); return [px(d.x + Math.sin(z * 0.9 + time * 2 + d.wave) * 0.16, from + z, s), py(0.02, from + z, s), s]; };
+      const [x0, y0, s] = spot(d.z), [x1, y1] = spot(d.z + d.long * 0.5), [x2, y2] = spot(d.z + d.long);
+      c.strokeStyle = `rgba(240,249,255,${0.34 * quick * clamp((20 - d.z) / 8)})`;
+      c.lineWidth = Math.max(1, s * 0.055);
+      c.beginPath();
+      c.moveTo(x0, y0);
+      c.quadraticCurveTo(x1, y1, x2, y2);
+      c.stroke();
+    }
+  }
+
+  const view = { x: 0, shake: 0, roll: 0, zoom: 1, quick: 0, up: 0, flash: 0 };
   function draw(run, time, dt) {
     if (!W || !H) return;
-    const x = run.x - 2;
+    const x = run.x - 2, soon = (per) => 1 - Math.exp(-dt * per);
+    view.quick += (clamp((run.speed - 6.4) / 6.6) - view.quick) * soon(2.2);
+    view.up += ((run.flight === "air" ? 0.42 : run.flight === "ramp" ? 0.3 : 0.16) * run.y - view.up) * soon(9);
+    const quick = calm ? 0 : view.quick;
+    aim(quick, calm ? 0 : view.up);
+    pose.stride += dt * (3.4 + run.speed * 0.42);
+    pose.stroke = Math.abs(Math.sin(pose.stride));
     view.x += (x * 0.42 - view.x) * Math.min(1, dt * 7);
-    view.shake *= Math.exp(-dt * 9);
-    const quick = clamp((run.speed - 6.4) / 4);
-    view.zoom += (1 + quick * 0.05 - view.zoom) * Math.min(1, dt * 3);
-    view.roll += ((calm ? 0 : -run.dir * 0.018) - view.roll) * Math.min(1, dt * 8);
+    view.shake *= Math.exp(-dt * 7);
+    view.flash *= Math.exp(-dt * 11);
+    view.zoom += (1 - view.zoom) * soon(8);
+    view.roll += ((calm ? 0 : -run.dir * (0.02 + quick * 0.018)) - view.roll) * Math.min(1, dt * 8);
     look(run.z, view.x);
     layOut();
     moveBits(dt);
@@ -663,7 +764,8 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     const shake = calm ? 0 : view.shake;
     c.translate(W / 2, H * 0.6);
     c.rotate(view.roll);
-    c.scale(view.zoom + 0.02, view.zoom + 0.02);
+    const zoom = calm ? 1 : view.zoom;
+    c.scale(zoom + 0.02, zoom + 0.02);
     c.translate(-W / 2 + Math.sin(time * 91) * shake * cell * 0.1, -H * 0.6 + Math.cos(time * 77) * shake * cell * 0.1);
 
     const last = rows.at(-1);
@@ -675,6 +777,8 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     if (there) drawHouse(run, time);
     drawRoad(run, time);
 
+    if (!calm) drawDrifts(dt, run.speed, quick, time);
+
     // From far to near.
     const { course } = run;
     let star = course.stars.length - 1;
@@ -682,6 +786,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     let triken = false;
     for (let row = end; row >= rows[0].z; row--) {
       if (!there && row === course.length + 7) drawHouse(run, time);
+      if (row === course.ramp + RAMP.long - 1) ramp(course, time); // All of it at once, before whoever is on it.
       if (!triken && row + 0.5 < run.z) {
         drawBits(true, run.z);
         drawTrack();
@@ -691,7 +796,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       }
       const z = row + 0.5;
       if (z - from > 0.8 && !(row > course.length + 3 && row < course.length + 9)) drawBeside(row, z, time);
-      if (row === course.length - 1) arch(z);
+      if (row === course.gate) arch(z);
       if (row >= course.length || row < 0) continue;
       for (const lane of [0, 4, 1, 3, 2]) {
         if (wallAt(run, lane, row)) block(lane - 2, row, !wallAt(run, lane, row - 1), { left: !wallAt(run, lane - 1, row) || lane === 0, right: !wallAt(run, lane + 1, row) || lane === 4, back: !wallAt(run, lane, row + 1) });
@@ -703,10 +808,14 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
         if (!run.taken.has(star) && z - from > 1.4) drawStar(course.stars[star], z, time);
     }
     if (!triken) { drawTrack(); drawTriken(run, time); drawBits(false, run.z); }
-    drawFlakes(dt, calm ? 1 : run.speed);
+    drawFlakes(dt, calm ? 1 : run.speed, quick);
     c.setTransform(1, 0, 0, 1, 0, 0);
     drawFlying(dt);
     dim();
+    if (view.flash > 0.02 && !calm) {
+      c.fillStyle = `rgba(255,255,255,${view.flash})`;
+      c.fillRect(0, 0, W, H);
+    }
   }
   let edge = null;
   function dim() {
@@ -736,7 +845,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     },
     set goal(place) { goal = place; },
     /** Forgets what lies on the ice from the last time. */
-    clear() { lit = null; bits.length = track.length = flying.length = 0; },
+    clear() { lit = null; Object.assign(view, { shake: 0, flash: 0, zoom: 1, quick: 0, up: 0 }); bits.length = track.length = flying.length = 0; },
     mark(run) {
       track.push({ x: run.x - 2, z: run.z, on: run.y === 0 && run.down <= 0 });
       while (track.length > 60 || (track.length && track[0].z < from)) track.shift();
@@ -750,28 +859,52 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       if (Math.random() < 0.55) fly("snow", run.x - 2 + side * 0.46, 0.15 + Math.random() * 0.5, run.z + 0.1, { vx: -side * (0.6 + Math.random() * 1.6), vy: 0.6 + Math.random() * 1.2, vz: run.speed * 0.45, size: 0.03 + Math.random() * 0.04, life: 0.35 });
     },
     hit(run, dir) {
-      for (let i = 0; i < 16; i++)
+      for (let i = 0; i < 18; i++)
         fly("snow", run.x - 2 + dir * 0.45, 0.1 + Math.random() * 0.7, run.z + spread(0.3), { vx: -dir * (0.6 + Math.random() * 3), vy: 1 + Math.random() * 3, vz: run.speed * 0.7 + spread(2.4), size: 0.05 + Math.random() * 0.08, life: 0.45 + Math.random() * 0.25 });
       view.shake = Math.max(view.shake, 0.6);
       pose.squash = 0.9;
     },
-    land(run) {
-      for (let i = 0; i < 12; i++)
-        fly("snow", run.x - 2 + spread(0.4), 0.04, run.z + spread(0.2), { vx: spread(3.2), vy: 0.8 + Math.random() * 1.6, vz: run.speed * 0.75 + spread(1.5), size: 0.05 + Math.random() * 0.06, life: 0.4 });
-      pose.squash = 1;
-      view.shake = Math.max(view.shake, 0.3);
+    /** Off the ice. */
+    leap(run) {
+      for (let i = 0; i < 8; i++)
+        fly("snow", run.x - 2 + spread(0.3), 0.03, run.z - 0.1, { vx: spread(1.6), vy: 0.6 + Math.random() * 1.2, vz: run.speed * 0.5, size: 0.05 + Math.random() * 0.05, life: 0.35 });
+      pose.squash = -0.7;
     },
+    /** The snow flies up in a ring; hard: 1 after a leap, more after the great one. */
+    land(run, hard = 1) {
+      const many = Math.round(22 * hard);
+      for (let i = 0; i < many; i++) {
+        const a = ((i + Math.random()) / many) * TAU, fast = (0.8 + Math.random() * 3.4) * hard ** 0.7;
+        fly("snow", run.x - 2 + Math.cos(a) * 0.25, 0.05, run.z + Math.sin(a) * 0.2, { vx: Math.cos(a) * fast, vy: (1.5 + Math.random() * 2.4) * hard ** 0.5, vz: run.speed * 0.86 + Math.sin(a) * fast, size: (0.07 + Math.random() * 0.09) * hard ** 0.4, life: 0.45 + Math.random() * 0.3 * hard, pull: 8 });
+      }
+      pose.squash = 1.1;
+      view.shake = Math.max(view.shake, 0.5 * hard);
+    },
+    /** Over the gate and down again: sparks for everybody. */
+    cheer(run) {
+      for (let i = 0; i < 46; i++)
+        fly("spark", run.x - 2 + spread(2.6), 0.6 + Math.random() * 2.4, run.z + 0.6 + Math.random() * 3, { vx: spread(2.6), vy: 1.4 + Math.random() * 3.4, vz: run.speed * 0.8, size: 0.09 + Math.random() * 0.07, life: 0.8 + Math.random() * 0.6, pull: 5 });
+      view.zoom = 1.06;
+    },
+    /** It breaks into large pieces, and some of them fly past us. */
     shatter(run, lane, rows, what) {
-      rows.slice(0, 7).forEach((row, at) => {
-        for (let i = 0; i < (at ? 7 : 20); i++)
-          fly("ice", lane - 2 + spread(0.45), Math.random() * (what === "wall" ? 1 : 0.4), row + 0.3 + Math.random() * 0.6, { vx: spread(3.4), vy: 1.6 + Math.random() * 3.6, vz: 1 + Math.random() * 4, size: 0.06 + Math.random() * 0.12, life: 0.7 + Math.random() * 0.4, pull: 11 });
+      const wall = what === "wall";
+      rows.slice(0, 6).forEach((row, at) => {
+        for (let i = 0; i < (at ? 7 : wall ? 20 : 13); i++) {
+          const large = i < (at ? 2 : 7);
+          fly("ice", lane - 2 + spread(0.45), 0.1 + Math.random() * (wall ? 1 : 0.4), row + 0.3 + Math.random() * 0.6, { vx: spread(large ? 3 : 4.6), vy: 2.6 + Math.random() * 4.4, vz: large && i % 2 ? -1.5 - Math.random() * 3 : 1 + Math.random() * 5, size: large ? 0.2 + Math.random() * 0.2 : 0.07 + Math.random() * 0.1, life: 0.8 + Math.random() * 0.5, pull: 13 });
+        }
+        if (wall) for (let i = 0; i < 5; i++) fly("snow", lane - 2 + spread(0.5), 0.9 + Math.random() * 0.3, row + Math.random(), { vx: spread(2.4), vy: 1 + Math.random() * 2.4, vz: spread(2), size: 0.12 + Math.random() * 0.12, life: 0.6 + Math.random() * 0.3, pull: 7 });
       });
-      view.shake = 1.5;
+      pose.squash = 1.4;
+      view.shake = wall ? 2.6 : 1.7;
+      view.zoom = wall ? 1.09 : 1.05;
+      view.flash = wall ? 0.5 : 0.3;
     },
     take(star, done) {
-      const z = star.row + 0.5, s = scaleAt(z), x = star.lane - 2, y = star.high ? 1.02 : 0.4;
+      const z = star.row + 0.5, s = scaleAt(z), x = star.lane - 2, y = heightOf(star);
       flying.push({ x: px(x, z, s), y: py(y, z, s), size: s * 0.8, t: 0, done });
-      for (let i = 0; i < 7; i++) fly("spark", x + spread(0.2), y, z + 0.2, { vx: spread(2.4), vy: 0.6 + Math.random() * 2.4, vz: 6 + spread(2), size: 0.09, life: 0.4, pull: 4 });
+      for (let i = 0; i < 7; i++) fly("spark", x + spread(0.2), y, z + 0.2, { vx: spread(2.4), vy: 0.6 + Math.random() * 2.4, vz: 7 + spread(2), size: 0.09, life: 0.4, pull: 4 });
     },
     get size() { return { W, H, cell }; },
   };

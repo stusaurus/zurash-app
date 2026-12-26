@@ -130,6 +130,67 @@ def things():
     keep(ice.crop(ice.getbbox()), "block-ice", 90)
 
 
+def pieces():
+    """What the ice breaks into: six pieces of the painted block, each with the light on its edges."""
+    ice = Image.open(OUT / "block-ice.webp").convert("RGB").resize((420, 420), Image.LANCZOS)
+    sheet = Image.new("RGBA", (6 * 128, 128))
+    forms = [[(12, 30), (70, 6), (118, 48), (92, 116), (30, 104)], [(20, 12), (112, 40), (70, 120)], [(8, 60), (52, 10), (120, 26), (104, 90), (48, 118)],
+             [(30, 8), (100, 18), (116, 74), (60, 122), (10, 84)], [(14, 20), (90, 8), (118, 100), (44, 116)], [(40, 6), (92, 50), (84, 122), (28, 92)]]
+    for i, form in enumerate(forms):
+        left, top = (i % 3) * 140 + 6, (i // 3) * 190 + 40
+        one = np.array(ice.crop((left, top, left + 128, top + 128))).astype(np.float32)
+        inside = np.zeros((512, 512), np.uint8)
+        points = np.array(form, np.int32) * 4
+        cv2.fillPoly(inside, [points], 255)
+        edge = np.zeros((512, 512), np.uint8)
+        cv2.polylines(edge, [points], True, 255, 22)
+        # One side of it lies in the shade.
+        shade = np.zeros((512, 512), np.uint8)
+        middle = points.mean(0).astype(np.int32)
+        for a in range(len(points) // 2): cv2.fillPoly(shade, [np.array([points[a], points[a + 1], middle])], 255)
+        inside, edge, shade = (cv2.resize(m, (128, 128), interpolation=cv2.INTER_AREA).astype(np.float32)[..., None] / 255 for m in (inside, edge, shade))
+        one = one * (.78 + .34 * shade) + 18
+        one = one * (1 - edge * .8) + np.array((236, 251, 255), np.float32) * edge * .8
+        sheet.paste(Image.fromarray(np.dstack([np.clip(one, 0, 255), inside * 255]).astype(np.uint8)), (i * 128, 0))
+    keep(sheet, "pieces", 88)
+
+
+def ramp():
+    """The ramp as one sees it from behind: ice with arrows of snow, knitted borders like the gate, a roll of snow at its upper edge."""
+    wide, high, border = 900, 460, 46
+    ice = np.array(Image.open(OUT / "block-ice.webp").convert("RGB").resize((230, 230), Image.LANCZOS)).astype(np.float32)[26:-44, 34:-34]
+    row = np.concatenate([ice, ice[:, ::-1]] * 3, 1)
+    picture = np.concatenate([row, row[::-1], row], 0)[:high, :wide]
+    # Lighter towards the top: there the sky is reflected.
+    way = np.linspace(1, 0, high)[:, None, None]
+    picture = picture * (.62 + .2 * way) + np.array((120, 205, 250), np.float32) * (.12 + .3 * way) * .8
+    snow = Image.open(OUT / "block-snow.webp").convert("RGBA")
+    grain = np.array(snow.convert("RGB").crop((60, 30, 170, 62)).resize((wide, high), Image.LANCZOS)).astype(np.float32)
+    grain = grain * .35 + np.array((238, 245, 255), np.float32) * .65
+    mask = np.zeros((high * 2, wide * 2), np.uint8)
+    for y in (120, 245, 370):
+        points = [(wide / 2 - 215, y + 62), (wide / 2, y - 42), (wide / 2 + 215, y + 62), (wide / 2 + 215, y + 16), (wide / 2, y - 88), (wide / 2 - 215, y + 16)]
+        cv2.fillPoly(mask, [np.array(points, np.int32) * 2], 255)
+    mask = cv2.GaussianBlur(cv2.resize(mask, (wide, high), interpolation=cv2.INTER_AREA).astype(np.float32) / 255, (0, 0), 1.2)[..., None]
+    fall = cv2.GaussianBlur(np.roll(mask, 9, 0), (0, 0), 6)
+    fall = fall[..., None] if fall.ndim == 2 else fall
+    picture = picture * (1 - fall * .45) + np.array((8, 48, 120), np.float32) * fall * .45
+    picture = picture * (1 - mask) + grain * mask
+    # The borders are knitted: a straight piece of the gate, green and white in turn.
+    sheet = np.array(Image.open(ROOT / "reports/run/things.webp").convert("RGB"))
+    leg = Image.fromarray(sheet[938:1026, 465:499]).resize((border, 119), Image.LANCZOS)
+    band = np.concatenate([np.array(leg)] * 4, 0)[:high].astype(np.float32)
+    round_ = np.sin(np.linspace(.35, np.pi - .35, border))[None, :, None] * .35 + .72
+    picture[:, :border], picture[:, -border:] = band * round_, band[:, ::-1] * round_
+    out = Image.fromarray(np.dstack([np.clip(picture, 0, 255), np.full((high, wide), 255.)]).astype(np.uint8))
+    lip = Image.new("RGBA", (wide, 74))
+    for i in range(6): lip.alpha_composite(snow.resize((210, 74), Image.LANCZOS), (min(wide - 210, max(0, i * 150 - 30)), 0))
+    whole = Image.new("RGBA", (wide, high + 40))
+    whole.alpha_composite(out, (0, 40))
+    whole.alpha_composite(lip, (0, 0))
+    keep(whole, "ramp", 88)
+
+
 def far():
     """The night sky and the mountains, without the firs and the house that stand before them in the painting."""
     way = np.array(Image.open(ROOT / "reports/run/way.webp").convert("RGB"))
@@ -204,6 +265,8 @@ if __name__ == "__main__":
     triken()
     home()
     things()
+    pieces()
+    ramp()
     far()
     others()
     fir("garden.webp", (590, 40, 735, 240), "fir-cold", .487, [
