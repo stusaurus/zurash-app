@@ -1946,8 +1946,12 @@ test("Triken slides across to the right on the way in and to the left on the way
 const enterStage = (page, act) => page.evaluate(async (act) => {
   const $ = (one) => document.querySelector(one);
   const screen = $("#puzzle");
+  // Heard before the next picture, so that a slow machine misses nothing of how he comes.
+  const lies = new Promise((done) => new MutationObserver((_, watch) => {
+    if (!screen.hidden && screen.dataset.busy === "false") watch.disconnect(), done();
+  }).observe(screen, { attributeFilter: ["hidden", "data-busy"] }));
   $('#housePanel [data-act="play"]').click();
-  await until(() => !screen.hidden && screen.dataset.busy === "false");
+  await lies;
   window.piece = $('#puzzleBoard .piece[data-player="0"]');
   window.beside = () => {
     const [one, home] = [piece.getBoundingClientRect(), $("#puzzleBoard .field").getBoundingClientRect()];
