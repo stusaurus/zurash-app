@@ -1186,9 +1186,16 @@ function passage() {
         const usable = free(document.querySelector(under)) && !old.contains(document.activeElement);
         const changes = document.getAnimations().filter(({ effect }) => [old, next].includes(effect.target) && effect.getTiming().iterations === 1);
         const ms = Math.max(0, ...changes.map(({ effect }) => effect.getComputedTiming().endTime));
-        const over = Promise.all(changes.map(({ finished }) => finished.catch(() => {})));
+        const sweep = document.querySelector(".sweep");
+        const over = Promise.race([
+          Promise.all(changes.map(({ finished }) => finished.catch(() => {}))),
+          // Triken may be taken off the screen while the movements themselves go on unseen.
+          ...(sweep.hidden ? [] : [until(() => sweep.hidden)]),
+        ]);
         for (const since = performance.now(); performance.now() - since < work;);
-        requestAnimationFrame(async (from = performance.now()) => {
+        requestAnimationFrame(async () => {
+          // Not the time that a picture is called with: after so much work that one may lie far back.
+          const from = performance.now();
           await over;
           done({ first, usable, ms, seen: ms && performance.now() - from });
         });
@@ -1212,7 +1219,8 @@ const FROM_SCREEN_TO_SCREEN = [
   { press: '[data-rival="melon"] [data-layout="0"]', goes: "#rivals", comes: "#match", under: "#menuButton" },
 ];
 
-for (const [when, work] of [["", 0], [", also when that keeps a slow phone busy for half a second", 500]])
+for (const [when, work] of [["", 0], ...[["half a second", 500], ["nearly a second", 900], ["longer than a second", 1300]].map(([time, work]) =>
+  [`, also when that keeps a slow phone busy for ${time}`, work])])
   test(`Triken slides from each screen to the next one, which can be used at once${when}`, async ({ page }) => {
     await page.addInitScript(passage);
     await open(page, { ...won([]), ...record(played(1)) });
@@ -1223,7 +1231,7 @@ for (const [when, work] of [["", 0], [", also when that keeps a slow phone busy 
       expect(first.comes, `${name}: the new one only begins to show`).toBeLessThan(0.5);
       expect(ms, `${name}: milliseconds`).toBeGreaterThan(80);
       expect(ms, `${name}: milliseconds`).toBeLessThanOrEqual(500);
-      expect(seen, `${name}: milliseconds from the first picture on`).toBeGreaterThan(80);
+      expect(seen, `${name}: milliseconds from the first picture on`).toBeGreaterThan(ms * 0.7);
       expect(usable, `${name}: ${step.under} can be pressed from the first moment on, and nothing of the old one`).toBe(true);
       expect(last, name).toEqual({ goes: 0, comes: 1 });
     }
@@ -2040,11 +2048,18 @@ test("a long slide leaves fading pictures behind and shakes the rink a little, a
 test("whoever takes a star turns around in the air", async ({ page }) => {
   await stage(page, 1);
   const turns = await page.evaluate(async () => {
-    document.querySelector('#puzzleBoard .stop[data-dir="1"]').click();
     const body = document.querySelector('#puzzleBoard .piece[data-player="0"] .body');
-    const spin = () => body.getAnimations().find(({ effect }) => effect.getKeyframes().some(({ transform }) => /rotateY\(360deg\)/.test(transform)));
-    await until(spin);
-    return spin().effect.getTiming().duration;
+    // Heard when it begins: between two pictures of a slow machine it may be over.
+    const turn = new Promise((done) => {
+      body.animate = (frames, options) => {
+        const movement = Element.prototype.animate.call(body, frames, options);
+        if (movement.effect.getKeyframes().some(({ transform }) => /rotateY\(360deg\)/.test(transform))) done(movement);
+        return movement;
+      };
+    });
+    document.querySelector('#puzzleBoard .stop[data-dir="1"]').click();
+    const late = new Promise((_, fail) => setTimeout(fail, 10000, Error("he never turned around")));
+    return (await Promise.race([turn, late])).effect.getTiming().duration;
   });
   expect(turns).toBeLessThanOrEqual(500);
 });

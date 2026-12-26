@@ -3,14 +3,29 @@
 // From one place in the game to the next Triken slides across, and out of the snow behind him comes the next screen.
 // The movements themselves are in game.css.
 
-/** A tab that nobody looks at may hold the movements back; by then everything is over in any case. */
+/** Movements may be held back; this long after the first picture of them everything is over in any case. */
 const LONGEST = 1000;
+/** A busy phone takes its time for that picture, and a tab that nobody looks at makes none: it is not waited for any longer. */
+const NO_PICTURE = 3000;
 /** How deep in the game a screen lies: Triken slides to the right on the way in, and back again on the way out. */
 const DEPTH = { title: 0, house: 1, rivals: 1, friends: 1, puzzle: 2, match: 2 };
 /** Milliseconds that he takes, as in game.css. Halfway the snow hides everything: there one screen takes the other's place. */
 const SWEEP = 460;
 /** From this part of it on enough of the new screen can be seen. */
 const IN_SIGHT = 0.76;
+
+/** Does this when the movements that begin now must be over. Gives back what calls it off. */
+function atLatest(end) {
+  let timer = setTimeout(end, NO_PICTURE);
+  const picture = requestAnimationFrame(() => {
+    clearTimeout(timer);
+    timer = setTimeout(end, LONGEST);
+  });
+  return () => {
+    cancelAnimationFrame(picture);
+    clearTimeout(timer);
+  };
+}
 
 export function createPassage({ calm, skater }) {
   /** The darkness around a panel. Browsers take away their own together with the panel. */
@@ -25,7 +40,8 @@ export function createPassage({ calm, skater }) {
   document.body.append(dusk, sweep);
   /** How many milliseconds of a sweep are over; it is under way as long as it can be seen. */
   const age = () => sweep.firstElementChild.getAnimations()[0]?.currentTime ?? SWEEP;
-  const timers = new Map();
+  /** For whatever goes: calls off its latest end. */
+  const ends = new Map();
 
   /**
    * Chrome 141 keeps a movement that was held for a picture even when its class has gone: a screen would stay
@@ -37,7 +53,7 @@ export function createPassage({ calm, skater }) {
 
   /** It has gone, or it is back. */
   function settle(one) {
-    clearTimeout(timers.get(one));
+    ends.get(one)?.();
     one.classList.remove("leaving");
     clear(one, "leave", "vanish");
     one.classList.toggle("here", one.open === true);
@@ -46,19 +62,20 @@ export function createPassage({ calm, skater }) {
     // Nor can its buttons be pressed with the keyboard any more.
     if (one.contains(document.activeElement)) document.activeElement.blur();
     if (calm()) return settle(one);
-    clearTimeout(timers.get(one));
+    ends.get(one)?.();
     one.classList.add("leaving");
-    timers.set(one, setTimeout(settle, LONGEST, one));
+    ends.set(one, atLatest(() => settle(one)));
   }
   document.addEventListener("animationend", ({ target, animationName }) => {
     if (animationName === "leave" || animationName === "vanish") settle(target);
     else if (animationName === "appear") arrived(target);
-    else if (animationName === "sweep") sweep.hidden = true;
+    // The word that the sweep before has ended may come when the next one has already begun.
+    else if (animationName === "sweep" && age() >= SWEEP) sweep.hidden = true;
   });
   /** It can be seen, and the snow is gone. No screen stays hidden behind a movement that was held back. */
-  let landing = 0;
+  let stopLanding = () => {};
   function arrived(screen) {
-    clearTimeout(landing);
+    stopLanding();
     screen.classList.replace("arriving", "arrived");
     clear(screen, "appear");
   }
@@ -130,10 +147,10 @@ export function createPassage({ calm, skater }) {
         next.classList.remove("arriving", "arrived");
         clear(next, "appear");
       }
-      clearTimeout(landing);
+      stopLanding();
       if (across || unseen) next.classList.add("arriving");
       if (across || unseen || onward) {
-        landing = setTimeout(() => { arrived(next); sweep.hidden = true; }, LONGEST);
+        stopLanding = atLatest(() => { arrived(next); sweep.hidden = true; });
       }
       if (unseen) for (const one of next.getAnimations()) one.currentTime = age();
       // Only what begins now: a screen that is still going from before would start all over again.
