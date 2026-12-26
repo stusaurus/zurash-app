@@ -1488,23 +1488,28 @@ for (const [width, height] of [[390, 844], [320, 568], [768, 1024]])
     const { action, storage } = oneMoveBefore(1, { mode: "cpu", rival: "melon", layout: 0 }, ["search", "random"], ({ base }) => base.scores[1] === 1);
     await answering(page, action, 900);
     await open(page, { ...won([]), ...storage });
+    // Faces that show what has happened are there for a moment only: they are looked at in that very moment.
+    const seen = await page.evaluateHandle((eyes) => {
+      const seen = {};
+      const look = () => [...document.querySelectorAll("#match .face")].map((frame) => {
+        const [round, image] = [frame, frame.querySelector("img")].map((one) => one.getBoundingClientRect());
+        const [, pose] = frame.querySelector("img").src.match(/-(\w+)\.webp$/);
+        const eye = [image.left + eyes[pose][0] * image.width, image.top + eyes[pose][1] * image.height];
+        // From the middle of the frame, in parts of its radius.
+        return [pose, Math.hypot(eye[0] - round.left - round.width / 2, eye[1] - round.top - round.height / 2) / (round.width / 2)];
+      });
+      new MutationObserver(() => {
+        if (!document.querySelector("#match").getClientRects().length) return;
+        const faces = look();
+        seen[faces.map(([pose]) => pose).join(" and ")] ??= faces;
+      }).observe(document.body, { subtree: true, attributeFilter: ["src", "hidden"] });
+      return seen;
+    }, EYES);
     await page.locator("#playButton").click();
-    await expect(page.locator("#match")).toBeVisible();
-    const faces = () => page.evaluate((eyes) => [...document.querySelectorAll("#match .face")].map((frame) => {
-      const [round, image] = [frame, frame.querySelector("img")].map((one) => one.getBoundingClientRect());
-      const [, pose] = frame.querySelector("img").src.match(/-(\w+)\.webp$/);
-      const eye = [image.left + eyes[pose][0] * image.width, image.top + eyes[pose][1] * image.height];
-      // From the middle of the frame, in parts of its radius.
-      return [pose, Math.hypot(eye[0] - round.left - round.width / 2, eye[1] - round.top - round.height / 2) / (round.width / 2)];
-    }), EYES);
-    const expectSeen = async (poses) => {
-      const seen = await faces();
-      expect(seen.map(([pose]) => pose)).toEqual(poses);
-      for (const [pose, off] of seen) expect(off, `the eye of "${pose}"`).toBeLessThan(0.6);
-    };
-    await expectSeen(["stand", "stand"]);
-    await page.waitForFunction(() => document.querySelector("#card0 .face img").src.endsWith("-lose.webp"));
-    await expectSeen(["win", "lose"]);
+    for (const poses of ["stand and stand", "win and lose"]) {
+      await expect.poll(async () => Object.keys(await seen.jsonValue()), { timeout: 20000 }).toContain(poses);
+      for (const [pose, off] of (await seen.jsonValue())[poses]) expect(off, `the eye of "${pose}"`).toBeLessThan(0.6);
+    }
   });
 
 /** How well everything that marks a cell stands out from the ice on which it lies: name → the ratio of their light, as in WCAG. */
