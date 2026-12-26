@@ -3,7 +3,7 @@
 import { LANES, wallAt } from "./skate.js";
 
 const HALF = LANES / 2;
-const HIGH = 1.08, FENCE = 0.46;
+const HIGH = 1.02;
 const FAR = 46; // How many rows ahead are drawn.
 const TAU = Math.PI * 2;
 
@@ -18,7 +18,7 @@ const load = (url) => new Promise((done, fail) => {
   image.onerror = () => fail(Error(url));
   image.src = url;
 });
-const NAMES = ["glide", "lean", "jump", "sit", "fir-cold", "fir-warm", "sky", "house", "star", "win"];
+const NAMES = ["glide", "lean", "jump", "sit", "fir-cold", "fir-warm", "sky", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman"];
 export async function openPictures() {
   return Object.fromEntries(await Promise.all(NAMES.map(async (name) => [name, await load(new URL(`./art/${name}.webp`, import.meta.url))])));
 }
@@ -40,88 +40,11 @@ const glow = (color, size = 128) => paper(size, size, (c) => {
   c.fillStyle = light;
   c.fillRect(0, 0, size, size);
 });
-/** A crystal of snow, carved into ice. */
-function carve(c, x, y, r, width) {
-  c.lineWidth = width;
-  c.lineCap = "round";
-  c.beginPath();
-  for (let arm = 0; arm < 6; arm++) {
-    const a = (arm / 6) * TAU + Math.PI / 6, cos = Math.cos(a), sin = Math.sin(a);
-    c.moveTo(x, y);
-    c.lineTo(x + cos * r, y + sin * r);
-    for (const [at, long] of [[0.45, 0.3], [0.72, 0.24]])
-      for (const side of [-1, 1]) {
-        const b = a + side * 0.9;
-        c.moveTo(x + cos * r * at, y + sin * r * at);
-        c.lineTo(x + cos * r * at + Math.cos(b) * r * long, y + sin * r * at + Math.sin(b) * r * long);
-      }
-  }
-  c.stroke();
-}
-/** The side of a high block that faces us: clear ice with a crystal in it, like the ones on the title. */
-const blockFace = () => paper(256, 276, (c, w, h) => {
-  let fill = c.createLinearGradient(0, 0, w * 0.4, h);
-  fill.addColorStop(0, "#bff0ff");
-  fill.addColorStop(0.35, "#62bff0");
-  fill.addColorStop(1, "#1c63b4");
-  c.fillStyle = fill;
-  c.fillRect(0, 0, w, h);
-  c.globalCompositeOperation = "lighter";
-  for (let i = 0; i < 26; i++) {
-    c.fillStyle = `rgba(200,240,255,${0.03 + dice(i) * 0.07})`;
-    c.beginPath();
-    const x = dice(i + 40) * w, y = dice(i + 80) * h, r = 14 + dice(i + 9) * 60;
-    c.moveTo(x, y - r);
-    c.lineTo(x + r * 0.7, y);
-    c.lineTo(x + r * 0.1, y + r * 0.8);
-    c.lineTo(x - r * 0.6, y + r * 0.2);
-    c.fill();
-  }
-  c.globalCompositeOperation = "source-over";
-  c.strokeStyle = "rgba(10,60,130,.35)";
-  carve(c, w / 2, h * 0.54 + 3, w * 0.3, 15);
-  c.strokeStyle = "rgba(240,252,255,.95)";
-  carve(c, w / 2, h * 0.54, w * 0.3, 11);
-  // The light runs along its edges.
-  c.lineWidth = 9;
-  c.strokeStyle = "rgba(255,255,255,.75)";
-  c.strokeRect(4, 4, w - 8, h - 8);
-  c.lineWidth = 4;
-  c.strokeStyle = "rgba(120,220,255,.6)";
-  c.strokeRect(14, 14, w - 28, h - 28);
-  fill = c.createLinearGradient(0, 0, w, h);
-  fill.addColorStop(0, "rgba(255,255,255,.5)");
-  fill.addColorStop(0.24, "rgba(255,255,255,0)");
-  c.fillStyle = fill;
-  c.fillRect(0, 0, w, h);
-});
-/** The low one: it glows, and points upwards. */
-const fenceFace = () => paper(256, 116, (c, w, h) => {
-  const fill = c.createLinearGradient(0, 0, 0, h);
-  fill.addColorStop(0, "#fff3b8");
-  fill.addColorStop(0.3, "#ffc65c");
-  fill.addColorStop(1, "#e06c1c");
-  c.fillStyle = fill;
-  c.fillRect(0, 0, w, h);
-  c.lineJoin = c.lineCap = "round";
-  for (const x of [w * 0.2, w * 0.5, w * 0.8])
-    for (const [color, wide, down] of [["rgba(140,50,0,.4)", 17, 5], ["#fffdf0", 13, 0]]) {
-      c.strokeStyle = color;
-      c.lineWidth = wide;
-      c.beginPath();
-      c.moveTo(x - 25, h * 0.72 + down);
-      c.lineTo(x, h * 0.36 + down);
-      c.lineTo(x + 25, h * 0.72 + down);
-      c.stroke();
-    }
-  c.lineWidth = 7;
-  c.strokeStyle = "rgba(255,255,255,.8)";
-  c.strokeRect(3, 3, w - 6, h - 6);
-});
 /** Farther away everything takes on the colour of the night. */
 const HAZE = "39,86,158";
-const veiled = (image, height) => [0, 0.22, 0.42, 0.6, 0.78].map((veil) => {
-  const scale = height * (1 - veil * 0.75) / image.height;
+const VEILS = [0, 0.22, 0.42, 0.6, 0.78];
+const veiled = (image, height, veils = VEILS) => veils.map((veil) => {
+  const scale = Math.min(1.5, height * (1 - veil * 0.75) / image.height);
   return paper(image.width * scale, image.height * scale, (c, w, h) => {
     c.imageSmoothingQuality = "high";
     c.drawImage(image, 0, 0, w, h);
@@ -134,9 +57,8 @@ const veiled = (image, height) => [0, 0.22, 0.42, 0.6, 0.78].map((veil) => {
 export function createScene(canvas, pictures, { calm = false } = {}) {
   const c = canvas.getContext("2d", { alpha: false });
   const lights = { star: glow("255,196,64"), lamp: glow("255,170,80"), ice: glow("150,225,255"), white: glow("255,255,255") };
-  const faces = { block: blockFace(), fence: fenceFace() };
   const firs = [pictures["fir-cold"], pictures["fir-warm"]];
-  let trees = [];
+  let trees = [], things = {};
   let W = 0, H = 0, unit = 1, backdrop = null;
   let fine = 2; // At most so many points of the picture for one of the page: fewer where it would stutter.
   let cell, focus, camera, horizon, eye; // How large a cell is where Triken is, and where we look from.
@@ -155,8 +77,12 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     horizon = H * 0.36;
     camera = (H * 0.8 - horizon) / cell; // So high that Triken's feet stand at four fifths of the picture.
     trees = firs.map((fir) => veiled(fir, Math.min(720, cell * 5.4)));
+    const steps = Array.from({ length: 12 }, (_, i) => i * 0.062);
+    things = Object.fromEntries([["block-ice", 2.2], ["block-snow", 1], ["fence", 1.1], ["snowman", 3.2], ["arch", 5]].map(([name, high]) => [name, veiled(pictures[name], cell * high, steps)]));
     backdrop = paintBackdrop();
   }
+  /** A thing as it looks from so far away. */
+  const thing = (name, away) => things[name][Math.min(11, Math.floor(clamp((away - 9) / 40) * 12))];
 
   /** What never comes nearer: the sky with its lights, hills and woods. */
   function paintBackdrop() {
@@ -381,56 +307,114 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     c.globalCompositeOperation = "source-over";
   }
 
-  /** One cell of a block, or of a fence. */
-  function box(kind, x, z, high, deep, front, open) {
-    const near = Math.max(z, from + 0.62), far = z + deep;
+  /** A picture between two upright edges, one of them farther away. */
+  function lean(image, x0, top0, bottom0, x1, top1, bottom1) {
+    const parts = clamp(Math.ceil(Math.abs(x1 - x0) / (9 * unit)), 1, 9), part = image.width / parts;
+    for (let i = 0; i < parts; i++) {
+      const a = i / parts, b = (i + 1) / parts, middle = (a + b) / 2;
+      const left = mix(x0, x1, a), right = mix(x0, x1, b), top = mix(top0, top1, middle);
+      c.drawImage(image, i * part, 0, part, image.height, Math.min(left, right), top, Math.abs(right - left) + 0.6, mix(bottom0, bottom1, middle) - top);
+    }
+  }
+  /** What is between us and Triken must not hide the way. */
+  const clear = (away) => (away < eye - 0.55 ? clamp((away - 2.2) / 1.6, 0.1) : 1);
+  /** One cell of a block: clear ice, and snow on it. */
+  function block(x, z, front, open) {
+    const near = Math.max(z, from + 0.62), far = z + 1;
     if (far <= near) return;
-    const a = scaleAt(near), b = scaleAt(far);
-    const away = near - from;
-    const fade = away < eye - 0.55 ? clamp((away - 2.2) / 1.6, 0.1) : 1; // What is between us and Triken must not hide the way.
-    const veil = clamp((away - 14) / 34);
+    const a = scaleAt(near), b = scaleAt(far), away = near - from;
     const l = px(x - 0.5, near, a), r = px(x + 0.5, near, a), lb = px(x - 0.5, far, b), rb = px(x + 0.5, far, b);
-    const y0 = py(0, near, a), y1 = py(high, near, a), y0b = py(0, far, b), y1b = py(high, far, b);
-    const ice = kind === "block";
-    /** Clear ice: light above, deep below. */
-    const side = (near, far, top, bottom) => {
-      const fill = c.createLinearGradient(0, Math.min(y1, y1b), 0, Math.max(y0, y0b));
-      fill.addColorStop(0, top);
-      fill.addColorStop(0.55, bottom);
-      fill.addColorStop(1, "#5fb4e6");
-      return fill;
-    };
-    c.globalAlpha = fade;
-    if (lb < l && open.left) quad([l, y0, l, y1, lb, y1b, lb, y0b], ice ? side(l, lb, "#8fd6f6", "#2f7cc6") : "#c96a22");
-    if (rb > r && open.right) quad([r, y0, r, y1, rb, y1b, rb, y0b], ice ? side(r, rb, "#7cc8f0", "#2a70b8") : "#b45a1a");
-    if (ice && lb < l && open.left) quad([l, y1, l + 0.001, y1 + (y0 - y1) * 0.1, lb, y1b + (y0b - y1b) * 0.1, lb, y1b], "rgba(225,250,255,.8)");
-    if (ice && rb > r && open.right) quad([r, y1, r, y1 + (y0 - y1) * 0.1, rb, y1b + (y0b - y1b) * 0.1, rb, y1b], "rgba(225,250,255,.7)");
-    // Snow lies on top.
-    quad([l, y1, r, y1, rb, y1b, lb, y1b], ice ? "#e9f7ff" : "#fff4d8");
-    if (ice) {
-      const m = 0.13;
-      quad([mix(l, r, m), mix(y1, y1b, 0.1), mix(r, l, m), mix(y1, y1b, 0.1), mix(rb, lb, m), mix(y1b, y1, 0.1), mix(lb, rb, m), mix(y1b, y1, 0.1)], "rgba(150,212,246,.55)");
-    }
-    if (front) {
-      c.drawImage(faces[kind], l, y1, r - l, y0 - y1);
-      if (ice) {
-        // The snow hangs over its edge.
-        c.fillStyle = "#f6fcff";
+    const y0 = py(0, near, a), y1 = py(HIGH, near, a), y0b = py(0, far, b), y1b = py(HIGH, far, b);
+    const ice = thing("block-ice", away), snow = thing("block-snow", away);
+    const back = open.back ? 0.45 : 1;
+    const top = Math.min(y1b - b * 0.07, y1 - a * 0.16);
+    /** The snow in one piece: it leans the way the block does, and what would stand out at its far end is cut off. */
+    const lay = (bottom, till) => {
+      const nl = l - a * 0.05, nr = r + a * 0.05, wide = nr - nl;
+      const middle = (lb + rb) / 2, tilt = ((l + r) / 2 - middle) / Math.max(1, y1 - top);
+      c.save();
+      if (away < 16) {
         c.beginPath();
-        c.moveTo(l - a * 0.02, y1 - a * 0.03);
-        c.lineTo(r + a * 0.02, y1 - a * 0.03);
-        const drops = 5;
-        for (let i = drops; i >= 0; i--) {
-          const at = l + ((r - l) * i) / drops;
-          c.quadraticCurveTo(at + ((r - l) / drops) * 0.5, y1 + a * (0.1 + dice(z * 5 + i + x) * 0.13), at, y1 + a * 0.05);
-        }
-        c.fill();
+        c.moveTo(lb - b * 0.02, top);
+        c.lineTo(rb + b * 0.02, top);
+        c.lineTo(nr, y1);
+        c.lineTo(nr, bottom);
+        c.lineTo(nl, bottom);
+        c.lineTo(nl, y1);
+        c.clip();
       }
+      c.transform(1, 0, tilt, 1, middle - tilt * top, 0);
+      c.drawImage(snow, 0, 0, snow.width, snow.height * till, -wide / 2, top, wide, bottom - top);
+      c.restore();
+    };
+    if (clear(away) < 1) {
+      // Seen through, it fades towards us: from one edge to the other, not from block to block.
+      const here = clear(away), there = clear(far - from);
+      const fading = (x0, y0, x1, y1, color) => {
+        const fill = c.createLinearGradient(x0, y0, x1, y1);
+        fill.addColorStop(0, `rgba(${color},${here * here})`);
+        fill.addColorStop(1, `rgba(${color},${there * there})`);
+        return fill;
+      };
+      if (lb < l && open.left) quad([l, y0, l, y1, lb, y1b, lb, y0b], fading(l, 0, lb, 0, "70,164,224"));
+      if (rb > r && open.right) quad([r, y0, r, y1, rb, y1b, rb, y0b], fading(r, 0, rb, 0, "70,164,224"));
+      if (!open.back) quad([l, y1, r, y1, rb, y1b, lb, y1b], fading(0, y1, 0, y1b, "214,227,244"));
+      c.globalAlpha = (here + there) / 2;
+      lay(y1, 0.72);
+      c.globalAlpha = 1;
+      return;
     }
-    if (veil > 0) {
-      c.globalAlpha = veil * 0.8;
-      quad([l, y0, l, y1, lb, y1b, rb, y1b, r, y1, r, y0], `rgb(${HAZE})`);
+    // Its sides lie in the shade.
+    for (const [there, x0, x1] of [[lb < l && open.left, l, lb], [rb > r && open.right, r, rb]]) {
+      if (!there) continue;
+      lean(ice, x0, y1, y0, x1, y1b, y0b);
+      quad([x0, y1, x0, y0, x1, y0b, x1, y1b], "rgba(16,66,140,.34)");
     }
+    if (front) c.drawImage(ice, l, y1, r - l, y0 - y1);
+    // Snow lies on it without a gap, whatever stands behind.
+    quad([l, y1, r, y1, mix(r, rb, back), mix(y1, y1b, back), mix(l, lb, back), mix(y1, y1b, back)], "#dbe5f5");
+    // It reaches from its far edge over the near one.
+    lay(y1 + a * (front ? 0.2 : 0.09), 1);
+  }
+  /** One cell of a fence. The knobs on its posts shine like the lanterns: here one leaps. */
+  function fence(x, z, time) {
+    const away = z - from;
+    if (away < 0.7) return;
+    const s = scaleAt(z), image = thing("fence", away), wide = s * 1.06, high = (wide * image.height) / image.width;
+    const X = px(x, z, s), Y = py(0, z, s), alpha = clear(away);
+    c.fillStyle = `rgba(6,32,84,${0.26 * alpha})`;
+    c.fillRect(X - wide / 2, Y - s * 0.03, wide, s * 0.09);
+    c.globalAlpha = alpha;
+    c.drawImage(image, X - wide / 2, Y - high * 0.97, wide, high);
+    c.globalAlpha = 1;
+    const beat = 0.85 + 0.15 * Math.sin(time * 5 + x);
+    for (const side of [-0.44, 0.44]) light("lamp", X + side * s, Y - high * 0.84, s * 0.62 * beat, 0.8 * alpha);
+    light("lamp", X, Y - high * 0.4, s * 1.5, 0.22 * alpha);
+  }
+  /** The gate before the house. */
+  function arch(z) {
+    const away = z - from;
+    if (away < 1.2) return;
+    const s = scaleAt(z), image = thing("arch", away), wide = s * (LANES + 1.5), high = (wide * image.height) / image.width;
+    const X = px(0, z, s), Y = py(0, z, s);
+    c.globalAlpha = clamp((away - 1.6) / 2.2);
+    light("lamp", X, Y - high * 0.5, wide * 1.5, 0.2 * c.globalAlpha);
+    c.globalAlpha = clamp((away - 1.6) / 2.2);
+    c.drawImage(image, X - wide / 2, Y - high, wide, high);
+    c.globalAlpha = 1;
+  }
+  function snowman(x, z, tall) {
+    const away = z - from;
+    if (away < 1.2) return;
+    const s = scaleAt(z), image = thing("snowman", away), high = tall * s, wide = (high * image.width) / image.height;
+    const X = px(x, z, s), Y = py(0, z, s);
+    if (X + wide < 0 || X - wide > W) return;
+    c.globalAlpha = clamp((away - 1.2) / 1.4);
+    c.fillStyle = "rgba(40,78,150,.26)";
+    c.beginPath();
+    c.ellipse(X, Y - s * 0.03, wide * 0.42, s * 0.13, 0, 0, TAU);
+    c.fill();
+    c.drawImage(image, X - wide / 2, Y - high * 0.97, wide, high);
     c.globalAlpha = 1;
   }
 
@@ -457,6 +441,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       const few = spread > 12 ? 4 : 3;
       for (let k = few; k >= 1; k--) {
         const n = row * 11 + k * 5 + side * 2;
+        if (k === 1 && row % 23 === (side > 0 ? 9 : 20)) { snowman(side * (HALF + 1.9), z, 1.9); continue; }
         if (dice(n) > (k === 1 ? 0.34 : 0.5)) continue;
         const x = side * (HALF + 0.9 + (k - 1) * 3 + dice(n + 1) * 2.6);
         const tall = 2.6 + dice(n + 2) * 2.6 + k * 0.5;
@@ -709,16 +694,12 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       }
       const z = row + 0.5;
       if (z - from > 0.8 && !(row > course.length + 3 && row < course.length + 9)) drawBeside(row, z, time);
+      if (row === course.length - 1) arch(z);
       if (row >= course.length || row < 0) continue;
-      const beside = [0, 4, 1, 3, 2];
-      if (run.x > 2.5) beside.reverse();
       for (const lane of [0, 4, 1, 3, 2]) {
-        if (wallAt(run, lane, row)) box("block", lane - 2, row, HIGH, 1, !wallAt(run, lane, row - 1), { left: !wallAt(run, lane - 1, row) || lane === 0, right: !wallAt(run, lane + 1, row) || lane === 4 });
+        if (wallAt(run, lane, row)) block(lane - 2, row, !wallAt(run, lane, row - 1), { left: !wallAt(run, lane - 1, row) || lane === 0, right: !wallAt(run, lane + 1, row) || lane === 4, back: !wallAt(run, lane, row + 1) });
         const at = row * LANES + lane;
-        if (course.fences.has(at) && !run.broken.has(at)) {
-          const same = (l) => l >= 0 && l < LANES && course.fences.has(row * LANES + l) && !run.broken.has(row * LANES + l);
-          box("fence", lane - 2, row + 0.36, FENCE, 0.28, true, { left: !same(lane - 1), right: !same(lane + 1) });
-        }
+        if (course.fences.has(at) && !run.broken.has(at)) fence(lane - 2, row + 0.5, time);
       }
       while (star >= 0 && course.stars[star].row > row) star--;
       for (; star >= 0 && course.stars[star].row === row; star--)

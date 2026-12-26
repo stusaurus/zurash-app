@@ -1,6 +1,6 @@
 """Collect the page of the way home in one folder, as it can be put on a page of its own.
 
-    python3 prototypes/run/copy.py <new folder>
+    python3 prototypes/run/make-copy.py <new folder>
 """
 import shutil
 import sys

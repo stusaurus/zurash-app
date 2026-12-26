@@ -2,7 +2,8 @@
 
     python3 prototypes/run/make-art.py     (needs Pillow, NumPy and OpenCV)
 
-Triken from behind comes from reports/run/back.webp; firs, crystals and the house from the paintings of the house.
+Triken from behind comes from reports/run/back.webp, what stands on the ice from reports/run/things.webp, firs and the
+house from the paintings of the house.
 """
 from pathlib import Path
 
@@ -94,6 +95,41 @@ def home():
     keep(house.resize((round(house.width * .75), round(house.height * .75)), Image.LANCZOS), "house", 84)
 
 
+def things():
+    """What stands on the ice and beside it. The block comes in two parts: its ice, and the snow that lies on it."""
+    sheet = np.array(Image.open(ROOT / "reports/run/things.webp").convert("RGBA"))
+    sheet[..., 3] = np.clip((sheet[..., 3].astype(float) - 40) * 255 / 205, 0, 255).astype(np.uint8)  # Without the faint veil around.
+    cut = lambda x, y, w, h: Image.fromarray(sheet[y:y + h, x:x + w])
+    keep(cut(92, 308, 246, 109), "fence", 90)
+    keep(cut(910, 208, 248, 279), "snowman")
+    keep(cut(456, 793, 344, 256), "arch")
+
+    block = sheet[178:480, 507:747].copy()
+    height, width = block.shape[:2]
+    hue = cv2.cvtColor(block[..., :3], cv2.COLOR_RGB2HSV)
+    white = ((hue[..., 1] < 62) & (hue[..., 2] > 140) & (block[..., 3] > 60)).astype(np.uint8)
+    white[128:] = 0
+    white[:62] = block[:62, :, 3] > 60
+    white = cv2.morphologyEx(cv2.morphologyEx(white, cv2.MORPH_CLOSE, np.ones((9, 9))), cv2.MORPH_OPEN, np.ones((7, 7)))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(white)
+    white = (labels == 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))).astype(np.uint8)
+    for x in range(width):  # Nothing but snow above its lower edge.
+        rows = np.flatnonzero(white[:, x])
+        if len(rows): white[:rows[-1] + 1, x] = 1
+    soft = cv2.GaussianBlur(white.astype(np.float32), (0, 0), 1.1)
+    snow = block.copy()
+    snow[..., 3] = (snow[..., 3] * soft).astype(np.uint8)
+    snow = Image.fromarray(snow)
+    keep(snow.crop(snow.getbbox()), "block-snow", 90)
+    # Below the snow the ice goes on: it mirrors itself there.
+    ice = block[86:299, 12:233].copy()
+    under = 34
+    ice[:under] = ice[under:2 * under][::-1]
+    ice[:under, :, 3] = ice[under, :, 3]
+    ice = Image.fromarray(ice)
+    keep(ice.crop(ice.getbbox()), "block-ice", 90)
+
+
 def others():
     """What the game has already: the sky of its title, a star, and Triken who is glad."""
     keep(Image.open(ROOT / "assets/game/title-tall.webp").convert("RGB").crop((0, 0, 1504, 312)), "sky", 82)
@@ -105,6 +141,7 @@ if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     triken()
     home()
+    things()
     others()
     fir("garden.webp", (590, 40, 735, 240), "fir-cold", .487, [
         (.487, .02), (.51, .08), (.525, .12), (.56, .155), (.52, .18), (.52, .2), (.58, .24), (.635, .285), (.55, .31), (.57, .34),
