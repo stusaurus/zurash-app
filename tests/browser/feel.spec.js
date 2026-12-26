@@ -10,7 +10,7 @@ import { EVERY_SIZE, expect, farAway, firstSight, fits, history, open, resize, t
 import { act, agrees, gentleRival, oneMoveBefore, saved, won, yourTurn } from "./match-page.js";
 import {
   HOUSE_WORDS, SOLUTIONS, STAGE, STAGE_WORDS, calmly, choose, enter, finished, houseShown, main, mode, onStage,
-  played, player, record,
+  played, player, record, repaired, rub,
 } from "./stage-page.js";
 
 test.describe.configure({ mode: "parallel", timeout: 180000 });
@@ -1044,7 +1044,7 @@ test("a cleared stage leads in three taps through its repair to the next stage",
   await mode(page, "choose");
   await expect(page.locator("#housePanel h3")).toHaveText(phrases(TASKS[0].label));
   await main(page).click();
-  await mode(page, "built");
+  await repaired(page);
   await expect(main(page)).toHaveText(HOUSE_WORDS.play(4));
   await main(page).click();
   await onStage(page, 4);
@@ -1055,7 +1055,7 @@ test("after a repair one can also stay and look at the house", async ({ page }) 
   await page.locator("#clearButtons .btn").first().click();
   await mode(page, "choose");
   await main(page).click();
-  await mode(page, "built");
+  await repaired(page);
   await page.locator("#housePanel .btn", { hasText: STAGE_WORDS.clear.house }).click();
   await mode(page, "home");
   await expect(page.locator("#housePanel .hint")).toHaveText(HOUSE_WORDS.until(5));
@@ -1068,7 +1068,7 @@ test("where the stars are enough for it, one repair leads straight to the next",
   await houseShown(page);
   await choose(page);
   await main(page).click();
-  await mode(page, "built");
+  await repaired(page);
   await expect(main(page)).toContainText(HOUSE_WORDS.repair);
   await main(page).click();
   await mode(page, "choose");
@@ -1681,8 +1681,8 @@ for (const [width, height, scenery] of [[390, 844, "title-tall"], [844, 390, "ti
 farAway("the next stage and the rinks of the matches arrive before the large pictures of the house are even asked for", async ({ page, line }) => {
   const post = letters(page);
   await open(page, {}, line.address);
-  await expect.poll(() => post.some(([, path]) => path.includes("/assets/house/")), { timeout: 20000 }).toBe(true);
-  const early = post.slice(0, post.findIndex(([, path]) => path.includes("/assets/house/")))
+  await expect.poll(() => post.some(([, path]) => path.includes("/assets/home/")), { timeout: 20000 }).toBe(true);
+  const early = post.slice(0, post.findIndex(([, path]) => path.includes("/assets/home/")))
     .filter(([what]) => what === "there").map(([, path]) => path.split("/").pop());
   expect(early).toEqual(expect.arrayContaining([
     "world-tall.webp", "wall.webp", "star.webp", "hand.svg", "rink-4x4.webp", "rink.webp", "chapter-01-1.json", "triken-green-win.webp",
@@ -1799,7 +1799,7 @@ farAway("a night that never comes holds nobody back twice", async ({ page, line 
 });
 
 farAway("the next rival sets out as soon as the list of the rivals is open, whatever else is still on its way", async ({ page, line }) => {
-  line.held = /assets\/house/;
+  line.held = /assets\/home/;
   const post = letters(page);
   await open(page, won([]), line.address);
   await page.locator("#playButton").click();

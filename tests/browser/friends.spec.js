@@ -8,7 +8,7 @@ import { fingers } from "./fingers.js";
 import { EVERY_SIZE, expect, farAway, fits, loadedAnew, open, resize, test, titleShown } from "./game-page.js";
 import { act, oneMoveBefore, won, yourTurn } from "./match-page.js";
 import {
-  calmly, choose, main as houseMain, mode, played, player, record, settled, visit as visitHouse,
+  calmly, choose, main as houseMain, mode, played, player, record, repaired, settled, visit as visitHouse,
 } from "./stage-page.js";
 import {
   NUMBERS, WORDS, answer, library, main, nameOf, onStage, piece, savedFriends, tab, together, visit, withWhom,
@@ -113,7 +113,7 @@ test("a finished room brings the friend it belongs to", async ({ page }) => {
   await visitHouse(page, played(12, { repairs: 2 }));
   await choose(page);
   await houseMain(page).click();
-  await mode(page, "built");
+  await repaired(page);
   await houseMain(page).click();
   await mode(page, "compare");
   await houseMain(page).click();
@@ -131,7 +131,7 @@ test("with the fourth friend everybody can slide together", async ({ page }) => 
   await visitHouse(page, played(STAGES, { repairs: 11 }));
   await choose(page);
   await houseMain(page).click();
-  await mode(page, "built");
+  await repaired(page);
   await houseMain(page).click();
   await mode(page, "compare");
   await houseMain(page).click();

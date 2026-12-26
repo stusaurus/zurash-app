@@ -20,6 +20,9 @@ function fetchOne(file) {
   return arrived.get(file).there;
 }
 
+/** A picture that has been fetched, to be drawn on a canvas. */
+export const imageOf = (file) => arrived.get(file)?.image;
+
 /** Resolves to true as soon as all of these files can be painted at once, to false if one failed or it took too long. */
 export const pictures = (files, patience = PATIENCE) => Promise.race([
   Promise.all(files.map(fetchOne)).then((there) => there.every(Boolean)),

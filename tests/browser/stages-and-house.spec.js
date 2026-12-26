@@ -6,8 +6,7 @@ import { TEXT, phrases } from "../../src/game/text.js";
 import { createAttempt, glide, preparations, slides } from "../../src/game/puzzle.js";
 import { RIVALS, rivalOf } from "../../src/game/rivals.js";
 import { STAGES, turnedAction } from "../../src/game/stages.js";
-import { ART_PLACEMENTS } from "../../src/house-layered-art.js";
-import { renderHouseScene } from "../../src/house-scenes.js";
+import { SIZE as CANVAS, filesOf as pictures, placeOf, sceneOf } from "../../src/game/home-picture.js";
 import {
   HOME_KEY, OLD_KEY, TASKS, beginRepair, clears, decorate, finishRepair, homeComplete, newHome, nextRepairMission,
 } from "../../src/puzzle/house.js";
@@ -16,7 +15,7 @@ import { EVERY_SIZE, SIZES, expect, farAway, firstSight, fits, history, loadedAn
 import { joins } from "./match-page.js";
 import {
   HOUSE_WORDS, MATCH_WORDS, SOLUTIONS, STAGE, STAGE_WORDS, TENS, act, calmly, choose, enter, finished, houseShown, main,
-  mode, numbers, onStage, played, player, record, saved, settled, visit, yourTurn,
+  mode, numbers, onStage, played, player, record, repaired, saved, settled, visit, yourTurn,
 } from "./stage-page.js";
 
 // Every test has a page of its own, so they may run side by side and be shared out.
@@ -59,7 +58,7 @@ test("the screen alone leads from the title through three stages and the first r
   await expect(page.locator(`.spot.ready[data-task="${task.id}"]`)).toBeVisible();
   await choose(page);
   await main(page).click();
-  await mode(page, "built");
+  await repaired(page);
   await expect(page.locator("#purse b")).toHaveText("0");
   await act(page, "onward");
   await mode(page, "home");
@@ -106,7 +105,7 @@ for (const [from, to] of TENS)
         await onward("#joinLater");
       } else if (at.screen === "house") {
         if (at.mode === "work") {
-          await mode(page, "built");
+          await repaired(page);
           continue;
         }
         if (at.mode === "choose") await page.locator(`[data-style="${style++ % 3}"]`).click();
@@ -440,18 +439,16 @@ for (const wander of [false, true])
 
 // ---- 6. The house ---------------------------------------------------------------------------------------------
 
-/** The pictures a painting is made of, by the rules and on the screen. */
-const pictures = (state, scene) => [...renderHouseScene(state, scene).matchAll(/<image href="([^"]+)"/g)].map(([, path]) => path);
+/** The pictures a painting is made of on the screen; "pictures" says which they should be. */
 const painted = (page) => page.locator("#housePicture .art .layer").last()
-  .locator("image").evaluateAll((list) => list.map((one) => one.getAttribute("href")));
-const placeOf = ({ area }) => (area === "entry" ? "exterior" : area);
+  .locator("img").evaluateAll((list) => list.map((one) => one.getAttribute("src")));
 
 test("all fifteen repairs show their three designs, can be left, and are paid for once", async ({ page }) => {
   let state = played(STAGES, { repairs: 0 });
   await visit(page, state);
   const purse = page.locator("#purse b");
   for (const [index, task] of TASKS.entries()) {
-    const scene = placeOf(task);
+    const scene = sceneOf(task);
     const stars = String(balance(state.progress));
     await mode(page, "home");
     await expect(page.locator("#houseTitle")).toHaveText(HOUSE_WORDS.names[scene]);
@@ -478,7 +475,7 @@ test("all fifteen repairs show their three designs, can be left, and are paid fo
     await main(page).click();
     await page.locator(`.design[data-style="${style}"]`).click();
     await act(page, "build");
-    await mode(page, "built");
+    await repaired(page);
     state = choices[style];
     expect(await saved(page)).toEqual(state);
     await expect(purse).toHaveText(String(balance(state.progress)));
@@ -487,7 +484,7 @@ test("all fifteen repairs show their three designs, can be left, and are paid fo
     if (task.slot < 2) continue;
     // The third repair of a room: what it was like lies over what it is like now.
     await mode(page, "compare");
-    const past = await page.locator(".past image").evaluateAll((list) => list.map((one) => one.getAttribute("href")));
+    const past = await page.locator(".past img").evaluateAll((list) => list.map((one) => one.getAttribute("src")));
     expect(past).not.toEqual(pictures(state, scene));
     const slider = page.locator(".divider");
     await expect(slider).toHaveAttribute("aria-valuenow", "50");
@@ -519,7 +516,7 @@ test("what has been repaired can be changed as often as you like, for nothing, a
   await mode(page, "redo");
   const stars = await page.locator("#purse b").textContent();
   for (const [index, task] of TASKS.entries()) {
-    const scene = placeOf(task);
+    const scene = sceneOf(task);
     await page.locator(`.room[data-room="${scene}"]`).click();
     await expect(page.locator(".spot.change")).toHaveCount(3);
     await page.locator(`.spot.change[data-task="${task.id}"]`).click();
@@ -599,17 +596,21 @@ const ADVICE = (() => {
 /** A cell of the rink, in pixels. */
 const SMALLEST = 40;
 
-/** How much of an object of the painting is in sight, from 0 to 1: neither cut off nor level with the bar. */
-const inSight = (page, place) => page.evaluate(([x, y, w, h]) => {
+/**
+ * How well an object of the painting is in sight, neither cut off nor level with the bar, from 0 to 1:
+ * how much of it is seen, or how much of the picture it fills if it is larger than that.
+ */
+const inSight = (page, place) => page.evaluate(([[x, y, w, h], { width: wide, height: high }]) => {
   const box = (selector) => document.querySelector(selector).getBoundingClientRect();
   const canvas = box("#housePicture > .canvas"), view = box("#housePicture"), back = box("#houseBack");
-  const left = canvas.left + (x / 480) * canvas.width, right = left + (w / 480) * canvas.width;
-  const top = canvas.top + (y / 540) * canvas.height, bottom = top + (h / 540) * canvas.height;
+  const left = canvas.left + (x / wide) * canvas.width, right = left + (w / wide) * canvas.width;
+  const top = canvas.top + (y / high) * canvas.height, bottom = top + (h / high) * canvas.height;
   const roof = back.left < view.right ? back.bottom : view.top;
   const across = Math.min(right, view.right) - Math.max(left, view.left);
   const down = Math.min(bottom, view.bottom) - Math.max(top, roof);
-  return (Math.max(0, across) * Math.max(0, down)) / ((right - left) * (bottom - top));
-}, place);
+  const seen = Math.max(0, across) * Math.max(0, down);
+  return Math.max(seen / ((right - left) * (bottom - top)), seen / ((view.right - view.left) * (view.bottom - roof)));
+}, [place, CANVAS]);
 
 for (const size of EVERY_SIZE) {
   const [width, height, ...covered] = size;
@@ -701,10 +702,9 @@ for (const size of EVERY_SIZE) {
       await fits(page, `changing ${scene}`);
       for (const task of await page.locator(".spot.change").evaluateAll((all) => all.map((one) => one.dataset.task))) {
         await page.locator(`.spot[data-task="${task}"]`).click();
+        await mode(page, "choose");
         await fits(page, `choosing for ${task}`);
-        const { slot } = TASKS.find(({ id }) => id === task);
-        expect(await inSight(page, ART_PLACEMENTS[scene][slot]), `what is changed can be seen: ${task} in ${scene}`)
-          .toBeGreaterThan(0.5);
+        expect(await inSight(page, placeOf(scene, { id: task })), `what is changed can be seen: ${task} in ${scene}`).toBeGreaterThan(0.6);
         await act(page, "cancel");
       }
       await act(page, "compare");
@@ -721,7 +721,7 @@ for (const size of EVERY_SIZE) {
     await choose(page);
     await fits(page, "choosing with a price");
     await main(page).click();
-    await mode(page, "built");
+    await repaired(page);
     await fits(page, "the last thing of a room repaired");
     await main(page).click();
     await mode(page, "compare");
@@ -739,7 +739,7 @@ for (const size of EVERY_SIZE) {
     for (const next of ["play", "repair"]) {
       await choose(page);
       await main(page).click();
-      await mode(page, "built");
+      await repaired(page);
       await expect(main(page)).toHaveAttribute("data-act", next);
       await fits(page, `repaired, and then ${next}`);
       if (next === "repair") return;
@@ -885,7 +885,7 @@ test("closing in the middle of a repair, or right after the last slide, loses no
   expect([begun.home.pending, balance(begun.progress)]).toEqual([task.id, 0]);
   const modes = await history(page, "#house", "data-mode");
   await page.locator("#storyButton").click();
-  await mode(page, "built");
+  await repaired(page);
   expect(await modes()).toContain("work");
   expect(await saved(page)).toEqual(finishRepair(beginRepair(state, task.id, 2)));
   await main(page).click();
@@ -919,7 +919,7 @@ test("the older adventure page and this game go on from the same record", async 
   await page.locator("#clearButtons .btn").first().click();
   await mode(page, "choose");
   await main(page).click();
-  await mode(page, "built");
+  await repaired(page);
   const here = await saved(page);
   expect([clears(here), here.home.done]).toEqual([5, { [TASKS[0].id]: true, [TASKS[1].id]: true }]);
   await page.goto("/adventure.html");
@@ -1000,7 +1000,7 @@ test("a device without storage plays stages and house all the same, and says tha
   }
   await mode(page, "choose");
   await main(page).click();
-  await mode(page, "built");
+  await repaired(page);
   await expect(main(page)).toHaveText(HOUSE_WORDS.play(4));
   await act(page, "onward");
   await page.locator("#houseBack").click();
@@ -1052,7 +1052,7 @@ test("another tab's progress is never lost", async ({ page, context, hasTouch })
   await other.locator("#clearButtons .btn").first().click();
   await mode(other, "choose");
   await main(other).click();
-  await mode(other, "built");
+  await repaired(other);
   const done = await saved(other);
   await main(page).click();
   await mode(page, "home");
@@ -1068,7 +1068,7 @@ test("a repair that another tab has begun is finished here, with everything that
   const begun = beginRepair(played(4, { repairs: 0 }), TASKS[0].id, 2);
   await page.evaluate(([key, state]) => localStorage.setItem(key, JSON.stringify(state)), [HOME_KEY, begun]);
   await main(page).click();
-  await mode(page, "built");
+  await repaired(page);
   expect(await saved(page)).toEqual(finishRepair(begun));
 });
 
@@ -1294,6 +1294,11 @@ test("the house can be used with the keyboard alone", async ({ page, browserName
   await page.keyboard.press("Enter");
   await reach('[data-act="build"]');
   await page.keyboard.press("Enter");
+  await mode(page, "work");
+  // Without a finger or a mouse the friends do the work.
+  await expect(page.locator('[data-act="auto"]')).toBeEnabled();
+  await reach('[data-act="auto"]');
+  await page.keyboard.press("Enter");
   await mode(page, "built");
   expect((await saved(page)).home.styles[TASKS[2].id]).toBe(1);
   await reach('[data-act="onward"]');
@@ -1397,7 +1402,7 @@ test("pressing twice does nothing twice", async ({ page }) => {
   await main(page).dblclick();
   await mode(page, "choose");
   await page.locator('[data-act="build"]').dblclick();
-  await mode(page, "built");
+  await repaired(page);
   const state = await saved(page);
   expect([balance(state.progress), Object.keys(state.home.done)]).toEqual([0, [TASKS[0].id]]);
   await page.locator('[data-act="onward"]').dblclick();
@@ -1498,7 +1503,7 @@ farAway("on a slow connection the designs, Triken at work and the celebration ar
   missing = firstSight(page, '#house[data-mode="work"] .guide');
   await act(page, "build");
   expect(await missing).toEqual([]);
-  await mode(page, "built");
+  await repaired(page);
   // Everything is repaired, and the end has not been seen yet.
   await page.evaluate(([key, text]) => localStorage.setItem(key, text), Object.entries(record(played(STAGES)))[0]);
   await page.reload();
@@ -1510,7 +1515,7 @@ farAway("on a slow connection the designs, Triken at work and the celebration ar
 });
 
 test("the house appears even if some of its pictures never arrive", async ({ page }) => {
-  await page.route("**/assets/house/**", (route) => route.abort());
+  await page.route("**/assets/home/**", (route) => route.abort());
   await open(page, { ...calmly, ...record(played(5)) });
   await page.locator("#storyButton").click();
   await expect(page.locator("#house .layer")).toHaveCount(1, { timeout: 15000 });

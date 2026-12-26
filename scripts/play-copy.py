@@ -38,7 +38,7 @@ files += [f"data/chapters/chapter-01/{name}.json" for name in ("chapter", "manif
 files += folder("data/chapters/chapter-01/chunks", ".json")
 files += modules("src/game/main.js")
 files += folder("assets/game", ".webp", ".png", ".svg", ".woff2", "LICENSE.txt")
-files += folder("assets/house", ".webp", ".png")
+files += folder("assets/home", ".webp")
 for name in files:
     (out / name).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(repo / name, out / name)

@@ -1,6 +1,7 @@
 // What the browser tests need to play the stages and to look into the house: records of
 // how far somebody came, the known solutions, and hands that play on the screen alone.
 import { readFileSync } from "node:fs";
+import { SIZE, placeOf } from "../../src/game/home-picture.js";
 import { STAGES, openStages, stageId, turnedAction } from "../../src/game/stages.js";
 import { TEXT } from "../../src/game/text.js";
 import { HOME_KEY, TASKS, available, beginRepair, finishRepair, newHome } from "../../src/puzzle/house.js";
@@ -52,6 +53,51 @@ export async function choose(page) {
   await mode(page, "choose");
 }
 export const act = (page, name) => page.locator(`#housePanel [data-act="${name}"]`).click();
+
+/**
+ * Rubs with a finger or a mouse button held down, to and fro over everything that is to be repaired, as somebody does who sees it.
+ * strokes: how many before the hand is lifted; without it, until the repair is done.
+ */
+export async function rub(page, strokes = Infinity, task) {
+  await expect(page.locator('[data-act="auto"]')).toBeEnabled();
+  const { home } = await saved(page);
+  const room = await page.locator('.room[aria-pressed="true"]').getAttribute("data-room");
+  const place = placeOf(room, task ?? TASKS.find(({ id }) => id === home.pending));
+  await page.evaluate(async ([strokes, place, size]) => {
+    const house = document.querySelector("#house");
+    const canvas = document.querySelector("#housePicture .canvas");
+    await Promise.all(canvas.getAnimations().map((one) => one.finished.catch(() => {})));
+    const view = document.querySelector("#housePicture").getBoundingClientRect();
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    // The thing itself, as far as it can be seen.
+    const [x, y, w, h] = place.map((part, i) => part / (i % 2 ? size.height : size.width));
+    const [x0, x1] = [Math.max(view.left, left + x * width) + 2, Math.min(view.right, left + (x + w) * width) - 2];
+    const [y0, y1] = [Math.max(view.top, top + y * height) + 2, Math.min(view.bottom, top + (y + h) * height) - 2];
+    const target = document.elementFromPoint((x0 + x1) / 2, (y0 + y1) / 2);
+    const say = (name, x, y) => target.dispatchEvent(new PointerEvent(name, {
+      bubbles: true, cancelable: true, pointerId: 4711, pointerType: "touch", isPrimary: true, button: 0, buttons: name === "pointerup" ? 0 : 1, clientX: x, clientY: y,
+    }));
+    say("pointerdown", x0, y0);
+    const count = Math.max(4, Math.ceil((y1 - y0) / 12));
+    for (let i = 0; i < Math.min(count, strokes); i++) {
+      const at = y0 + ((i + 0.5) * (y1 - y0)) / count;
+      for (let step = 0; step <= 8; step++) {
+        const t = i % 2 ? 1 - step / 8 : step / 8;
+        say("pointermove", x0 + (x1 - x0) * t, at);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 16));
+      if (house.dataset.mode !== "work") break;
+    }
+    say("pointerup", x1, y1);
+  }, [Math.min(strokes, 1000), place, SIZE]);
+}
+
+/** The repair that has been paid for is made by hand. */
+export async function repaired(page) {
+  await mode(page, "work");
+  await rub(page);
+  await mode(page, "built");
+}
 
 /** Opens the house of this record, without anything moving on its own. */
 export async function visit(page, state, more = {}, address = "/") {

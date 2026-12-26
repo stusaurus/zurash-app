@@ -984,12 +984,12 @@ export function createBoard(root, { calm, sound, on }) {
     const light = document.createElement("div");
     light.className = "shine";
     light.innerHTML = "<i></i><b></b>";
-    // Only the ice shines: a rink may lack a corner. From one cell to the next the line runs back to where it began.
+    // Only the ice shines: a rink may lack a corner. From one cell to the next the line runs back to where it began, along the seams.
     const ice = [...Array(columns * rows).keys()].filter((cell) => !holes.has(cell));
     const corner = (x, y) => `${x / columns * 100}% ${y / rows * 100}%`;
     light.style.clipPath = `polygon(${ice.flatMap((cell) => {
       const [x, y] = [column(cell), row(cell)];
-      return [[0, 0], [x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1], [x, y], [0, 0]].map((at) => corner(...at));
+      return [[0, 0], [0, y], [x + 1, y], [x + 1, y + 1], [x, y + 1], [x, y], [0, y], [0, 0]].map((at) => corner(...at));
     }).join()})`;
     field.append(light);
     const [glow, streak] = light.children;

@@ -56,12 +56,21 @@ const sky = {
     snow.burst({ x: x / unit, y: y / unit, count: 26, spread: Math.PI * 2, speed: 4.2 * near, shape: "spark",
       size: 0.14 * near, drag: 2.6, spin: 5, life: 0.95, colors: ["#fff", "#ffe27a", "#ffc233", "#bfefff"] });
   },
-  /** Splinters from a stroke of the hammer. */
-  chips({ x, y }) {
+  /** What flies off where a hand rubs: a little dust and some glitter. */
+  dust({ x, y }) {
     const unit = innerWidth / 10;
     const near = Math.max(1, 600 / innerWidth);
-    snow.burst({ x: x / unit, y: y / unit, count: 9, angle: -Math.PI / 2, spread: 2.2, speed: 4.4 * near, shape: "chip",
-      size: 0.09 * near, pull: 14, spin: 6, life: 0.6, colors: ["#f1cb8a", "#c79a59", "#fff"] });
+    const from = { x: x / unit, y: y / unit, angle: -Math.PI / 2 };
+    snow.burst({ ...from, count: 2, spread: 2.6, speed: 3.2 * near, shape: "chip", size: 0.06 * near, pull: 12, spin: 6, life: 0.5, colors: ["#f1cb8a", "#c79a59", "#fff"] });
+    snow.burst({ ...from, count: 2, spread: 5, speed: 2 * near, shape: "spark", size: 0.085 * near, drag: 2, spin: 4, life: 0.6, colors: ["#fff", "#ffe27a", "#bfefff"] });
+  },
+  /** Sparks from a fire, or little clouds of steam. */
+  embers({ x, y }, steam = false) {
+    const unit = innerWidth / 10;
+    const near = Math.max(1, 600 / innerWidth);
+    snow.burst({ x: x / unit, y: y / unit, angle: -Math.PI / 2, count: steam ? 9 : 20, spread: steam ? 0.7 : 1.3, speed: (steam ? 1.5 : 3.4) * near, shape: "dot",
+      size: (steam ? 0.12 : 0.045) * near, drag: 1.2, pull: steam ? -1 : -0.6, sway: 0.5 * near, life: 1.3,
+      ...(steam ? { alpha: 0.5, color: "#fff" } : { colors: ["#fff2b0", "#ffc233", "#ff8a2b"] }) });
   },
 };
 watchPointer();

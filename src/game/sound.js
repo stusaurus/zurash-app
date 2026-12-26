@@ -131,6 +131,25 @@ export const RECIPES = {
     tone(c, out, t + seconds, { from: 190, to: 74, glide: 0.09, peak: 0.55, fall: 0.17 });
     bell(c, out, t + seconds + 0.005, 2100, 0.05, 0.14);
   },
+  /** One stroke over something that is being repaired. */
+  rub(c, out, t) {
+    const higher = 0.85 + Math.random() * 0.4;
+    hiss(c, out, t, { sweep: [1300 * higher, 2100 * higher, 1500 * higher], q: 0.9, attack: 0.02, hold: 0.02, fall: 0.08, peak: 0.34 });
+  },
+  /** The nearer the end of it, the higher. */
+  nearer(c, out, t, step = 1) {
+    bell(c, out, t, [C5, D6 / 2, E5, G5, A5, C6, D6, E6][Math.min(step, 8) - 1], 0.26, 0.26);
+  },
+  lamp(c, out, t, on = true) {
+    hiss(c, out, t, { filter: "highpass", sweep: [3600], peak: 0.2, fall: 0.025 });
+    tone(c, out, t, { from: on ? 420 : 300, to: on ? 560 : 210, glide: 0.04, type: "triangle", peak: 0.36, fall: 0.08 });
+    if (on) bell(c, out, t + 0.05, G5, 0.16, 0.34);
+  },
+  /** Flares up and crackles. */
+  fire(c, out, t) {
+    hiss(c, out, t, { sweep: [240, 760, 380], q: 0.7, attack: 0.07, hold: 0.12, fall: 0.34, peak: 0.62 });
+    [0.05, 0.14, 0.19, 0.31, 0.4].forEach((d, i) => hiss(c, out, t + d, { sweep: [2100 + i * 420], q: 2.4, attack: 0.002, fall: 0.03, peak: 0.5 }));
+  },
   ice(c, out, t) {
     hiss(c, out, t, { filter: "highpass", sweep: [3000, 5200], attack: 0.05, hold: 0.05, fall: 0.08, peak: 0.05 });
     tone(c, out, t + 0.18, { from: 240, to: 96, glide: 0.07, peak: 0.55, fall: 0.15 });

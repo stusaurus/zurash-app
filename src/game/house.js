@@ -1,37 +1,26 @@
-// The house: the painting of a room, what is repaired next, choosing how it will
-// look, the work itself, and changing what has been repaired. What may be done and
-// what it costs is up to src/puzzle/house.js; the paintings are src/house-scenes.js.
-import { ART_PLACEMENTS, assetPath } from "../house-layered-art.js";
-import { designOptions, renderHouseScene } from "../house-scenes.js";
+// The house: the painting of a room, what is repaired next, choosing how it will look,
+// the repair by hand, and changing what has been repaired. What may be done and what it
+// costs is up to src/puzzle/house.js; the painting comes from home-picture.js.
+import { HOUSE_DESIGNS } from "../puzzle/house-designs.js";
 import {
   HOUSE_CHAPTERS, TASKS, accessibleHouseAreas, beginRepair, clears, decorate, finishRepair,
   homeComplete, nextHouseExpansion, nextRepairMission,
 } from "../puzzle/house.js";
 import { balance } from "../puzzle/progress.js";
 import { flyStar, groundFlights } from "./flight.js";
-import { art as pictureOf, inTime, pictures } from "./pictures.js";
+import { HOME_ART } from "./home-art.js";
+import {
+  FIRE, SCENES, SIZE, boxStyle, choiceFile, filesOf, gloomOf, isDone, isWhole, lifeOf, lightsIn, pictureOf, piecesOf, placeOf, sceneOf, spotOf, tasksIn,
+} from "./home-picture.js";
+import { art as gamePictures, imageOf, inTime, pictures } from "./pictures.js";
 import { YOU } from "./rivals.js";
+import { ENOUGH, Patch, brushFor, createCover, sweepOver } from "./rubbing.js";
 import { STAGES } from "./stages.js";
 import { TEXT, phrases } from "./text.js";
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const SCENES = ["exterior", "entry", "living", "kitchen", "bedroom", "garden"];
-/** Where the three objects of a painting are pressed, in percent of its size. */
-const SPOTS = {
-  exterior: [[45, 66], [24, 58], [62, 55]],
-  entry: [[50, 40], [76, 50], [28, 34]],
-  living: [[80, 76], [42, 76], [70, 56]],
-  kitchen: [[46, 58], [48, 76], [81, 60]],
-  bedroom: [[50, 74], [34, 46], [83, 62]],
-  garden: [[38, 70], [80, 57], [76, 76]],
-};
-const PAINTING = { width: 480, height: 540 };
-
-/** The outside of the house and its hall show the same three things. */
-const tasksIn = (scene) => TASKS.filter(({ area }) => area === (scene === "exterior" ? "entry" : scene));
-const sceneOf = ({ area }) => (area === "entry" ? "exterior" : area);
-const isDone = (state, task) => state.home.done[task.id] === true;
-const isWhole = (state, scene) => tasksIn(scene).every((task) => isDone(state, task));
+/** How dark a room is with its lamp switched off. */
+const NIGHT = 0.5;
 
 /** What the house looks like with one thing repaired in this design. */
 function withDesign(state, task, style) {
@@ -51,31 +40,26 @@ function asItWas(state, scene) {
   return past;
 }
 
-let copies = 0;
-/** The painting as text. Its ids become its own, because two may be on the page at once. */
-function drawing(state, scene) {
-  const own = `painting${++copies}`;
-  return renderHouseScene(state, scene)
-    .replace(/\sid="([^"]+)"/g, ` id="${own}-$1"`)
-    .replace(/url\(#([^)]*)\)/g, `url(#${own}-$1)`)
-    .replace(/\s(?:xlink:)?href="#([^"]+)"/g, ` href="#${own}-$1"`)
-    .replace(/ role="img" aria-label="[^"]*"/, ' aria-hidden="true"');
-}
 /** Triken at work, and pleased with it. */
-const HOST = pictureOf(`triken-${YOU.color}-push`, `triken-${YOU.color}-win`);
-const filesOf = (markup) => [...new Set([...markup.matchAll(/<image href="([^"]+)"/g)].map(([, file]) => file))];
+const HOST = gamePictures(`triken-${YOU.color}-push`, `triken-${YOU.color}-win`);
+/** All pictures that a place needs, with what lives in it. */
+const allOf = (state, scene) => [...filesOf(state, scene), ...(scene === "living" ? [FIRE] : [])];
 
 export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, onList, onBack, onFinale, onRoom }) {
   const words = TEXT.house;
   const view = $("housePicture");
   const panel = $("housePanel");
   view.innerHTML = `
-    <div class="canvas"><div class="art" role="img"></div><div class="spots"></div></div>
+    <div class="canvas"><div class="art" role="img"></div><canvas class="old" hidden></canvas><div class="gloom"></div>
+      <div class="life" aria-hidden="true"></div><div class="spots"></div></div>
     <div class="past" aria-hidden="true"><div class="canvas"></div></div>
     <div class="divider" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div>
     <b class="when then">${words.before}</b><b class="when now">${words.after}</b>`;
   const canvas = view.querySelector(".canvas");
   const art = view.querySelector(".art");
+  const cover = createCover(view.querySelector(".old"));
+  const gloom = view.querySelector(".gloom");
+  const life = view.querySelector(".life");
   const past = view.querySelector(".past .canvas");
   const spots = view.querySelector(".spots");
   const divider = view.querySelector(".divider");
@@ -88,6 +72,12 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
   let choice = null;
   /** What has just been repaired. */
   let fresh = null;
+  /** What is looked at from close by. */
+  let focus = null;
+  /** The repair that is being rubbed: {task, patch, brush, by, last, path}. */
+  let work = null;
+  /** The rooms whose lamp has been switched off, until one leaves the house. */
+  const dark = new Set();
   let epoch = 0;
   let painted = 0;
   /** The screen has just been opened: what was painted on it last is of no interest any more. */
@@ -95,17 +85,21 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
 
   // ---- The painting -----------------------------------------------------------------
 
-  async function paint(state = choice ? withDesign(save.home, choice.task, choice.style) : save.home) {
+  const shownState = () => (choice ? withDesign(save.home, choice.task, choice.style) : save.home);
+
+  /** state: what is painted; light: the state that decides how light it is and what lives there. */
+  async function paint(state = shownState(), light = state) {
     const id = ++painted;
-    const markup = drawing(state, scene);
-    art.setAttribute("aria-label", words.names[scene]);
-    await pictures(filesOf(markup));
+    const place = scene;
+    art.setAttribute("aria-label", words.names[place]);
+    await pictures(allOf(state, place));
     if (id !== painted) return;
     const layer = document.createElement("div");
     layer.className = "layer";
-    layer.innerHTML = markup;
+    layer.innerHTML = pictureOf(state, place);
     const older = [...art.children];
     art.append(layer);
+    enliven(light);
     if (older.length && !entering && !calm()) {
       const fade = layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: "ease-out" });
       await Promise.race([fade.finished.catch(() => {}), wait(500)]);
@@ -114,67 +108,131 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     entering = false;
   }
 
-  /** Steps closer to one object, as far as all of it stays in sight. */
-  function lookAt(task) {
-    const { width, height } = PAINTING;
-    if (!task) return void (canvas.style.transform = "");
-    const [x, y, w, h] = ART_PLACEMENTS[scene][task.slot];
-    const [middleX, middleY] = [(x + w / 2) / width, (y + h / 2) / height];
-    const room = (middle, half, from, to) => Math.min((to - middle) / half, (middle - from) / half);
-    const scale = Math.max(1, Math.min(1.75,
-      room(middleX, w / 2 / width, 0.04, 0.96), room(middleY, h / 2 / height, 0.14, 0.96)));
-    canvas.style.transformOrigin = `${middleX * 100}% ${middleY * 100}%`;
-    canvas.style.transform = `scale(${scale.toFixed(3)})`;
+  let living = "";
+  /** Light and gloom, fire, smoke and snow. What goes on as before is left alone. */
+  function enliven(state = shownState()) {
+    const off = dark.has(scene);
+    gloom.style.opacity = off ? NIGHT : gloomOf(state, scene);
+    const now = lifeOf(state, scene, off);
+    if (now !== living) life.innerHTML = living = now;
   }
 
+  /** Where the painting lies in its frame: {x, y, scale, width}, and how much of the frame the bar covers. */
+  let camera = null;
+  const barBelow = () => {
+    const [area, bar] = [view, $("houseBack")].map((part) => part.getBoundingClientRect());
+    return bar.left < area.right ? bar.bottom - area.top : 0;
+  };
   /**
-   * The painting fills its place and is cut where the shapes differ. It is moved as
-   * far as it takes to show the objects in question, clear of the bar and the rooms.
+   * The painting fills its frame and is cut where the shapes differ. Something that is looked at comes as
+   * close as all of it can be seen; otherwise the painting makes room for its buttons beside the bars.
    */
-  function centre() {
-    const { clientWidth: across, clientHeight: tall } = view;
-    const { offsetWidth: width, offsetHeight: height } = canvas;
-    const within = (cut, from) => `${-Math.max(0, Math.min(cut, from))}px`;
-    let left = (width - across) / 2;
-    let top = (height - tall) / 2;
-    const marks = spots.querySelectorAll(".spot");
-    if (choice) {
-      const [x, y, w, h] = ART_PLACEMENTS[scene][choice.task.slot];
-      left = ((x + w / 2) / PAINTING.width) * width - across / 2;
-      top = ((y + h / 2) / PAINTING.height) * height - tall / 2;
-    } else if (marks.length) {
-      const at = [...marks].map((mark) => (parseFloat(mark.style.top) / 100) * height);
-      const [area, tabs, bar] = [view, $("rooms"), $("houseBack")].map((part) => part.getBoundingClientRect());
-      const above = bar.left < area.right ? bar.bottom - area.top : 0;
-      const below = tabs.left < area.right ? tabs.top - area.top : tall;
-      top = Math.max(Math.min(top, Math.min(...at) - 30 - above), Math.max(...at) + 34 - below);
+  function aim(smooth = false) {
+    const { width: across, height: tall } = view.getBoundingClientRect();
+    const [width, height] = ["width", "height"].map((side) => parseFloat(getComputedStyle(canvas)[side]));
+    if (!across || !width) return;
+    const unit = width / SIZE.width;
+    const above = barBelow();
+    let [scale, x, y] = [1, (across - width) / 2, (tall - height) / 2];
+    /** Never so far to one side that the painting leaves a gap. */
+    const held = (at, room, size) => Math.min(0, Math.max(room - size, at));
+    const marks = [...spots.children].filter((one) => one.at);
+    if (focus) {
+      const [left, top, w, h] = placeOf(scene, focus).map((length) => length * unit);
+      const from = (scale) => [across / 2 - (left + w / 2) * scale, above + (tall - above) / 2 - (top + h / 2) * scale];
+      const seen = (scale) => {
+        const [x, y] = from(scale);
+        const [a, b] = [held(x, across, width * scale) + left * scale, held(y, tall, height * scale) + top * scale];
+        return Math.max(0, Math.min(across, a + w * scale) - Math.max(0, a)) *
+          Math.max(0, Math.min(tall, b + h * scale) - Math.max(above, b)) / (w * h * scale * scale);
+      };
+      scale = Math.max(1, Math.min(2.1, 1400 / width, (across * 0.88) / w, ((tall - above) * 0.88) / h));
+      // What lies too high to come clear of the bar is best seen from closer by.
+      for (let closer = scale + 0.1; closer < 1.7; closer += 0.1) if (seen(closer) > seen(scale) + 0.02) scale = closer;
+      [x, y] = from(scale);
     }
-    view.style.setProperty("--left", within(width - across, left));
-    view.style.setProperty("--top", within(height - tall, top));
+    const notch = parseFloat(getComputedStyle(view).getPropertyValue("--safe-l")) || 0;
+    const room = { left: notch, right: across, top: above, bottom: tall };
+    if (marks.length) {
+      const [area, tabs] = [view, $("rooms")].map((part) => part.getBoundingClientRect());
+      if (tabs.width && tabs.left < area.right) room.bottom = tabs.top - area.top;
+      const at = marks.filter((mark) => mark.matches(".spot")).map((mark) => mark.at[1] * unit);
+      if (at.length && !focus) y = -Math.max(Math.min(-y, Math.min(...at) - 30 - above), Math.max(...at) + 34 - room.bottom);
+    }
+    const next = { x: held(x, across, width * scale), y: held(y, tall, height * scale), scale, width };
+    // Where a screen cuts off what a button lies on, the button waits at the edge.
+    for (const mark of marks) {
+      const reach = mark.offsetWidth / 2 + 6;
+      const inside = (at, from, low, high) => (Math.max(low + reach, Math.min(high - reach, at * unit * scale + from)) - from) / scale / unit;
+      mark.style.left = `${(inside(mark.at[0], next.x, room.left, room.right) / SIZE.width) * 100}%`;
+      mark.style.top = `${(inside(mark.at[1], next.y, room.top, room.bottom) / SIZE.height) * 100}%`;
+    }
+    const same = camera && Object.keys(next).every((key) => Math.abs(next[key] - camera[key]) < 0.01);
+    if (same) return;
+    const { a, e, f } = new DOMMatrix(getComputedStyle(canvas).transform);
+    const was = camera && a * camera.width / width;
+    camera = next;
+    const to = `translate(${next.x}px, ${next.y}px) scale(${scale})`;
+    view.style.setProperty("--camera", to);
+    for (const old of canvas.getAnimations()) old.cancel();
+    if (smooth && was && !entering && !calm())
+      canvas.animate([{ transform: `translate(${e}px, ${f}px) scale(${was})` }, { transform: to }], { duration: 480, easing: "cubic-bezier(.3, .1, .2, 1)" });
   }
-  const watcher = new ResizeObserver(() => { if (!$("house").hidden) centre(); });
+  const watcher = new ResizeObserver(() => { if (!$("house").hidden) aim(); });
   for (const part of [view, $("rooms")]) watcher.observe(part, { box: "border-box" });
 
-  /** A round button on an object of the painting. */
-  function spot(task, kind, content, label, action) {
-    const [x, y] = SPOTS[scene][task.slot];
+  /** A round button on something in the painting; aim() lays it there. */
+  function spot([x, y], kind, content, label, action) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = `spot ${kind}`;
-    button.style.left = `${x}%`;
-    button.style.top = `${y}%`;
-    button.dataset.task = task.id;
+    button.className = kind;
+    button.at = [x, y];
     button.setAttribute("aria-label", label);
     button.innerHTML = content;
-    button.onclick = action;
+    button.onclick = () => action(button);
     return button;
   }
-  const boxOf = (task) => {
-    const { left, top, width, height } = canvas.getBoundingClientRect();
-    const [x, y, w, h] = ART_PLACEMENTS[scene][task.slot];
-    const middle = { x: left + ((x + w / 2) / PAINTING.width) * width, y: top + ((y + h / 2) / PAINTING.height) * height };
+  function taskSpot(task, kind, content, label, action) {
+    const button = spot(spotOf(scene, task), `spot ${kind}`, content, label, action);
+    button.dataset.task = task.id;
+    return button;
+  }
+  /** A point of the painting on the screen, once the camera has come to rest. */
+  function onScreen([x, y]) {
+    const { left, top } = view.getBoundingClientRect();
+    const unit = (camera.width / SIZE.width) * camera.scale;
+    return { x: left + camera.x + x * unit, y: top + camera.y + y * unit };
+  }
+  function boxOf(task) {
+    const [left, top, w, h] = placeOf(scene, task);
+    const middle = onScreen([left + w / 2, top + h / 2]);
     return { ...middle, left: middle.x - 17, top: middle.y - 17, width: 34, height: 34 };
-  };
+  }
+
+  /** Lamps go off and on, a fire flares up. */
+  function touchable(light) {
+    const { kind, at } = light;
+    const lamp = kind === "lamp";
+    const button = spot(at, "touch", "", words.touch[kind], () => {
+      if (lamp) {
+        const off = !dark.delete(scene);
+        if (off) dark.add(scene);
+        button.setAttribute("aria-pressed", String(!off));
+        sound.play("lamp", !off);
+        enliven();
+        if (!off) sky.sparkle(onScreen(at));
+        return;
+      }
+      sound.play("fire");
+      sky.embers(onScreen(at));
+      if (kind === "stove") sky.embers(onScreen([at[0] + 20, at[1] - 110]), true);
+      if (calm()) return;
+      life.querySelector(`.${kind}`)?.animate([{ transform: "scale(1)", opacity: 1 }, { transform: "scale(1.5)", opacity: 1, offset: 0.25 }, { transform: "scale(1)", opacity: 1 }], { duration: 900, easing: "ease-out" });
+      life.querySelector(".flames")?.animate([{ transform: "scale(1)" }, { transform: "scale(1.12, 1.42)", offset: 0.2 }, { transform: "scale(.98, 1.1)", offset: 0.5 }, { transform: "scale(1)" }], { duration: 900, easing: "ease-out" });
+    });
+    if (lamp) button.setAttribute("aria-pressed", String(!dark.has(scene)));
+    return button;
+  }
 
   // ---- What the house is waiting for ----------------------------------------------------
 
@@ -223,11 +281,13 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
 
     spots.replaceChildren();
     if (mode === "home" && mission.task && !hidden && sceneOf(mission.task) === scene)
-      spots.append(spot(mission.task, ready ? "next ready" : "next", '<i class="icon hammer"></i>',
+      spots.append(taskSpot(mission.task, ready ? "next ready" : "next", '<i class="icon hammer"></i>',
         mission.task.label, () => (ready ? choose(mission.task) : nudge())));
     if (mode === "redo")
       spots.append(...tasksIn(scene).filter((task) => isDone(state, task)).map((task) =>
-        spot(task, "change", '<i class="icon brush"></i>', words.redoAt(task.label), () => choose(task))));
+        taskSpot(task, "change", '<i class="icon brush"></i>', words.redoAt(task.label), () => choose(task))));
+
+    if (mode === "home") spots.append(...lightsIn(state, scene).filter(({ touch }) => touch).map(touchable));
 
     const held = panel.contains(document.activeElement);
     panel.innerHTML = PANELS[mode]();
@@ -236,7 +296,7 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     const comparing = mode === "compare";
     divider.hidden = !comparing;
     if (!comparing) past.replaceChildren();
-    centre();
+    aim(true);
   }
 
   /** The one thing to do next: a repair, a stage, or in the end another look. */
@@ -266,13 +326,16 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     choose() {
       const { task, style, free } = choice;
       return `<div class="told"><h3>${phrases(task.label)}</h3><p class="hint">${words.choose}</p></div>
-        <div class="designs" role="radiogroup" aria-label="${words.choose}">${designOptions(task).map(({ name, material }, i) =>
+        <div class="designs" role="radiogroup" aria-label="${words.choose}">${HOUSE_DESIGNS[task.id].map(([name, material], i) =>
           `<button type="button" class="design" role="radio" data-style="${i}" aria-checked="${i === style}" aria-label="${words.design(name, material)}">
-            <img src="${assetPath(withDesign(save.home, task, i), task.id)}" alt="" draggable="false"><span>${phrases(name)}</span></button>`).join("")}</div>
+            <img src="${choiceFile(task, i)}" alt="" draggable="false"><span>${phrases(name)}</span></button>`).join("")}</div>
         <div class="buttons">${button("cancel", words.cancel)}${free ? button("build", words.keep, "")
           : button("build", `${words.build}<span class="cost">${starIcon}${task.cost}</span>`, "")}</div>`;
     },
-    work: () => guide("push", `<h3>${words.building}</h3>`),
+    /** The button waits until the stars have arrived. */
+    work: () => `${guide("push", `<h3>${words.rub}</h3><p class="hint">${words.rubHow}</p>
+      <p class="progress" role="progressbar" aria-label="${words.rubbed}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span><i style="width:0"></i></span></p>`)}
+      <div class="buttons"><button type="button" class="btn ice" data-act="auto" aria-disabled="true">${words.auto}</button></div>`,
     /** A room that is finished shows first what it was like before. */
     built: () => `${guide("win", `<h3>${words.built}</h3><p class="hint">${words.builtNote}</p>`)}
       <div class="buttons">${isWhole(save.home, scene) ? button("onward", words.onward, "")
@@ -298,21 +361,24 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
 
   // ---- Repairing and changing -----------------------------------------------------------------
 
-  /** The house in each of the three designs. */
-  const designsIn = (state, task, place) => [0, 1, 2].map((style) => drawing(withDesign(state, task, style), place));
+  /** Everything that choosing a design and the repair itself will show. */
+  const looksOf = (state, task, place) => [
+    ...allOf(state, place), ...[0, 1, 2].flatMap((style) => [...filesOf(withDesign(state, task, style), place), choiceFile(task, style)]),
+  ];
 
   function choose(task) {
     const { done, styles } = save.home.home;
     const id = ++epoch;
     // The three things at the entrance are seen from outside and from the hall.
     const place = tasksIn(scene).includes(task) ? scene : sceneOf(task);
-    bring(() => inTime([...HOST, ...designsIn(save.home, task, place).flatMap(filesOf)]), () => {
+    bring(() => inTime([...HOST, ...looksOf(save.home, task, place)]), () => {
       if (id !== epoch) return;
       if ($("house").hidden) appear();
       scene = place;
+      dark.delete(place);
       mode = "choose";
       choice = { task, style: styles[task.id] ?? 0, free: done[task.id] === true };
-      lookAt(task);
+      focus = task;
       draw();
       paint();
     });
@@ -330,8 +396,7 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
   function turnTo(next) {
     epoch++;
     mode = next;
-    choice = fresh = null;
-    lookAt(null);
+    choice = fresh = focus = null;
     draw();
     paint();
   }
@@ -356,39 +421,157 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     choice = null;
     mode = "work";
     draw();
-    paint();
-    if (!calm()) {
+    await lay(id, task);
+    if (id !== epoch) return;
+    if (calm()) await wait(350); // The second press of a hasty finger is not yet meant for the next button.
+    else {
       sound.play("star");
       const target = boxOf(task);
       await Promise.all(Array.from({ length: task.cost }, (_, i) => flyStar(purse, target, { duration: 560, delay: i * 120 })));
-      if (id !== epoch) return;
     }
-    hammer(id);
+    if (id === epoch) hand(task);
   }
 
-  /** The work on what has been paid for. */
-  async function hammer(id) {
-    const task = TASKS.find((one) => one.id === save.home.home.pending);
-    sound.play("build");
-    if (!calm()) {
-      for (const at of [0, 300]) setTimeout(() => id === epoch && sky.chips(boxOf(task)), at);
-      canvas.querySelector(".art").animate(
-        [0, 300].flatMap((at) => [[at, "0 0"], [at + 40, "0 .7%"], [at + 90, "0 -.3%"], [at + 140, "0 0"]])
-          .map(([at, translate]) => ({ translate, offset: at / 700 })).concat({ translate: "0 0", offset: 1 }),
-        { duration: 700 });
-    }
-    await wait(calm() ? 250 : 760);
+  // ---- The repair by hand ----------------------------------------------------------------------
+
+  /** Puts what was there before on top of what is new. */
+  async function lay(id, task) {
+    const state = save.home;
+    const next = withDesign(state, task, state.home.styles[task.id] ?? 0);
+    await pictures([...HOST, ...allOf(state, scene), ...allOf(next, scene)]);
     if (id !== epoch) return;
-    save.changeHome(finishRepair);
+    const patch = new Patch(HOME_ART[scene].cells[task.id]);
+    work = { task, patch, brush: brushFor(patch), ready: false, fingers: new Map(), way: 0, by: false };
+    cover.lay(piecesOf(state, scene).map(({ file, box }) => ({ picture: imageOf(file), box })));
+    if (!calm() && !entering) view.querySelector(".old").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
+    paint(next, state);
+  }
+
+  /** From now on it can be rubbed. A hand shows how, until somebody does. */
+  function hand(task) {
+    work.ready = true;
+    panel.querySelector('[data-act="auto"]').removeAttribute("aria-disabled");
+    const [left, top, w, h] = placeOf(scene, task);
+    const pointing = document.createElement("div");
+    pointing.className = "rubber";
+    const across = Math.min(w * 0.6, 260);
+    pointing.style.cssText = boxStyle([left + w / 2 - across / 2, top + h / 2, across, 1]);
+    pointing.innerHTML = '<img src="./assets/game/hand.svg" alt="">';
+    spots.replaceChildren(pointing);
+  }
+
+  /** The corners of what can be seen of the painting, on its own canvas. */
+  function inSight() {
+    const unit = (camera.width / SIZE.width) * camera.scale;
+    return [[-camera.x / unit, (barBelow() - camera.y) / unit], [(view.clientWidth - camera.x) / unit, (view.clientHeight - camera.y) / unit]];
+  }
+
+  /** One stroke, in the measures of the painting. */
+  function rub(from, to) {
+    const { patch, brush } = work;
+    patch.rub(from, to, brush);
+    cover.rub(from, to, brush);
+    work.way += Math.hypot(to[0] - from[0], to[1] - from[1]);
+    if (work.way > brush * 0.7) {
+      work.way = 0;
+      if (patch.has(...to)) sky.dust(onScreen(to)); // Only where there is something to do.
+    }
+    const now = performance.now();
+    if (!(now - work.heard < 105)) {
+      work.heard = now;
+      sound.play("rub");
+    }
+    const done = Math.min(1, patch.share(...inSight()) / ENOUGH);
+    const step = Math.floor(done * 8);
+    if (step > (work.step ?? 0)) sound.play("nearer", work.step = step);
+    const bar = panel.querySelector(".progress");
+    bar.setAttribute("aria-valuenow", String(Math.round(done * 100)));
+    bar.querySelector("i").style.width = `${done * 100}%`;
+    return done;
+  }
+  function pointOf(event) {
+    const { left, top, width } = canvas.getBoundingClientRect();
+    const unit = SIZE.width / width;
+    return [(event.clientX - left) * unit, (event.clientY - top) * unit];
+  }
+  /** A finger on the painting; several may help. */
+  function finger(event) {
+    if (!work?.ready || work.by) return;
+    const to = pointOf(event);
+    const from = work.fingers.get(event.pointerId) ?? to;
+    work.fingers.set(event.pointerId, to);
+    spots.replaceChildren();
+    if (rub(from, to) === 1) finish();
+  }
+
+  /** Somebody would rather watch. */
+  async function byItself() {
+    if (!work?.ready || work.by) return;
+    const id = epoch;
+    const { patch, brush, task } = work;
+    work.by = true;
+    spots.replaceChildren();
+    panel.querySelector("h3").innerHTML = words.building;
+    panel.querySelector(".hint").remove();
+    panel.querySelector('[data-act="auto"]').setAttribute("aria-disabled", "true");
+    sound.play("build");
+    if (calm()) {
+      await wait(250);
+      return id === epoch && work?.task === task && finish();
+    }
+    const path = sweepOver(patch, brush);
+    const lengths = path.map(([x, y], i) => (i ? Math.hypot(x - path[i - 1][0], y - path[i - 1][1]) : 0));
+    const all = lengths.reduce((sum, one) => sum + one, 0);
+    const duration = Math.max(900, Math.min(1900, all * 0.42));
+    const started = performance.now();
+    let [at, corner, gone] = [path[0], 1, 0];
+    requestAnimationFrame(function sweep(now) {
+      if (id !== epoch || work?.task !== task) return;
+      const goal = Math.max(0, Math.min(1, (now - started) / duration)) * all;
+      for (; corner < path.length && gone + lengths[corner] <= goal; corner++) {
+        rub(at, path[corner]);
+        gone += lengths[corner];
+        at = path[corner];
+      }
+      if (corner === path.length) return finish();
+      const t = (goal - gone) / lengths[corner];
+      const [a, b] = [path[corner - 1], path[corner]];
+      const to = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      rub(at, to);
+      at = to;
+      requestAnimationFrame(sweep);
+    });
+  }
+
+  /** Enough of it has been rubbed: the rest follows, and it is there for good. */
+  function finish() {
+    const { task } = work;
+    work = null;
+    // Another tab may have finished it as well, and begun the next.
+    save.changeHome((state) => (state.home.pending === task.id ? finishRepair(state) : state));
+    if (!isDone(save.home, task)) return open();
     fresh = task;
+    focus = null;
     mode = "built";
     sound.play("built");
+    const shining = boxOf(task);
     draw();
+    sky.sparkle(shining);
     paint();
-    if (!calm()) view.animate([{ filter: "brightness(1.7) saturate(.7)" }, { filter: "none" }], { duration: 480, easing: "ease-out" });
-    sky.sparkle(boxOf(task));
+    const old = view.querySelector(".old");
+    if (calm()) cover.clear();
+    else {
+      const id = epoch;
+      old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: "ease-out", fill: "forwards" });
+      wait(430).then(() => {
+        for (const fade of old.getAnimations()) fade.cancel();
+        if (!work) cover.clear();
+      });
+      // The last repair of a room brings its light.
+      if (isWhole(save.home, scene)) wait(500).then(() => id === epoch && sky.sparkle(onScreen(spotOf(scene, task))));
+    }
     // The picture of how it was comes next, and is needed all at once.
-    if (isWhole(save.home, scene)) pictures(filesOf(drawing(asItWas(save.home, scene), scene)));
+    if (isWhole(save.home, scene)) pictures(filesOf(asItWas(save.home, scene), scene));
   }
 
   function onward() {
@@ -421,12 +604,13 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
 
   async function compare() {
     const id = ++epoch;
-    const before = drawing(asItWas(save.home, scene), scene);
-    await pictures(filesOf(before));
+    const before = asItWas(save.home, scene);
+    await pictures(filesOf(before, scene));
     if (id !== epoch) return;
     mode = "compare";
-    lookAt(null);
-    past.innerHTML = before;
+    focus = null;
+    dark.delete(scene);
+    past.innerHTML = `<div class="layer">${pictureOf(before, scene)}</div><div class="gloom" style="opacity:${gloomOf(before, scene)}"></div>`;
     cutAt(calm() ? 50 : 100);
     draw();
     paint();
@@ -451,11 +635,15 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     cutAt(((event.clientX - left) / width) * 100);
   };
   view.addEventListener("pointerdown", (event) => {
-    if (mode !== "compare" || !event.isPrimary) return;
+    if (mode !== "work" && (mode !== "compare" || !event.isPrimary)) return;
+    if (event.button > 0) return;
     try { view.setPointerCapture(event.pointerId); } catch { /* already gone */ }
-    cutTo(event);
+    if (mode === "work") finger(event);
+    else cutTo(event);
   });
+  for (const gone of ["pointerup", "pointercancel"]) view.addEventListener(gone, (event) => work?.fingers.delete(event.pointerId));
   view.addEventListener("pointermove", (event) => {
+    if (mode === "work" && work?.fingers.has(event.pointerId)) finger(event);
     if (mode === "compare" && event.isPrimary && (event.buttons || event.pointerType === "touch")) cutTo(event);
   });
   divider.addEventListener("keydown", (event) => {
@@ -490,7 +678,7 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
       play: () => onStage(next),
       repair: () => choose(mission.task),
       list: onList,
-      redo, cancel, onward, compare, home: goHome,
+      redo, cancel, onward, compare, home: goHome, auto: byItself,
       // Whatever the rules no longer allow, because another tab went on: then show what is.
       build: () => build().catch(open),
     })[act]?.();
@@ -501,8 +689,8 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     if (mode === "choose") cancel();
     else if (mode === "redo") goHome();
     else if (mode === "compare" && !fresh) redo();
-    else if (mode === "home") onBack();
-    else if (mode !== "work") onward();
+    else if (mode === "home" || mode === "work") onBack(); // What has been paid for waits for the next visit.
+    else onward();
   }
   $("houseBack").onclick = back;
 
@@ -513,18 +701,26 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
 
   function open() {
     save.refreshHome();
+    drop();
+    dark.clear();
     if (homeComplete(save.home) && !save.home.home.completionSeen) return onFinale();
     appear();
     const { mission, place } = plan();
     scene = place;
     if (mission.state !== "building") return goHome();
-    // The page was closed in the middle of a repair.
+    // Somebody left in the middle of a repair.
     choice = fresh = null;
     mode = "work";
-    lookAt(mission.task);
+    focus = mission.task;
     draw();
-    paint();
-    hammer(++epoch);
+    const id = ++epoch;
+    lay(id, mission.task).then(() => id === epoch && hand(mission.task));
+  }
+
+  /** Lets go of a repair that has been begun. */
+  function drop() {
+    work = null;
+    cover.clear();
   }
 
   /** Straight to how the next thing will look, if there is anything to repair. */
@@ -542,21 +738,19 @@ export function createHouse({ $, save, sound, sky, calm, show, bring, onStage, o
     back,
     /** Resolves to the finished house from outside, for the celebration. */
     async portrait() {
-      const markup = drawing(save.home, "exterior");
-      await pictures([...HOST, ...filesOf(markup)]);
-      return markup;
+      await pictures([...HOST, ...filesOf(save.home, "exterior")]);
+      return `<div class="layer">${pictureOf(save.home, "exterior")}</div><div class="life">${lifeOf(save.home, "exterior")}</div>`;
     },
     stop() {
       epoch++;
       sweeping++;
+      drop();
       groundFlights();
     },
     /** Fetches what the next visit begins with. */
     preload() {
       const { state, mission, place } = plan();
-      const markup = [drawing(state, place)];
-      if (mission.state === "ready") markup.push(...designsIn(state, mission.task, place));
-      return pictures([...HOST, ...markup.flatMap(filesOf)]);
+      return pictures([...HOST, ...(mission.state === "ready" ? looksOf(state, mission.task, place) : allOf(state, place))]);
     },
   };
 }
