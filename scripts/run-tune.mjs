@@ -1,7 +1,7 @@
 // Plays the roads by itself: can every star be taken, and how do hands that are late or early get along?
-import { ROADS, alone, build, endless, grow, shareAt } from "./course.js";
-import { needs, reached } from "./gifts.js";
-import { ask, begin, starsOf, tempoOf, tick } from "./skate.js";
+import { ROADS, alone, build, endless, grow, shareAt } from "../src/run/course.js";
+import { needs, reached } from "../src/run/gifts.js";
+import { ask, begin, starsOf, tempoOf, tick } from "../src/run/skate.js";
 
 const copy = (run) => ({ ...run, balls: run.balls.map((ball) => ({ ...ball })), taken: new Set(run.taken), broken: new Set(run.broken), wish: null });
 /** Looks for a way that takes every star, asking at most every so many ticks. Returns where to ask for what, or tells how far one gets. */

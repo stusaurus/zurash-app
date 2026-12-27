@@ -1,12 +1,13 @@
-// The way home on skates, a try on a page of its own: its rules and its roads. Nothing of the finished game uses it.
+// The way home on skates, and Triken's room with what one brings home: the rules and the roads, without any picture.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
-import { EASY, PIECES, ROADS, STEP, build, endless, grow } from "../prototypes/run/course.js";
-import { GIFTS, goalOf, needs, reached, pictureOf } from "../prototypes/run/gifts.js";
-import { LAMPS, SAFE, SIZE, SPOTS, THINGS, above, away, owned, pictureFor, put, tidy, touch, whereIs } from "../prototypes/run/room.js";
-import { BALL, LANES, LIVES, ask, begin, flightAt, starsOf, tempoOf, tick } from "../prototypes/run/skate.js";
-import { comfortable, holds, perfect, somebody, through, wander } from "../prototypes/run/tune.mjs";
+import { EASY, PIECES, ROADS, STEP, build, endless, grow } from "../src/run/course.js";
+import { GIFTS, goalOf, needs, reached } from "../src/run/gifts.js";
+import { blank, joined, understood, written } from "../src/run/record.js";
+import { LAMPS, OWN, SIZE, SPOTS, THINGS, TROPHIES, WALLS, above, away, owned, photosWith, pictureFor, put, tidy, touch, unseen, waiting, whereIs } from "../src/run/room.js";
+import { BALL, LANES, LIVES, ask, begin, flightAt, starsOf, tempoOf, tick } from "../src/run/skate.js";
+import { comfortable, holds, perfect, somebody, through, wander } from "../scripts/run-tune.mjs";
 
 const root = new URL("../", import.meta.url);
 const file = (path) => readFileSync(new URL(path, root), "utf8");
@@ -391,36 +392,71 @@ test("how far does one get? Whoever is new to it less than a minute, whoever kno
   }
 });
 
-test("a trophy is there for whoever has all three gifts of a road, also for gifts won long ago", () => {
-  assert.equal(THINGS.length, GIFTS.flat().length + 3);
-  assert.equal(new Set(THINGS.map(({ id }) => id)).size, THINGS.length);
-  const [first, second, third] = GIFTS[1].map(({ id }) => id), { id: trophy } = THINGS.find((one) => one.trophy && one.road === 1);
-  assert.deepEqual([...owned({ [first]: true, [second]: true })], [first, second]);
-  assert.deepEqual([...owned({ [first]: true, [second]: true, [third]: true })], [first, second, third, trophy]);
-  assert.deepEqual([...owned({})], []);
+/** What somebody has reached: nothing, but for what is told here. */
+const won = (more = {}) => ({ gifts: new Set(), flag: 0, rivals: false, photos: [], house: false, ...more });
+
+test("there are nine gifts, six trophies and five photos, all of them different", () => {
+  assert.deepEqual([THINGS.filter(({ road }) => road !== undefined), TROPHIES, THINGS.filter(({ photo }) => photo)].map((some) => some.length), [9, 6, 5]);
+  assert.equal(THINGS.length, 20);
+  for (const what of ["id", "name"]) assert.equal(new Set(THINGS.map((thing) => thing[what])).size, 20, what);
 });
 
-test("in the room there is a place for everything, large enough for a finger, and in sight in every window", () => {
-  for (const kind of ["hang", "stand"]) assert.ok(SPOTS.filter((spot) => spot.kind === kind).length >= THINGS.filter((thing) => thing.kind === kind).length, kind);
+test("each trophy is won in its own way: by the metres of the endless road, by all rivals, all photos, the whole house", () => {
+  const has = (more) => [...owned(won(more))];
+  assert.deepEqual(has(), []);
+  assert.deepEqual([299, 300, 699, 700, 1499, 1500].map((flag) => has({ flag }).join()), ["", "cup-snow", "cup-snow", "cup-snow,cup-ball", "cup-snow,cup-ball", "cup-snow,cup-ball,cup-star"]);
+  assert.deepEqual(has({ rivals: true }), ["cup-skates"]);
+  assert.deepEqual(has({ house: true }), ["cup-house"]);
+  assert.deepEqual(has({ photos: ["orange", "all"] }), ["photo-orange", "photo-all"]);
+  assert.deepEqual(has({ photos: ["orange", "blue", "purple", "black", "all"] }), ["cup-friends", "photo-orange", "photo-blue", "photo-purple", "photo-black", "photo-all"]);
+  // All three gifts of a road bring no trophy any more.
+  assert.deepEqual(has({ gifts: new Set(["wreath", "lantern", "globe"]) }), ["wreath", "lantern", "globe"]);
+  assert.equal(owned(won({ flag: 1500, rivals: true, house: true, photos: ["orange", "blue", "purple", "black", "all"], gifts: new Set(GIFTS.flat().map(({ id }) => id)) })).size, 20);
+});
+
+test("only the photos that are won are fetched; before all others there is ice", () => {
+  const ICE = "./assets/game/photo-ice.webp", files = (photos) => photosWith(owned(won({ photos })));
+  assert.deepEqual(files([]), [ICE]);
+  assert.deepEqual(files(["blue"]), [ICE, "./assets/run/photo-blue.webp"]);
+  assert.deepEqual(files(["orange", "blue", "purple", "black", "all"]).filter((file) => file === ICE), []);
+  for (const file of [ICE, ...files(["orange", "blue", "purple", "black", "all"])]) assert.ok(existsSync(new URL(file, root)), file);
+});
+
+test("what has been won waits until it has been put somewhere once; a trophy waits only to be shown", () => {
+  const has = owned(won({ gifts: new Set(["globe", "bell"]), flag: 700, photos: ["blue"] }));
+  assert.deepEqual(waiting(blank(), has), ["globe", "bell", "photo-blue"]);
+  assert.deepEqual(unseen(blank(), has), ["cup-snow", "cup-ball"]);
+  const record = { ...blank(), known: new Set(["globe", "cup-snow"]), room: { "hook-1": "bell" } };
+  assert.deepEqual(waiting(record, has), ["photo-blue"]);
+  assert.deepEqual(unseen(record, has), ["cup-ball"]);
+});
+
+test("on both walls there is a place for everything, large enough for a finger, and in sight in every window", () => {
+  for (const kind of ["hang", "stand", "frame"]) assert.ok(SPOTS.filter((spot) => spot.kind === kind).length >= THINGS.filter((thing) => thing.kind === kind && !thing.trophy).length, kind);
+  assert.deepEqual(OWN.map(({ id }) => id), TROPHIES.map(({ id }) => id));
   const finger = (44 / 320) * SIZE.wide; // On the narrowest screen.
-  const places = SPOTS.map((spot) => ({ id: spot.id, ...touch(spot) }));
-  places.forEach((one, i) => {
-    assert.ok(Math.min(one.wide, one.high) >= finger, one.id);
-    assert.ok(one.y >= SAFE.top && one.y + one.high <= SAFE.top + SAFE.side, `${one.id} up and down`);
-    assert.ok(one.x >= 0 && one.x + one.wide <= SIZE.wide, `${one.id} to the sides`);
-    for (const other of places.slice(i + 1)) {
-      const over = Math.min(Math.min(one.x + one.wide, other.x + other.wide) - Math.max(one.x, other.x), Math.min(one.y + one.high, other.y + other.high) - Math.max(one.y, other.y));
-      assert.ok(over <= 0, `${one.id} and ${other.id} are in each other's way`);
-    }
+  WALLS.forEach(({ safe, turn }, wall) => {
+    const places = [...[...SPOTS, ...OWN].filter((spot) => spot.wall === wall).map((spot) => ({ id: spot.id, ...touch(spot) })), { id: "the way to the other wall", ...turn }];
+    assert.ok(places.length > 10);
+    places.forEach((one, i) => {
+      assert.ok(Math.min(one.wide, one.high) >= finger, one.id);
+      assert.ok(one.y >= safe.top && one.y + one.high <= safe.top + safe.high, `${one.id} up and down`);
+      assert.ok(one.x >= 0 && one.x + one.wide <= SIZE.wide, `${one.id} to the sides`);
+      for (const other of places.slice(i + 1)) {
+        const over = Math.min(Math.min(one.x + one.wide, other.x + other.wide) - Math.max(one.x, other.x), Math.min(one.y + one.high, other.y + other.high) - Math.max(one.y, other.y));
+        assert.ok(over <= 0, `${one.id} and ${other.id} are in each other's way`);
+      }
+    });
   });
 });
 
 test("a tall window shows more of the room, and never cuts through the lamps under the ceiling", () => {
-  for (let free = 0; free <= SIZE.high - SAFE.side; free++) {
-    const top = SAFE.top - above(free), bottom = top + SAFE.side + free;
-    assert.ok(top >= 0 && top <= SAFE.top && bottom >= SAFE.top + SAFE.side && bottom <= SIZE.high, `${free}: ${top} to ${bottom}`);
-    assert.ok(top <= LAMPS.top || top >= LAMPS.bottom, `${free}: cut at ${top}`);
-  }
+  for (const { safe } of WALLS)
+    for (let free = 0; free <= SIZE.high - safe.high; free++) {
+      const top = safe.top - above(free, safe), bottom = top + safe.high + free;
+      assert.ok(top >= 0 && top <= safe.top && bottom >= safe.top + safe.high && bottom <= SIZE.high, `${free}: ${top} to ${bottom}`);
+      assert.ok(top <= LAMPS.top || top >= LAMPS.bottom, `${free}: cut at ${top}`);
+    }
 });
 
 test("what is put somewhere stays there, hangs or stands as it should, and two can change places", () => {
@@ -441,6 +477,18 @@ test("what is put somewhere stays there, hangs or stands as it should, and two c
   assert.equal(put(room, "globe", boards[0]), room);
 });
 
+test("a photo hangs in any frame, and nothing else does; a trophy can stand anywhere in the room", () => {
+  const frames = SPOTS.filter(({ kind }) => kind === "frame").map(({ id }) => id), board = "table-1";
+  assert.equal(frames.length, 5);
+  let room = {};
+  for (const frame of frames) room = put(room, "photo-all", frame);
+  assert.deepEqual(room, { [frames[4]]: "photo-all" });
+  room = put(put(room, "photo-blue", frames[0]), "photo-all", frames[0]);
+  assert.deepEqual(room, { [frames[0]]: "photo-all", [frames[4]]: "photo-blue" });
+  for (const [thing, spot] of [["globe", frames[1]], ["cup-star", frames[1]], ["photo-blue", board], ["photo-blue", "hook-1"]]) assert.equal(put(room, thing, spot), room, `${thing}, ${spot}`);
+  assert.equal(put(room, "cup-star", board)[board], "cup-star");
+});
+
 test("a room that was kept is looked through: only what one has, only where it can be, and nothing twice", () => {
   const [hook] = SPOTS.filter(({ kind }) => kind === "hang"), [board, next, more] = SPOTS.filter(({ kind }) => kind === "stand");
   const kept = { [board.id]: "globe", [next.id]: "globe", [hook.id]: "music", nowhere: "music", [more.id]: "statue" };
@@ -448,15 +496,32 @@ test("a room that was kept is looked through: only what one has, only where it c
   for (const broken of [null, undefined, 7, "x", []]) assert.deepEqual(tidy(broken, new Set(["globe"])), {});
 });
 
-test("the page has a font for all its words, all its files, and stays out of the game and of what is published", () => {
-  const more = [...file("prototypes/run/run.css").match(/unicode-range: ([^;]+)/)[1].matchAll(/U\+(\w+)/g)].map(([, code]) => String.fromCodePoint(parseInt(code, 16)));
-  const font = new Set([...file("assets/game/zurash-rounded-characters.txt"), ...more]);
-  const words = file("prototypes/run/index.html").replace(/<!--.*?-->|<[^>]+>/gs, "") + [...(["main", "gifts", "room", "room-view"].map((name) => file(`prototypes/run/${name}.js`)).join("")).matchAll(/"[^"\n]*"|`[^`\n]*`/g)].join("");
+// ---- What is remembered ---------------------------------------------------------------------------------------
+
+test("the record comes back as it was written", () => {
+  const record = { ...blank(), best: [140, 0, 77], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow", "photo-all"]), room: { "fire-1": "globe", "frame-3": "photo-all" }, flag: 623, road: 2, learnt: true, ball: true };
+  assert.deepEqual(understood(JSON.parse(written(record))), record);
+  assert.deepEqual(understood(JSON.parse(written(blank()))), blank());
+});
+
+test("whatever lies there instead of a record does no harm", () => {
+  for (const broken of [null, undefined, 7, "x", [], {}, { best: 5, gifts: "globe", known: {}, room: [], flag: "far", road: 9, learnt: 1 }, { best: [-1, 1.5, "7"], gifts: ["moon", null], known: ["moon"], room: { "fire-1": "moon", "hook-1": "globe" }, flag: -3, road: -1 }, { best: [1e9], flag: Infinity, road: 1.5 }])
+    assert.deepEqual(understood(broken), blank(), JSON.stringify(broken));
+});
+
+test("two records become one: what was won in either is there, and the room is as it was left last", () => {
+  const one = { ...blank(), best: [100, 90, 0], gifts: new Set(["globe"]), known: new Set(["globe"]), room: { "fire-1": "globe" }, flag: 300, road: 1, learnt: true };
+  const other = { ...blank(), best: [120, 80, 5], gifts: new Set(["bell"]), known: new Set(["cup-snow"]), room: { "hook-1": "bell" }, flag: 250, road: 2, ball: true };
+  const both = { best: [120, 90, 5], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow"]), flag: 300, learnt: true, ball: true };
+  assert.deepEqual(joined(one, other), { ...both, room: { "hook-1": "bell" }, road: 2 });
+  assert.deepEqual(joined(other, one), { ...both, gifts: new Set(["bell", "globe"]), known: new Set(["cup-snow", "globe"]), room: { "fire-1": "globe" }, road: 1 });
+});
+
+test("the game has a font for all the words of the run, and all its files", () => {
+  const font = new Set(file("assets/game/zurash-rounded-characters.txt")), parts = readdirSync(new URL("src/run/", root)).map((name) => file(`src/run/${name}`)).join("");
+  const words = [...parts.replace(/\/\*.*?\*\/|\/\/ .*$/gms, "").matchAll(/"[^"\n]*"|`[^`]*`/g)].join("");
   assert.deepEqual([...new Set(words)].filter((one) => one > "\u3000" && !font.has(one)), []);
-  for (const [, name] of (file("prototypes/run/index.html") + file("prototypes/run/run.css")).matchAll(/["(]\.\/([\w./-]+)/g))
-    assert.ok(existsSync(new URL(`prototypes/run/${name.replace(/^art\/\.\.\//, "")}`, root)), name);
-  for (const gift of GIFTS.flat()) assert.ok(existsSync(new URL(`prototypes/run/${pictureOf(gift)}`, root)), gift.name);
-  for (const thing of THINGS) assert.ok(existsSync(new URL(`prototypes/run/${pictureFor(thing)}`, root)), thing.name);
-  assert.doesNotMatch(file("index.html") + readdirSync(new URL("src/game/", root)).map((name) => file(`src/game/${name}`)).join(""), /prototypes/);
-  assert.doesNotMatch(file("scripts/build-public-site.js"), /prototypes/);
+  const files = [...(parts + file("run.css")).matchAll(/["(]\.\/(assets\/[\w./-]+)["')]/g)].map(([, name]) => name);
+  assert.ok(files.length > 10);
+  for (const name of [...files, ...THINGS.map(pictureFor)]) assert.ok(existsSync(new URL(name, root)), name);
 });

@@ -1,5 +1,6 @@
 // The picture of the way home: one canvas, seen from behind Triken.
 // Places are given in cells: x from the middle of the road, y up from the ice, z along the road.
+import { imageOf } from "../game/pictures.js";
 import { BALL, FLIGHT, LANES, LEAP, RAMP, flightAt, tempoOf, wallAt } from "./skate.js";
 
 const HALF = LANES / 2;
@@ -12,16 +13,10 @@ const mix = (a, b, t) => a + (b - a) * t;
 /** The same number for the same place every time. */
 const dice = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-const load = (url) => new Promise((done, fail) => {
-  const image = new Image();
-  image.onload = () => done(image);
-  image.onerror = () => fail(Error(url));
-  image.src = url;
-});
 const NAMES = ["glide", "lean", "jump", "sit", "rise", "soar", "touch", "glad", "fir-cold", "fir-warm", "sky", "peaks", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman", "pieces", "ramp", "ball", "ball-shade", "lumps"];
-export async function openPictures() {
-  return Object.fromEntries(await Promise.all(NAMES.map(async (name) => [name, await load(new URL(`./art/${name}.webp`, import.meta.url))])));
-}
+const fileOf = (name) => `./assets/run/${name}.webp`;
+/** Everything that is painted on the canvas. It has to be there before the scene is made. */
+export const PICTURES = NAMES.map(fileOf);
 
 function paper(width, height, draw) {
   const canvas = document.createElement("canvas");
@@ -90,7 +85,10 @@ const veiled = (image, height, veils = VEILS) => veils.map((veil) => {
   });
 });
 
-export function createScene(canvas, pictures, { calm = false } = {}) {
+/** isCalm: tells whether less movement is wanted; that can change on the way. */
+export function createScene(canvas, { isCalm = () => false } = {}) {
+  const pictures = Object.fromEntries(NAMES.map((name) => [name, imageOf(fileOf(name))]));
+  let calm = isCalm();
   const c = canvas.getContext("2d", { alpha: false });
   const lights = { star: glow("255,196,64"), lamp: glow("255,170,80"), ice: glow("150,225,255"), white: glow("255,255,255"), home: glow("255,218,158"), puffs: puffs() };
   const firs = [pictures["fir-cold"], pictures["fir-warm"]];
@@ -902,6 +900,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
   const view = { x: 0, shake: 0, roll: 0, zoom: 1, quick: 0, up: 0, flash: 0 };
   function draw(run, time, dt) {
     if (!W || !H) return;
+    calm = isCalm();
     const x = run.x - 2, soon = (per) => 1 - Math.exp(-dt * per);
     view.quick += (clamp((run.speed - 6.4) / 6.6) - view.quick) * soon(2.2);
     view.up += ((run.flight === "air" ? 0.42 : run.flight === "ramp" ? 0.3 : 0.16) * run.y - view.up) * soon(9);

@@ -8,7 +8,7 @@ const LONGEST = 1000;
 /** A busy phone takes its time for that picture, and a tab that nobody looks at makes none: it is not waited for any longer. */
 const NO_PICTURE = 3000;
 /** How deep in the game a screen lies: Triken slides to the right on the way in, and back again on the way out. */
-const DEPTH = { title: 0, house: 1, rivals: 1, friends: 1, puzzle: 2, match: 2 };
+const DEPTH = { title: 0, house: 1, rivals: 1, friends: 1, run: 1, puzzle: 2, match: 2 };
 /** Milliseconds that he takes, as in game.css. Halfway the snow hides everything: there one screen takes the other's place. */
 const SWEEP = 460;
 /** From this part of it on enough of the new screen can be seen. */

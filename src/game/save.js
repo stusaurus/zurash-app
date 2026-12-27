@@ -4,6 +4,7 @@
 // Several tabs may be open: whatever is written is first joined to what another one has
 // written meanwhile, and what one of them erases is gone in all of them.
 import { HOME_KEY, loadHome, newHome, validateHome } from "../puzzle/house.js";
+import { joined, understood, written } from "../run/record.js";
 import { EVERY_ID } from "./circle.js";
 import { SETS } from "./company.js";
 import { RINKS, RIVALS, winKey } from "./rivals.js";
@@ -11,6 +12,7 @@ import { isUnderway, restore, serialize } from "./match.js";
 
 const PROGRESS = "zurash-game-progress-v1";
 const FRIENDS = "zurash-game-friends-v1";
+const RUN = "zurash-game-run-v1";
 /** A match against a rival and a match for two do not replace each other. */
 const MATCHES = { cpu: "zurash-game-match-v1", pair: "zurash-game-pair-v1" };
 const SETTINGS = "zurash-game-settings-v1";
@@ -124,6 +126,25 @@ export function openSave(storage = browserStorage()) {
     return fresh;
   }
 
+  // ---- The way home, and Triken's room ------------------------------------------------------------
+
+  let run = understood(read(RUN));
+  /** What lay there when it was read or written here last. */
+  let runKnown = lying(RUN);
+  /** Takes in what another tab has done. The room is as it was left last: here, if that still waits for room on the device. */
+  function takeRun() {
+    const text = lying(RUN), theirs = text !== null && text !== runKnown && read(RUN);
+    runKnown = text;
+    if (theirs) run = owed.has(RUN) ? joined(understood(theirs), run) : joined(run, understood(theirs));
+    return run;
+  }
+  function changeRun(change) {
+    if (heed()) return run;
+    run = change(takeRun());
+    put(RUN, () => written(takeRun()), (text) => { runKnown = text; });
+    return run;
+  }
+
   // ---- The house ----------------------------------------------------------------------------------
 
   /** What lay there when it was read or written here last, and every change since then that found no room. */
@@ -212,10 +233,12 @@ export function openSave(storage = browserStorage()) {
   let era = lying(ERASED);
   /** Nothing of what is remembered here counts any more, only what lies there now. */
   function forget() {
-    for (const name of [...Object.values(MATCHES), PROGRESS, FRIENDS, HOME_KEY, SPOILT]) owed.delete(name);
+    for (const name of [...Object.values(MATCHES), PROGRESS, FRIENDS, RUN, HOME_KEY, SPOILT]) owed.delete(name);
     changes = [];
     progress = readProgress();
     friends = readFriends();
+    run = understood(read(RUN));
+    runKnown = lying(RUN);
     home = newHome();
     unreadable = false;
   }
@@ -257,6 +280,15 @@ export function openSave(storage = browserStorage()) {
     /** Returns true when this stage had not been cleared before. */
     clearWithFriends: (id) => addToFriends("cleared", id),
     meet(color) { addToFriends("met", color); },
+    /** What has been won on the way home, and Triken's room, as src/run/record.js describes it. */
+    get run() { return run; },
+    /** Takes in what another tab has done. */
+    refreshRun() {
+      heed();
+      return takeRun();
+    },
+    /** change: turns one record into the next one. */
+    changeRun,
     settings,
     changeSettings(change) {
       heed();
@@ -299,7 +331,7 @@ export function openSave(storage = browserStorage()) {
     /** change: turns one state into the next, as the rules of the house do. It may be asked to do so more than once. */
     changeHome,
     reset() {
-      for (const name of [...Object.values(MATCHES), PROGRESS, FRIENDS, SPOILT]) put(name, () => null);
+      for (const name of [...Object.values(MATCHES), PROGRESS, FRIENDS, RUN, SPOILT]) put(name, () => null);
       forget();
       known = lying(HOME_KEY);
       keepHome();

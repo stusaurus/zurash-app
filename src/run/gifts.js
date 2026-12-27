@@ -7,7 +7,7 @@ export const GIFTS = [
   [{ id: "bell", name: "こおりのベル" }, { id: "skate", name: "木のスケートぐつ" }, { id: "statue", name: "こおりのトリケン" }],
 ];
 
-export const pictureOf = ({ id }) => `./art/gift-${id}.webp`;
+export const pictureOf = ({ id }) => `./assets/run/gift-${id}.webp`;
 
 export const needs = (all) => SHARES.map((share) => Math.ceil(all * share - 1e-9));
 /** How many gifts so many stars are enough for. */

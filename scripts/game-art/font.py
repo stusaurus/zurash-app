@@ -1,7 +1,7 @@
 """Build the game's two small font files from Rounded M+ 1c (SIL OFL 1.1).
 
 Only the characters the finished game shows are kept. Run it again after
-changing src/game/text.js, index.html, the names of rinks, repairs or designs,
+changing src/game/text.js, index.html, the things in src/run, the names of rinks, repairs or designs,
 or the words of a stage:
 
     npm pack @fontsource/m-plus-rounded-1c@5 && tar xzf fontsource-*.tgz
@@ -34,6 +34,8 @@ def characters():
             text += stage["chapter"]["title"] + stage["chapter"]["focus"]
     for stage in json.loads((ROOT / "data/friends/friends-v1.json").read_text())["stages"]:
         text += stage["name"] + stage["clue"]
+    for name in ("gifts", "room", "page", "run"):
+        text += (ROOT / f"src/run/{name}.js").read_text()
     text += "".join(map(chr, range(32, 127)))
     return "".join(sorted({c for c in text if c >= " "}))
 

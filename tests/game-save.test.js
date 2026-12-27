@@ -8,6 +8,7 @@ import { openSave } from "../src/game/save.js";
 import { openStages, stageId } from "../src/game/stages.js";
 import { clearChapterStage } from "../src/puzzle/campaign.js";
 import { HOME_KEY, TASKS, beginRepair, clears, finishRepair, newHome } from "../src/puzzle/house.js";
+import { blank } from "../src/run/record.js";
 
 const file = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const library = await openStages(async (path) => file(`data/${path}`));
@@ -247,4 +248,81 @@ test("a damaged match in the way is no reason to forget the one that is played",
   assert.equal(here.moved("pair"), false);
   assert.equal(here.keepMatch(match(2)), true);
   assert.equal(slidesKept(at), 2);
+});
+
+// ---- The run and Triken's room --------------------------------------------------------------------------------
+
+const RUN = "zurash-game-run-v1";
+const wins = (id) => (record) => ({ ...record, gifts: new Set([...record.gifts, id]) });
+const puts = (room) => (record) => ({ ...record, room, known: new Set([...record.known, ...Object.values(room)]) });
+
+test("gifts, the flag and the room are there again the next time", () => {
+  const one = device(), save = one.tab(), here = openSave(save);
+  assert.deepEqual(here.run, blank());
+  here.changeRun(wins("globe"));
+  here.changeRun(puts({ "fire-1": "globe" }));
+  here.changeRun((record) => ({ ...record, flag: 512, best: [90, 0, 0] }));
+  assert.deepEqual(one.now().run, { ...blank(), gifts: new Set(["globe"]), known: new Set(["globe"]), room: { "fire-1": "globe" }, flag: 512, best: [90, 0, 0] });
+  assert.equal(here.lasting, true);
+});
+
+test("two tabs win different gifts, and both are kept; the room is as it was left last", () => {
+  const one = device(), first = openSave(one.tab()), second = openSave(one.tab());
+  first.changeRun(wins("globe"));
+  second.changeRun(wins("bell"));
+  second.changeRun(puts({ "hook-1": "bell" }));
+  // A tab that only slides does not take away what has been put up in the other one meanwhile.
+  first.changeRun((record) => ({ ...record, flag: 300 }));
+  assert.deepEqual(one.now().run, { ...blank(), gifts: new Set(["globe", "bell"]), known: new Set(["bell"]), room: { "hook-1": "bell" }, flag: 300 });
+  first.changeRun(puts({ "fire-1": "globe" }));
+  assert.deepEqual(one.now().run.room, { "fire-1": "globe" });
+  assert.deepEqual(second.refreshRun().room, { "fire-1": "globe" });
+});
+
+test("gifts that found no room on the device are kept as soon as there is some, and one that has thrown them away costs nothing", () => {
+  const one = device(), full = one.tab(), here = openSave(full);
+  here.changeRun(wins("globe"));
+  full.full = true;
+  here.changeRun(puts({ "fire-1": "globe" }));
+  assert.equal(here.lasting, false);
+  assert.deepEqual(here.run.room, { "fire-1": "globe" });
+  openSave(one.tab()).changeRun(wins("bell"));
+  full.full = false;
+  here.changeSettings({ sound: false });
+  assert.deepEqual([[...one.now().run.gifts].sort(), one.now().run.room], [["bell", "globe"], { "fire-1": "globe" }]);
+  one.kept.delete(RUN);
+  here.changeRun((record) => ({ ...record, road: 1 }));
+  assert.deepEqual([[...one.now().run.gifts].sort(), one.now().run.room, one.now().run.road], [["bell", "globe"], { "fire-1": "globe" }, 1]);
+});
+
+test("what cannot be read in place of the run does no harm, and does not empty the room that is open", () => {
+  const one = device({ [RUN]: "{broken" }), here = openSave(one.tab());
+  assert.deepEqual(here.run, blank());
+  here.changeRun(wins("globe"));
+  here.changeRun(puts({ "fire-1": "globe" }));
+  one.kept.set(RUN, "nothing");
+  here.changeRun((record) => ({ ...record, flag: 40 }));
+  assert.deepEqual([one.now().run.room, one.now().run.flag], [{ "fire-1": "globe" }, 40]);
+});
+
+test("a device that keeps nothing still has a room as long as the page is open", () => {
+  const here = openSave(null);
+  here.changeRun(wins("globe"));
+  here.changeRun(puts({ "fire-1": "globe" }));
+  assert.deepEqual([here.run.room, here.refreshRun().room, here.lasting], [{ "fire-1": "globe" }, { "fire-1": "globe" }, false]);
+});
+
+test("everything erased means the gifts and the room as well, in every tab", () => {
+  const one = device(), first = openSave(one.tab()), second = openSave(one.tab());
+  first.changeRun(wins("globe"));
+  second.refreshRun();
+  let heard = 0;
+  second.onErased = () => heard++;
+  first.reset();
+  assert.deepEqual([first.run, one.now().run], [blank(), blank()]);
+  // The other tab was just about to put it up.
+  second.changeRun(puts({ "fire-1": "globe" }));
+  assert.equal(heard, 1);
+  assert.deepEqual([second.run, one.now().run], [blank(), blank()]);
+  assert.equal(one.kept.has(RUN), false);
 });

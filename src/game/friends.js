@@ -28,7 +28,7 @@ const picturesOf = ({ set, board, friends, owners, gate }) => [
 ];
 
 /** "puzzle" is the rink of the stages. */
-export function createFriends({ $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, openRivals, openHouse }) {
+export function createFriends({ $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, openRivals, openHouse, way }) {
   const screen = $("friends");
   const panel = $("friendsPanel");
   const photo = createPhoto($("photo"), { calm, press });
@@ -210,8 +210,8 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
   function complete() {
     const next = further();
     return `${guide(set, "win", `<h3>${words.said(words.thanks[set])}</h3><p class="hint">${finished() === SETS.length ? words.every : words.whole}</p>`)}
-      <div class="buttons ${next ? "pair" : ""}">${next ? action("further", here().includes(next) ? words.further(nameOf(next)) : words.seek(nameOf(next)), "") : ""}
-        ${action("again", again ? words.look : words.again, next ? "ice" : "")}</div>`;
+      <div class="buttons ${next ? "three" : "pair"}">${next ? action("further", here().includes(next) ? words.further(nameOf(next)) : words.seek(nameOf(next)), "") : ""}
+        ${action("again", again ? words.look : words.again, next ? "ice" : "")}${action("hang", way.hangs(set) ? TEXT.room.title : TEXT.room.put)}</div>`;
   }
   /** Nobody here yet: what brings them. */
   function missing() {
@@ -257,6 +257,7 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
     seek: () => lookAt(COLORS.find((color) => !there().includes(color))),
     match: openRivals,
     house: openHouse,
+    hang: () => way.openRoom({ on: 1, thing: `photo-${set}`, back: () => open(set) }),
   })[target.closest("button")?.dataset.act]?.();
   $("friendsBack").onclick = back;
   function back() {
@@ -310,7 +311,8 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
   }
 
   return {
-    open: () => open(),
+    /** which: whose photo it is about, if somebody knows. */
+    open: (which) => open(which),
     back,
     welcome,
     /** Fetches ahead: where it goes on, then the photos with everybody else who is there. */

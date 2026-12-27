@@ -1,7 +1,7 @@
-"""Makes the pictures of Triken's room: the painting, the front halves of its hooks, which go before what hangs on them,
-and the trophies.
+"""Makes the pictures of Triken's room: the paintings of both walls, the front halves of the hooks, which go before what
+hangs on them, the trophies, and the friends' photos as small as they are in their frames.
 
-    python3 prototypes/run/make-room.py     (needs Pillow, NumPy and OpenCV)
+    python3 scripts/run-art/make-room.py     (needs Pillow, NumPy and OpenCV)
 """
 from importlib import import_module
 from pathlib import Path
@@ -12,8 +12,9 @@ from PIL import Image
 
 painted = import_module("make-gifts")
 ROOT = Path(__file__).resolve().parents[2]
-OUT = Path(__file__).resolve().parent / "art"
-CUPS = ["cup-snow", "cup-ball", "cup-star"]  # The upper row. The lower one is for the game itself: match, friends, house.
+OUT = ROOT / "assets/run"
+PHOTOS = ["orange", "blue", "purple", "black", "all"]
+CUPS = ["cup-snow", "cup-ball", "cup-star", "cup-skates", "cup-friends", "cup-house"]  # Row by row.
 HOOKS, TOP, HIGH = (200, 409, 618, 826), 280, 64  # Where each hook bends, and the strip of the painting that they are in.
 
 
@@ -49,8 +50,8 @@ def hooks(painting):
 
 def cups(sheet, side=320, edge=4):
     """All as large as they were painted beside each other, and standing on the same ground."""
-    third = sheet.width // 3
-    ones = [painted.clean(sheet.crop((i * third, 0, (i + 1) * third, sheet.height // 2))) for i in range(3)]
+    wide, high = sheet.width // 3, sheet.height // 2
+    ones = [painted.clean(sheet.crop((i % 3 * wide, i // 3 * high, (i % 3 + 1) * wide, (i // 3 + 1) * high))) for i in range(len(CUPS))]
     ones = [one.crop(one.getbbox()) for one in ones]
     scale = (side - 2 * edge) / max(max(one.size) for one in ones)
     for one, name in zip(ones, CUPS):
@@ -63,5 +64,8 @@ def cups(sheet, side=320, edge=4):
 if __name__ == "__main__":
     painting = Image.open(ROOT / "reports/run/room.webp").convert("RGB")
     keep(painting, "room")
+    keep(Image.open(ROOT / "reports/run/wall.webp").convert("RGB"), "wall")
+    for name in PHOTOS:
+        keep(Image.open(ROOT / f"assets/game/photo-{name}.webp").convert("RGB").resize((640, 480), Image.LANCZOS), f"photo-{name}")
     hooks(painting)
     cups(Image.open(ROOT / "reports/run/cups.webp").convert("RGBA"))

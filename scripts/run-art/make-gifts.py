@@ -1,6 +1,6 @@
 """Cuts the nine gifts, the box they come in and the snowball out of the two painted sheets.
 
-    python3 prototypes/run/make-gifts.py     (needs Pillow, NumPy and OpenCV)
+    python3 scripts/run-art/make-gifts.py     (needs Pillow, NumPy and OpenCV)
 """
 from pathlib import Path
 
@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = Path(__file__).resolve().parent / "art"
+OUT = ROOT / "assets/run"
 NAMES = ["wreath", "lantern", "globe", "sock", "tree", "music", "bell", "skate", "statue"]
 
 

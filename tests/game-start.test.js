@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {dirname, join, normalize} from 'node:path';
+import {PARTS} from '../src/game/way.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -22,4 +23,15 @@ test('the page asks for every module of the game at once', () => {
   const listed = [...page.matchAll(/<link rel="modulepreload" href="\.\/([^"]+)">/g)].map(([, path]) => path);
   assert.ok(reach(start).size > 20, 'the game has many modules');
   assert.deepEqual([start, ...listed].sort(), [...reach(start)].sort());
+});
+
+// The way home comes later. A module of it that is missing in the list is not fetched first: if it gets lost on its way,
+// no browser asks for it again, and the way home stays shut until the page is opened anew.
+test('the way home asks for exactly the modules that the rest of the game has not asked for', () => {
+  const [, start] = read('index.html').match(/<script type="module" src="\.\/([^"]+)">/);
+  const there = reach(start);
+  assert.ok(!there.has('src/run/run.js'), 'the title does not wait for the way home');
+  const later = [...reach('src/run/run.js')].filter((path) => !there.has(path));
+  assert.ok(later.length > 5, 'the way home has modules of its own');
+  assert.deepEqual([...PARTS].sort(), later.map((path) => `./${path}`).sort());
 });

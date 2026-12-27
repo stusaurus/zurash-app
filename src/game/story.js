@@ -18,7 +18,7 @@ const picturesOf = ({ board, inventory, iceSockets, portals }) => [...partsOf(YO
 )];
 
 /** "puzzle" is the rink of the stages. */
-export function createStory({ $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, onRoom }) {
+export function createStory({ $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, onRoom, openTrophies }) {
   const words = TEXT.stage;
   const house = createHouse({
     $, save, sound, sky, calm, forgetful, show, bring, onStage: openStage, onList: openList, onBack: openTitle, onFinale: openFinale, onRoom,
@@ -143,6 +143,7 @@ export function createStory({ $, save, sound, sky, calm, forgetful, show, bring,
     setTimeout(() => { if (document.body.dataset.screen === "finale") sky.cheer(); }, 1300);
   }
   $("finaleClose").onclick = () => house.open();
+  $("finaleRoom").onclick = () => openTrophies(house.open);
 
   // ---- The list and the pause -------------------------------------------------------------
 

@@ -1,6 +1,6 @@
 """Cuts the pictures of the way home out of paintings that the game has already.
 
-    python3 prototypes/run/make-art.py     (needs Pillow, NumPy and OpenCV)
+    python3 scripts/run-art/make-art.py     (needs Pillow, NumPy and OpenCV)
 
 Triken from behind comes from reports/run/back.webp and back-leap.webp, what stands on the ice from reports/run/things.webp, the sky and
 the mountains from reports/run/way.webp, firs and the house from the paintings of the house.
@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = Path(__file__).resolve().parent / "art"
+OUT = ROOT / "assets/run"
 HOME = ROOT / "assets/home"
 
 

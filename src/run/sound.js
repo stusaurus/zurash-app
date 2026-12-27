@@ -1,6 +1,6 @@
 // What one hears on the way home: the game's own sounds, the skates and the wind that go with the speed, and a tune.
 // All of it is synthesised. Everything takes a context, so that it can also be rendered without a loudspeaker.
-import { RECIPES as GAME } from "../../src/game/sound.js";
+import { RECIPES as GAME } from "../game/sound.js";
 
 /** The way out. Much is heard at the same time here: what is too loud is held back, and nothing gets beyond the top. */
 export function loudspeaker(context) {
@@ -213,7 +213,8 @@ export function playEighth(context, out, at, nth, near, lasts) {
 /** Seconds for an eighth: the nearer home, the quicker. */
 export const eighth = (near) => 30 / (136 + 24 * near);
 
-export function createSound({ enabled = () => true } = {}) {
+/** awake: whether somebody is there at all, on the way or in the room. */
+export function createSound({ enabled = () => true, awake = () => true } = {}) {
   const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
   let context = null, output = null, band = null, bed = null, woken = -Infinity;
   let next = 0, nth = 0;
@@ -221,7 +222,7 @@ export function createSound({ enabled = () => true } = {}) {
 
   /** Must first run inside a tap or key press; browsers stay silent before. */
   function unlock() {
-    if (!Context) return;
+    if (!Context || !awake()) return;
     try {
       if (!context) {
         if (!enabled()) return;
@@ -271,8 +272,14 @@ export function createSound({ enabled = () => true } = {}) {
     for (const type of ["pointerdown", "pointerup", "keydown"]) document.addEventListener(type, unlock, { capture: true, passive: true });
     document.addEventListener("visibilitychange", () => {
       if (!context) return;
-      (document.hidden ? context.suspend() : enabled() ? context.resume() : Promise.resolve()).catch(() => {});
+      (document.hidden || !awake() ? context.suspend() : enabled() ? context.resume() : Promise.resolve()).catch(() => {});
     });
   }
-  return { play, unlock, follow, rewind, heard };
+  /** Nobody is there any more: what is still to be heard ends softly. */
+  function rest() {
+    follow({});
+    const last = context;
+    if (last) setTimeout(() => { if (!awake()) last.suspend().catch(() => {}); }, 400);
+  }
+  return { play, unlock, follow, rewind, rest, heard };
 }

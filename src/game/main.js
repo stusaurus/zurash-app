@@ -1,5 +1,6 @@
-// The finished game: title, practice, rivals, match, result and ending. The
-// other half, the stages and the house, is started from here and lives in story.js.
+// The finished game: title, practice, rivals, match, result and ending. The other
+// ways to play are started from here: the stages and the house live in story.js, the
+// friends in friends.js, the way home and Triken's room in way.js.
 import { LAYOUTS } from "../engine.js";
 import { watchPointer } from "./advice.js";
 import { partsOf } from "./board.js";
@@ -22,6 +23,7 @@ import { createStory } from "./story.js";
 import { createTable } from "./table.js";
 import { TEXT } from "./text.js";
 import { createWaiting } from "./waiting.js";
+import { createWay } from "./way.js";
 
 // Everything has arrived: the next time something gets lost, it may be asked for again (see index.html).
 try { sessionStorage.removeItem("zurash-game-again"); } catch { /* nothing is remembered here */ }
@@ -99,10 +101,17 @@ const puzzle = {
   get finished() { return this.table?.finished ?? false; },
   stop() { this.table?.stop(); },
 };
-const story = createStory({ $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, onRoom: (goOn) => friends.welcome(goOn) });
-const friends = createFriends({
-  $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, openRivals, openHouse: () => story.open(),
+const way = createWay({
+  $, save, calm, show, bring, openTitle, openSettings, goTo: { rivals: openRivals, friends: (which) => friends.open(which), house: () => story.open() },
 });
+const story = createStory({
+  $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, onRoom: (goOn) => friends.welcome(goOn), openTrophies,
+});
+const friends = createFriends({
+  $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, openRivals, openHouse: () => story.open(), way,
+});
+/** The wall in Triken's room where they stand. */
+function openTrophies(back = openTitle) { way.openRoom({ on: 1, back }); }
 
 // ---- Words -----------------------------------------------------------------
 
@@ -144,6 +153,7 @@ function show(name) {
   if (name !== "match") table.stop();
   if (name !== "puzzle") puzzle.stop();
   if (name !== "house") story.leaveHouse();
+  if (name !== "run") way.stop();
 }
 
 function openTitle() {
@@ -157,8 +167,14 @@ function openTitle() {
   $("rivalsButton").hidden = !kept;
   const news = friends.news();
   $("friendsCard").hidden = !news.any;
+  $("roadCard").classList.toggle("wide", !news.any); // Alone in its row it is as wide as the two above it.
+  $("title").querySelector(".menu").dataset.cards = news.any ? 4 : 3;
   $("friendsButton").textContent = news.begun ? TEXT.title.resume : TEXT.title.begin;
   $("friendsNews").textContent = news.newest ? TEXT.friends.came(news.newest) : TEXT.friends.news(news.photos, SETS.length);
+  const home = way.progress();
+  $("roadNews").textContent = TEXT.title.gifts(home.gifts, home.all);
+  $("roomButton").classList.toggle("news", home.news);
+  $("roomButton").setAttribute("aria-label", home.news ? `${TEXT.room.title}（${TEXT.title.news}）` : TEXT.room.title);
   $("forgetful").hidden = save.lasting;
   forgetful(); // Now it has been said.
 }
@@ -173,6 +189,8 @@ $("playButton").onclick = () => {
 $("rivalsButton").onclick = openRivals;
 $("storyButton").onclick = () => story.open();
 $("friendsButton").onclick = () => friends.open();
+$("roadButton").onclick = () => way.open();
+$("roomButton").onclick = () => way.openRoom();
 // The whole card is there to be tapped, not only the button on it.
 for (const card of document.querySelectorAll(".mode"))
   card.onclick = (event) => { if (!event.target.closest("button")) card.querySelector("button").click(); };
@@ -399,6 +417,7 @@ function drawEnding() {
 }
 // The celebration is not interrupted: the last of the friends waits for its end.
 $("endingClose").onclick = () => friends.welcome(openTitle);
+$("endingRoom").onclick = () => friends.welcome(openTrophies);
 
 // ---- Dialogs ----------------------------------------------------------------------------
 
@@ -533,7 +552,7 @@ document.addEventListener("keydown", (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   if (document.querySelector("dialog[open]")) return;
   const { screen } = document.body.dataset;
-  const rink = { match: table, puzzle: puzzle.table }[screen], place = { house: story, friends }[screen];
+  const rink = { match: table, puzzle: puzzle.table }[screen], place = { house: story, friends, run: way }[screen];
   // Otherwise the same key press closes the panel that it has just opened.
   if (event.key === "Escape" && (rink || place)) event.preventDefault();
   if (event.key === "Escape") place?.back();
@@ -573,6 +592,7 @@ async function start() {
   await pictures(players(rivalById(nextMatch(save.wins).rival), SECOND));
   await friends.warm();
   await pictures(moods(YOU));
+  await way.warm();
   // Whoever turns the phone finds everything there, too.
   await pictures(art(scenery("title", true), scenery("world", true)));
 }

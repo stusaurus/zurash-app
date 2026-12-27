@@ -7,9 +7,12 @@ import {fileURLToPath} from 'node:url';
 const DEFAULT_ROOT=fileURLToPath(new URL('../',import.meta.url));
 const STATIC_DIRECTORIES=['src','assets','data'];
 const REQUIRED=[
- 'index.html','game.css','house.css','friends.css','src/game/main.js','src/cpu-worker.js',
+ 'index.html','game.css','house.css','friends.css','run.css','src/game/main.js','src/cpu-worker.js',
  'src/game/story.js','src/game/friends.js','src/puzzle/house.js','src/house-scenes.js',
  'data/friends/friends-v1.json','assets/game/photo-all.webp','assets/game/photo-ice.webp',
+ 'src/game/way.js','src/run/run.js','src/run/room-view.js',
+ 'assets/run/glide.webp','assets/run/room.webp','assets/run/wall.webp',
+ 'assets/run/cup-house.webp','assets/run/heart.svg',
  'assets/game/rink.webp','assets/game/rinks/rink-4x4.webp',
  'assets/game/logo.webp','assets/game/title-tall.webp','assets/game/title-wide.webp',
  'assets/game/world-tall.webp','assets/game/world-wide.webp',
