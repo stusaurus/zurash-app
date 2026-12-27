@@ -723,6 +723,76 @@ test("what one is told only once is said again when something more important bro
   expect((await hud(page)).words).toBe("星を ためると また できるよ！");
 });
 
+test("a new record that could be read already is not said again after the large letters", async ({ page }) => {
+  await openFar(page, { rushed: true, flag: 200 });
+  await skateTo(page, 199.4);
+  await page.evaluate(() => { window.run.state.z = 201.2; window.run.step(1 / 60, false); });
+  expect((await hud(page)).words).toBe("新記録！");
+  await pause(page, 0.9); // It stays for 1.3 seconds.
+  await ignite(page);
+  await pause(page, 1.4);
+  await expect(page.locator("#shout")).toHaveClass(/off/);
+  await expect(page.locator("#streak")).not.toHaveClass(/on/);
+});
+
+test("「あと少しで」 goes as soon as one is there", async ({ page }) => {
+  await openFar(page, { rushed: true, flag: 300 });
+  await skateTo(page, 269);
+  await page.evaluate(() => { window.run.state.z = 299.2; window.run.step(1 / 60, false); }); // It had to wait until now.
+  expect((await hud(page)).words).toBe("あと少しで 旗だ！");
+  await page.evaluate(() => { for (let i = 0; i < 16; i++) { window.run.state.z = 300; window.run.step(1 / 60, false); } });
+  await expect(page.locator("#far span b")).toHaveText("300");
+  await expect(page.locator("#streak")).not.toHaveClass(/on(?!.*off)/);
+});
+
+test("a new record that a lesson breaks into is said after it", async ({ page }) => {
+  await openFar(page, { rushed: true, ball: false, flag: 200 });
+  await skateTo(page, 199.4);
+  await page.evaluate(() => {
+    const { run } = window, { state } = run;
+    state.z = 201.2;
+    run.step(1 / 60, false);
+    const row = Math.floor(state.z) + 4;
+    state.course.balls.length = state.balls.length = 0;
+    state.course.balls.push({ row, lane: state.lane, side: 1 });
+    state.balls.push({ x: 7, speed: 0, gone: false });
+    for (let i = 0; i < 40 && q("#lesson").hidden; i++) { Object.assign(state, { dir: 0, y: 0, down: 0 }); run.step(1 / 60, false); }
+  });
+  await expect(page.locator("#lesson")).toBeVisible();
+  await page.evaluate(() => { for (let i = 0; i < 9; i++) window.run.step(1 / 60, false); }); // Some three seconds: time goes twenty times more slowly.
+  await page.evaluate(() => { window.run.ask(0); });
+  await pause(page, 0.2);
+  await expect(page.locator("#streak")).toHaveClass(/on/);
+  expect((await hud(page)).words).toBe("新記録！");
+});
+
+test("what one is told only once waits until one has been taught to leap over a snowball", async ({ page }) => {
+  await openFar(page, { ball: false });
+  await skateTo(page, 100);
+  await ignite(page);
+  await page.evaluate(() => {
+    const { run } = window, { state } = run;
+    for (let i = 0; i < 900 && state.rush; i++) run.step(1 / 60, false);
+    run.step(1 / 60, false);
+  });
+  expect((await hud(page)).words).toBe("星を ためると また できるよ！");
+  await page.evaluate(() => {
+    const { run } = window, { state } = run, row = Math.floor(state.z) + 5;
+    state.course.balls.length = state.balls.length = 0;
+    state.course.balls.push({ row, lane: state.lane, side: 1 });
+    state.balls.push({ x: 7, speed: 0, gone: false });
+    for (let i = 0; i < 120 && q("#lesson").hidden; i++) { Object.assign(state, { dir: 0, y: 0, down: 0 }); run.step(1 / 60, false); }
+  });
+  await expect(page.locator("#lesson")).toBeVisible();
+  await page.evaluate(() => { for (let i = 0; i < 9; i++) window.run.step(1 / 60, false); }); // Some three seconds: time goes twenty times more slowly.
+  await expect(page.locator("#streak")).not.toHaveClass(/on/);
+  await page.evaluate(() => { window.run.ask(0); });
+  await pause(page, 0.2);
+  await expect(page.locator("#lesson")).toBeHidden();
+  await expect(page.locator("#streak")).toHaveClass(/on/);
+  expect((await hud(page)).words).toBe("星を ためると また できるよ！");
+});
+
 test("the menu shows as many stars as are kept, also those that were still on their way", async ({ page }) => {
   await openFar(page, { rushed: true });
   await skateTo(page, 20);

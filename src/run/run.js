@@ -79,7 +79,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
       sound.play("spent");
       scene.part(more.friends);
       fill();
-      if (taught) cheer(words.oncemore, "enough", 2, { holds: 2.2, once: true }); // The first one ever: now it can be told how one gets the next.
+      if (taught) cheer(words.oncemore, "enough", 2, { holds: 2.2, fits: () => !run.rush, once: true }); // The first one ever: now it can be told how one gets the next.
       else if (smashed > 2) cheer(words.smashed(smashed), "enough", 2, { holds: 1.1 });
       taught = false;
     } else if (name === "missed") fill();
@@ -127,18 +127,24 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   }
   /** Again, because it could not be read to its end; it has been heard already. */
   const anew = (one) => ({ ...one, heard: one.until ? null : one.heard, until: 0, old: clock + 2.8 });
+  /** Something else takes its place: what matters most, or is told only once, comes again if hardly half of it could be read. */
+  function yielding() {
+    if ((now?.once || now?.weight > 2) && now.until - clock > now.holds / 2) queue.push(anew(now));
+    now = null;
+  }
   /** With every picture: what is there goes when its time is over, and of all that waits the most important comes. */
   function speak() {
     const loud = clock < shouting || (far && lesson);
     if (shouting && clock >= shouting - AWAY) $("shout").classList.add("off");
     $("hud").classList.toggle("shouting", clock < shouting);
+    if (now && !now.fits()) now.until = Math.min(now.until, clock + AWAY); // No longer true.
     if (now && clock >= now.until - AWAY) $("streak").classList.add("off");
     if (now && clock >= now.until) now = null;
     if (!queue.length) return;
     queue = queue.filter(({ old, fits }) => clock < old && fits()).sort((a, b) => b.weight - a.weight);
     if (!loud && queue.length && queue[0].weight > (now?.weight || -1)) {
       const one = queue.shift();
-      if (now?.once && now.until - clock > now.holds / 2) queue.push(anew(now));
+      yielding();
       now = { ...one, until: clock + one.holds };
       $("streak").innerHTML = lines(one.said);
       $("streak").style.setProperty("--swell", one.said.replaceAll("|", "").length > 11 ? 1.03 : 1.12); // Long words have no room to swell.
@@ -224,7 +230,8 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     scene.ignite(run);
     smashed = 0;
     if (!calm()) { hold = 0.16; slow = 0.3; }
-    const kept = [now, ...queue].filter((one) => one?.weight > 2).map(anew); // A new record in that very moment is said afterwards.
+    yielding();
+    const kept = queue.filter(({ weight }) => weight > 2).map(anew); // A new record in that very moment is said afterwards.
     hush();
     queue = kept;
     $("shout").classList.remove("off");
@@ -414,7 +421,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
       $("lesson").lastElementChild.textContent = (mouse.matches ? words.byKey : words.lesson)[first.what ? first.way : "over"];
       show(true);
       $("streak").classList.remove("on");
-      now = null;
+      yielding();
     }
     if (lesson && (lesson.left -= dt) <= 0) learnt();
     slow += ((lesson ? 0.05 : soaring() ? 0.6 : 1) - slow) * Math.min(1, dt * (lesson ? 14 : 8));
