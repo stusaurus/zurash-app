@@ -318,7 +318,7 @@ export const TEXT = breakable({
     lead: "家まで、|すべって|かえろう",
     begin: "はじめる",
     far: "どこまでも",
-    farNews: (metres) => (metres ? `${metres}m` : "どこまで すべれるかな？"),
+    farNews: (metres, level) => (metres ? `${metres}m・レベル${level}` : "どこまで すべれるかな？"),
     keys: ["当たるまで、すべりつづける", "とびこえる"],
     star: "星",
     metres: "m",
@@ -335,6 +335,12 @@ export const TEXT = breakable({
     record: "新記録！",
     faster: "はやくなるよ！",
     nearFlag: "あと少しで 旗だ！",
+    /** What happens when enough stars are gathered there. */
+    rush: "ズラッシュ！",
+    fill: "星を ためよう！",
+    dare: "ぜんぶ こわせるよ！",
+    came: (names) => `${names.join("と ")}が 来た！`,
+    smashed: (n) => `${n}こ こわした！`,
     lesson: { left: "左へスワイプ", right: "右へスワイプ", up: "上へスワイプ", over: "上へスワイプで、とびこえる" },
     byKey: { left: "← キー", right: "→ キー", up: "↑ キーで、とびこえる", over: "↑ キーで、とびこえる" },
     /** At home. */
@@ -354,6 +360,22 @@ export const TEXT = breakable({
     farther: (n) => `いままでより|${n}m|遠い！`,
     same: "旗と|おなじところ！",
     short: (n, near) => `${near ? "おしい！ " : ""}旗まで|あと${n}m`,
+    got: "とった星",
+    level: (n) => `レベル${n}`,
+    levelUp: (n) => `レベル${n}に|なった！`,
+    left: (n) => `つぎの|レベルまで|あと${n}こ`,
+    top: "いちばん上の|レベルだよ！",
+    gain: (n, what) => `レベル${n}で|${what}`,
+    /** What the next level brings to 「ズラッシュ！」, and what a new one has brought. */
+    soon: {
+      longer: "「ズラッシュ！」|+1秒", draws: "星を|すいよせる", friend: "なかまが来る",
+      longest: "「ズラッシュ！」|+1秒", friends: "なかまが|2人来る", first: "はじめから|「ズラッシュ！」",
+    },
+    now: {
+      longer: "「ズラッシュ！」が|長くなった！", draws: "まわりの|星を|すいよせるよ！", friend: "なかまが|いっしょに|滑るよ！",
+      longest: "「ズラッシュ！」が|もっと|長くなった！", friends: "なかまが|2人|来るよ！", first: "はじめから|「ズラッシュ！」だ！",
+    },
+    invite: "対戦で|勝つと|なかまが|来るよ",
     back: "はじめの画面へ",
   },
 

@@ -133,6 +133,43 @@ export const RECIPES = {
     hiss(c, out, t + 0.4, { filter: "highpass", sweep: [2200, 6400], peak: 0.2, attack: 0.02, hold: 0.05, fall: 0.5 });
     [0, 4, 7, 12, 16, 19, 24, 28].forEach((note, i) => bell(c, out, t + 0.42 + i * 0.055, hertz(note + 12), 0.17, 0.9));
   },
+  /** 「ズラッシュ！」 begins: the air is drawn in, and then it goes off. */
+  ignite(c, out, t) {
+    hiss(c, out, t, { sweep: [300, 5200], q: 0.9, attack: 0.16, fall: 0.05, peak: 0.5 });
+    tone(c, out, t, { from: 190, to: 1150, glide: 0.2, type: "sawtooth", peak: 0.11, attack: 0.05, hold: 0.12, fall: 0.05 });
+    const go = t + 0.2;
+    tone(c, out, go, { from: 170, to: 34, glide: 0.3, peak: 1.4, attack: 0.003, hold: 0.06, fall: 0.5 });
+    hiss(c, out, go, { filter: "lowpass", sweep: [6400, 900, 300], peak: 0.9, attack: 0.003, hold: 0.05, fall: 0.7 });
+    for (const note of [0, 7, 12, 16]) for (const off of [-3, 3]) {
+      tone(c, out, go, { from: hertz(note) * 2 ** (off / 1200), type: "sawtooth", peak: 0.07, attack: 0.006, hold: 0.14, fall: 0.5 });
+      tone(c, out, go + 0.17, { from: hertz(note + 5) * 2 ** (off / 1200), type: "sawtooth", peak: 0.06, attack: 0.006, hold: 0.2, fall: 0.6 });
+    }
+    [12, 16, 19, 24, 28, 31, 36].forEach((note, i) => bell(c, out, go + 0.06 + i * 0.045, hertz(note + 12), 0.14, 0.7));
+  },
+  /** Straight through it. nth: the how manyth thing this time: each is a little higher. on: more of the same block. */
+  smash(c, out, t, nth = 1, on = false) {
+    if (on) return hiss(c, out, t, { filter: "bandpass", sweep: [2600, 1100], q: 0.7, peak: 0.34, attack: 0.002, fall: 0.07 });
+    const note = [0, 2, 4, 7, 9][(nth - 1) % 5] + 12 * Math.min(2, Math.floor((nth - 1) / 5));
+    tone(c, out, t, { from: 210, to: 58, glide: 0.09, peak: 0.95, attack: 0.002, fall: 0.16 });
+    hiss(c, out, t, { filter: "highpass", sweep: [1800, 4600], peak: 0.4, attack: 0.002, hold: 0.01, fall: 0.14 });
+    [0, 0.035, 0.08].forEach((d, i) => bell(c, out, t + d, 2300 + ((nth * 419 + i * 737) % 1700), 0.08, 0.12));
+    bell(c, out, t + 0.01, hertz(note + 12), 0.22, 0.34);
+    bell(c, out, t + 0.05, hertz(note + 19), 0.1, 0.3);
+  },
+  /** It is about to end. */
+  fading(c, out, t) {
+    [0, 0.3, 0.6].forEach((d, i) => tone(c, out, t + d, { from: hertz(19 - i * 3), type: "square", peak: 0.14, attack: 0.004, hold: 0.05, fall: 0.07 }));
+  },
+  /** It is over. */
+  spent(c, out, t) {
+    hiss(c, out, t, { sweep: [2600, 300], q: 0.8, attack: 0.02, hold: 0.05, fall: 0.45, peak: 0.42 });
+    tone(c, out, t, { from: 620, to: 170, glide: 0.4, type: "triangle", peak: 0.2, attack: 0.01, hold: 0.2, fall: 0.22 });
+  },
+  /** A friend comes along. */
+  friend(c, out, t) {
+    [[0, 520, 780], [0.12, 700, 1180]].forEach(([d, from, to]) => tone(c, out, t + d, { from, to, glide: 0.07, type: "triangle", peak: 0.3, attack: 0.008, hold: 0.03, fall: 0.09 }));
+    bell(c, out, t + 0.22, hertz(31), 0.12, 0.4);
+  },
   /** Up the ramp. */
   ramp(c, out, t) {
     hiss(c, out, t, { sweep: [700, 2600], q: 1.1, attack: 0.03, hold: 0.16, fall: 0.12, peak: 0.42 });
@@ -191,11 +228,20 @@ const TUNE = `
 const CHORDS = ["C", "Am", "F", "G", "C", "Em", "FG", "C", "Am", "F", "C", "G", "Am", "F", "G", "G"].map((name) => (name === "FG" ? ["F", "G"] : [name, name]));
 const THREE = { C: [0, 4, 7], Am: [-3, 0, 4], F: [-7, -3, 0], G: [-5, -1, 2], Em: [-8, -5, -1] };
 export const EIGHTHS = TUNE.length * 8;
-/** One eighth of the tune. near: 0 at the start of the road to 1 at its end; the nearer home, the more play along. */
-export function playEighth(context, out, at, nth, near, lasts) {
+/**
+ * One eighth of the tune. near: 0 at the start of the road to 1 at its end; the nearer home, the more play along.
+ * mighty: as long as nothing can stop Triken, everybody plays, and somebody beats the drum.
+ */
+export function playEighth(context, out, at, nth, near, lasts, mighty = false) {
   const bar = Math.floor(nth / 8) % 16, beat = nth % 8;
   const chord = THREE[CHORDS[bar][beat < 4 ? 0 : 1]];
   const sign = TUNE[bar][beat];
+  if (mighty) {
+    near = 1;
+    if (beat % 2 === 0) tone(context, out, at, { from: 150, to: 44, glide: 0.08, peak: 0.55, attack: 0.002, fall: 0.15 });
+    else hiss(context, out, at, { filter: "highpass", sweep: [2600, 5200], peak: beat % 4 === 3 ? 0.16 : 0.08, attack: 0.002, fall: 0.09 });
+    for (const note of beat % 2 ? [chord[2]] : chord) tone(context, out, at, { from: hertz(note), type: "sawtooth", peak: 0.026, attack: 0.004, hold: lasts * 0.4, fall: 0.06 });
+  }
   if (sign !== ".") {
     const note = SCALE[sign.toUpperCase()] + (sign === sign.toLowerCase() ? 24 : 12);
     bell(context, out, at, hertz(note), 0.1, 0.34);
@@ -211,14 +257,14 @@ export function playEighth(context, out, at, nth, near, lasts) {
   if (near > 0.45 && beat % 4 === 0) tone(context, out, at, { from: 120, to: 48, glide: 0.07, peak: 0.2, fall: 0.12 });
 }
 /** Seconds for an eighth: the nearer home, the quicker. */
-export const eighth = (near) => 30 / (136 + 24 * near);
+export const eighth = (near, mighty = false) => 30 / ((136 + 24 * near) * (mighty ? 1.18 : 1));
 
 /** awake: whether somebody is there at all, on the way or in the room. */
 export function createSound({ enabled = () => true, awake = () => true } = {}) {
   const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
   let context = null, output = null, speaker = null, band = null, bed = null, woken = -Infinity;
   let next = 0, nth = 0;
-  const heard = { wind: 0, blade: 0, tune: 0, all: 0 };
+  const heard = { wind: 0, blade: 0, tune: 0, mighty: false, all: 0 };
 
   /** Must first run inside a tap or key press; browsers stay silent before. */
   function unlock() {
@@ -251,18 +297,18 @@ export function createSound({ enabled = () => true, awake = () => true } = {}) {
     if (context.state !== "running" && performance.now() - woken > 400) return;
     try { RECIPES[name](context, output, context.currentTime + 0.005, ...options); } catch { /* see unlock */ }
   }
-  /** Goes along with every picture. near: how much of the road is done; tune: how loud the tune is, 0 when there is none. */
-  function follow({ near = 0, tune = 0, ...skates }) {
+  /** Goes along with every picture. near: how much of the road is done; tune: how loud the tune is, 0 when there is none; mighty: as in playEighth. */
+  function follow({ near = 0, tune = 0, mighty = false, ...skates }) {
     if (!context || context.state !== "running") return;
     try {
       const now = context.currentTime;
-      Object.assign(heard, bed(skates, now), { tune });
+      Object.assign(heard, bed(skates, now), { tune, mighty });
       band.gain.setTargetAtTime(tune, now, 0.06);
       if (!tune || !enabled()) { next = 0; return; }
       if (next < now) next = now + 0.05;
       while (next < now + 0.2) {
-        const lasts = eighth(near);
-        playEighth(context, band, next, nth++, near, lasts);
+        const lasts = eighth(near, mighty);
+        playEighth(context, band, next, nth++, near, lasts, mighty);
         next += lasts;
       }
     } catch { /* see unlock */ }

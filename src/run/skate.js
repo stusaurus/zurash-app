@@ -15,6 +15,15 @@ export const SCATTERED = 10; // So many stars fly away with every fall.
 export const LIVES = 2; // On the road without end: with the second bump it is over.
 const RESPITE = 1.3; // So many seconds after getting up nothing costs a life.
 
+/**
+ * 「ズラッシュ！」, on the road without end only: once so many stars are gathered, everything in front breaks and turns into
+ * stars. first, more, most: how many stars it takes, and how many more the next time. missed: what a star that is missed
+ * takes away again. stars, row: what a thing brings that breaks, and every further row of a long block.
+ * faster: how much. fading: so many seconds before its end one is told.
+ */
+export const RUSH = { first: 25, more: 15, most: 100, missed: 0.5, stars: 5, row: 1, faster: 1.35, fading: 1 };
+const FRIEND = { follow: 14, hop: 0.42, high: 1.5 };
+
 /** Snowballs wait beside the road, and roll across it when one comes near. "ahead": so many rows before. */
 export const BALL = { size: 0.52, ahead: 17, wait: 4.4, end: 6.5, top: 0.62 };
 
@@ -29,8 +38,8 @@ export function flightAt({ ramp }, z) {
   return way >= 1 ? 0 : RAMP.high * (1 - way) + 4 * FLIGHT.high * way * (1 - way);
 }
 
-/** The stars one has just now: those that were taken, without those that were scattered. */
-export const starsOf = (run) => run.taken.size - run.lost;
+/** The stars one has just now: those that were taken and those that things turned into, without those that were scattered. */
+export const starsOf = (run) => run.taken.size - run.lost + run.won;
 /** How much more quickly everything goes on: the same all along a road, but on the one without end more and more. */
 export const tempoOf = ({ course, z }) => course.tempoAt?.(z) ?? course.tempo;
 const waiting = ({ side }) => ({ x: 2 + side * BALL.wait, speed: 0, gone: false });
@@ -41,6 +50,9 @@ export const begin = (course) => ({
   lives: course.lives ?? Infinity, safe: 0, // Until then nothing costs a life.
   balls: course.balls.map(waiting),
   flight: null, above: 0, // "ramp", "air" or "over"; and how far above the way one still is from a leap
+  waits: false, // As long as somebody is still being taught it does not begin.
+  gauge: 0, need: RUSH.first, rush: 0, rushes: 0, won: 0, // rush: so many seconds of it are left.
+  friends: [], // Who comes along: { who, x, side, y, hop }, from the left to the right.
 });
 
 const key = (lane, row) => row * LANES + lane;
@@ -72,7 +84,9 @@ export function tick(run, tell = () => {}) {
     }
   } else {
     const wanted = SLOWEST + BY_ROAD * Math.min(1, run.z / (course.warm ?? course.ramp ?? course.length)) + BY_STARS * Math.min(1, run.pace / (course.steady || 1));
-    run.speed += (wanted - run.speed) * Math.min(1, 2.6 * dt);
+    // Before its end it is as slow as usual again: nobody is let go in the middle of a dash.
+    if (run.rush > RUSH.fading) run.speed += (wanted * RUSH.faster - run.speed) * Math.min(1, 5 * dt);
+    else run.speed += (wanted - run.speed) * Math.min(1, (run.rush > 0 ? 4 : 2.6) * dt);
   }
   const before = run.z;
   run.z += run.speed * dt;
@@ -128,11 +142,14 @@ export function tick(run, tell = () => {}) {
     run.x = Math.abs(gap) < 0.01 ? run.lane : run.x + gap * Math.min(1, 26 * dt);
   }
 
+  if (course.rush) rush(run, tell, dt);
   roll(run, dt, tell);
 
   // Into something: what was hit breaks, stars are scattered or a life is lost, and it goes on.
   const row = Math.floor(run.z + NOSE);
-  if (!run.dir && run.down <= 0 && wallAt(run, run.lane, row)) {
+  if (run.rush > 0) {
+    if (!run.dir) plough(run, run.lane, tell);
+  } else if (!run.dir && run.down <= 0 && wallAt(run, run.lane, row)) {
     const gone = [];
     for (let r = row; wallAt(run, run.lane, r); r++) gone.push(r);
     for (const r of gone) run.broken.add(key(run.lane, r));
@@ -141,9 +158,10 @@ export function tick(run, tell = () => {}) {
   const middle = Math.floor(run.z - 0.5);
   if (middle !== Math.floor(before - 0.5)) {
     const lane = Math.round(run.x);
-    if (course.fences.has(key(lane, middle)) && run.y < LOW && run.down <= 0) {
+    if (course.fences.has(key(lane, middle)) && !run.broken.has(key(lane, middle)) && run.y < LOW && run.down <= 0) {
       run.broken.add(key(lane, middle));
-      bump(run, tell, "fence", [middle]);
+      if (run.rush > 0) smash(run, tell, "fence", lane, middle, RUSH.stars);
+      else bump(run, tell, "fence", [middle]);
     }
   }
 
@@ -151,13 +169,18 @@ export function tick(run, tell = () => {}) {
   for (; run.passed < course.stars.length && course.stars[run.passed].row + 0.5 < run.z - 0.6; run.passed++) {
     if (run.taken.has(run.passed)) continue;
     run.streak = 0;
+    run.gauge = Math.max(0, run.gauge - RUSH.missed);
     tell("missed", { star: run.passed });
   }
   for (let i = run.passed; i < course.stars.length && course.stars[i].row < run.z + 0.6; i++) {
     const { lane, row: r, high, air } = course.stars[i];
-    if (run.taken.has(i) || Math.abs(r + 0.5 - run.z) > 0.6 || (!air && Math.abs(run.x - lane) > 0.62)) continue;
-    if (air ? run.flight !== "air" : high ? run.y < 0.22 : run.y > 0.62) continue;
+    if (run.taken.has(i) || Math.abs(r + 0.5 - run.z) > 0.6) continue;
+    if (!(run.rush > 0 && course.rush.draws)) {
+      if (!air && Math.abs(run.x - lane) > 0.62) continue;
+      if (air ? run.flight !== "air" : high ? run.y < 0.22 : run.y > 0.62) continue;
+    }
     run.taken.add(i);
+    if (course.rush && !run.rush) run.gauge++;
     if (!air) run.pace = Math.min(run.taken.size, course.steady || 1, run.pace + 2); // What a fall has taken comes back twice as quickly.
     run.best = Math.max(run.best, ++run.streak);
     tell("star", { star: i, nth: run.streak });
@@ -184,9 +207,16 @@ function roll(run, dt, tell) {
       ball.gone = true;
       return tell("burst", { ball: i, x: ball.x, row, far: true });
     }
-    if (Math.abs(away) > 0.5 || Math.abs(ball.x - run.x) > BALL.size + 0.24 || run.y > BALL.top) return;
+    if (Math.abs(away) > 0.5) return;
+    const friend = run.friends.find(({ x }) => Math.abs(ball.x - x) <= BALL.size + 0.24);
+    if (friend) {
+      ball.gone = true;
+      return smash(run, tell, "ball", Math.round(friend.x), row, RUSH.stars, { x: ball.x, who: friend.who });
+    }
+    if (Math.abs(ball.x - run.x) > BALL.size + 0.24 || run.y > BALL.top) return;
     ball.gone = true;
-    if (run.down > 0 || run.flight) tell("burst", { ball: i, x: ball.x, row });
+    if (run.rush > 0) smash(run, tell, "ball", run.lane, row, RUSH.stars, { x: ball.x });
+    else if (run.down > 0 || run.flight) tell("burst", { ball: i, x: ball.x, row });
     else bump(run, tell, "ball", [row], { x: ball.x });
   });
 }
@@ -222,11 +252,11 @@ function halt(run, tell) {
   tell("stop", { dir, hard: side });
 }
 function bump(run, tell, what, rows, more = {}) {
-  if (run.time < run.safe) return tell("smash", { what, lane: run.lane, rows, ...more });
+  if (run.time < run.safe) return tell("smash", { what, lane: run.lane, rows, won: 0, ...more });
   run.down = SITTING[what];
   run.speed = what === "wall" ? -2.4 : 2.6;
   run.pace = Math.floor(run.pace / 2);
-  run.dir = run.streak = 0;
+  run.dir = run.streak = run.gauge = 0;
   run.wish = null;
   run.bumps++;
   run.lives--;
@@ -236,4 +266,77 @@ function bump(run, tell, what, rows, more = {}) {
   if (run.lives > 0) return;
   run.over = run.done = true;
   tell("over");
+}
+
+// ---- 「ズラッシュ！」 ----------------------------------------------------------------------------------------------
+
+/** What breaks now turns into stars. who: the friend who has broken it. */
+function smash(run, tell, what, lane, row, won, more = {}) {
+  run.won += won;
+  tell("smash", { what, lane, rows: [row], won, ...more });
+}
+/** Through whatever stands in this lane, row by row. */
+function plough(run, lane, tell, more) {
+  const row = Math.floor(run.z + NOSE), at = key(lane, row);
+  if (!wallAt(run, lane, row)) return;
+  run.broken.add(at);
+  const on = run.broken.has(at - LANES) && run.course.walls.has(at - LANES); // One long block is one thing: its first row brings the most.
+  smash(run, tell, "wall", lane, row, on ? RUSH.row : RUSH.stars, { on, ...more });
+}
+
+function rush(run, tell, dt) {
+  const { rush: power } = run.course;
+  if (run.rush > 0) {
+    const before = run.rush;
+    run.rush = Math.max(0, run.rush - TICK);
+    if (before > RUSH.fading && run.rush <= RUSH.fading) tell("fading");
+    if (!run.rush) {
+      run.safe = run.time + RESPITE; // What stands right behind its end costs nothing.
+      const { friends } = run;
+      run.gauge = 0;
+      run.friends = [];
+      return tell("spent", { friends });
+    }
+  } else {
+    const early = power.first && !run.rushes;
+    if (run.down > 0 || run.waits || (!early && run.gauge < run.need)) return;
+    if (early) run.rushes = 1;
+    else run.need = Math.min(RUSH.most, RUSH.first + RUSH.more * (++run.rushes - (power.first ? 1 : 0)));
+    run.rush = power.seconds;
+    run.friends = company(run, power);
+    tell("rush", { friends: run.friends.map(({ who }) => who) });
+  }
+  accompany(run, tell, dt);
+}
+
+/** Those who come along this time. */
+function company({ course, x }, { many, friends }) {
+  const random = course.random ?? Math.random, there = [...friends], come = [];
+  while (come.length < many && there.length) come.push(...there.splice(Math.floor(random() * there.length), 1));
+  const sides = come.length > 1 ? [-1, 1] : [random() < 0.5 ? -1 : 1];
+  return come.map((who, i) => ({ who, side: sides[i], x: x + sides[i], y: 0, hop: 0, age: 0 }));
+}
+/** They keep beside Triken. At the edge of the ice there is no room on one side: whoever is there leaps over to the other. */
+function accompany(run, tell, dt) {
+  const { friends } = run, edge = run.x > LANES - 1.5 ? 1 : run.x < 0.5 ? -1 : 0;
+  friends.forEach((one, i) => {
+    let side = friends.length > 1 ? (i ? 1 : -1) : one.side;
+    if (friends.length > 1 && edge) side = edge > 0 ? i - 2 : i + 1; // Both on one side, in the same order.
+    else if (side === edge) side = -edge;
+    if (Math.sign(side) !== Math.sign(one.side)) one.hop = FRIEND.hop;
+    one.side = side;
+    const to = Math.min(LANES - 1, Math.max(0, run.x + side));
+    one.x += (to - one.x) * Math.min(1, FRIEND.follow * dt);
+    one.hop = Math.max(0, one.hop - dt);
+    one.age += TICK;
+    const way = one.hop / FRIEND.hop;
+    one.y = 4 * FRIEND.high * way * (1 - way);
+    const lane = Math.round(one.x), more = { who: one.who };
+    plough(run, lane, tell, more);
+    const middle = Math.floor(run.z - 0.5), at = key(lane, middle);
+    if (run.course.fences.has(at) && !run.broken.has(at)) {
+      run.broken.add(at);
+      smash(run, tell, "fence", lane, middle, RUSH.stars, more);
+    }
+  });
 }

@@ -5,8 +5,9 @@ import test from "node:test";
 import { EASY, PIECES, ROADS, STEP, build, endless, grow } from "../src/run/course.js";
 import { GIFTS, goalOf, needs, reached } from "../src/run/gifts.js";
 import { blank, joined, understood, written } from "../src/run/record.js";
+import { LEVELS, levelOf, powers, progress } from "../src/run/rush.js";
 import { LAMPS, OWN, SIZE, SPOTS, THINGS, TROPHIES, WALLS, above, away, owned, photosWith, pictureFor, put, tidy, touch, unseen, waiting, whereIs } from "../src/run/room.js";
-import { BALL, LANES, LIVES, ask, begin, flightAt, starsOf, tempoOf, tick } from "../src/run/skate.js";
+import { BALL, LANES, LIVES, RUSH, ask, begin, flightAt, starsOf, tempoOf, tick } from "../src/run/skate.js";
 import { comfortable, holds, perfect, somebody, through, wander } from "../scripts/run-tune.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -392,6 +393,185 @@ test("how far does one get? Whoever is new to it less than a minute, whoever kno
   }
 });
 
+// ---- 「ズラッシュ！」 ------------------------------------------------------------------------------------------------
+
+/** A road with two lives and with the power of this level; full: only so many stars are missing before it begins. */
+const mighty = (rows, { level = 1, friends = [], missing = 0 } = {}) => {
+  const run = begin(Object.assign(road(rows), { lives: LIVES, rush: powers(level, friends) }));
+  run.gauge = run.need - missing;
+  return run;
+};
+const all = (run, seconds = 30, till = () => false) => {
+  const told = [];
+  while (!run.done && run.time < seconds && !till(run)) tick(run, (name, more) => told.push({ name, z: run.z, time: run.time, ...more }));
+  return told;
+};
+const line = (sign, many) => Array(many).fill(sign).join(" ");
+
+test("every star fills it, one that is missed takes half a star away, and a bump all of it", () => {
+  const run = begin(Object.assign(road(`${open(20)} ===== ${open(6)} ${line("*....", 4)} ${line("..*..", 6)} ${open(4)}`), { lives: LIVES, rush: powers(1) }));
+  assert.deepEqual([run.gauge, run.need], [0, RUSH.first]);
+  all(run, 30, () => run.z > 10.5);
+  assert.equal(run.gauge, 6);
+  all(run, 30, () => run.z > 15.5);
+  assert.equal(run.gauge, 6 - 4 * RUSH.missed);
+  until(run, "bump");
+  assert.equal(run.gauge, 0);
+  // It never gets below nothing.
+  const none = begin(Object.assign(road(`${open(4)} ${line("*....", 9)} ${open(4)}`), { lives: LIVES, rush: powers(1) }));
+  all(none);
+  assert.equal(none.gauge, 0);
+  // On the three roads home there is nothing of it.
+  const home = begin(road(`${open(9)} ${line("..*..", 60)} ${open(4)}`));
+  assert.ok(!all(home).some(({ name }) => name === "rush"));
+  assert.equal(home.gauge, 0);
+});
+
+test("once it is full everything in front breaks at once, brings five stars each and costs nothing", () => {
+  for (const [what, rows] of Object.entries({ wall: "#####", fence: "=====", ball: "..o.." })) {
+    const run = mighty(`${open(60)} ${rows} ${open(30)} ..*.. ${open(4)}`, { missing: 1 }), told = all(run, 30, () => run.z > 50);
+    const names = told.map(({ name }) => name), smash = told.find(({ name }) => name === "smash");
+    assert.equal(names.filter((name) => name === "rush").length, 1, what);
+    assert.ok(!names.includes("bump"), what);
+    assert.deepEqual([smash.what, smash.won], [what, RUSH.stars]);
+    assert.deepEqual([run.lives, run.bumps, starsOf(run)], [LIVES, 0, 1 + RUSH.stars], what);
+  }
+  // Without it the same way costs a life.
+  const plain = begin(Object.assign(road(`${open(60)} ##### ${open(14)}`), { lives: LIVES, rush: powers(1) }));
+  assert.ok(all(plain).some(({ name }) => name === "bump"));
+});
+
+test("it goes ahead more quickly, for about five seconds, and then everything is as before", () => {
+  const rows = `${open(400)} ..*.. ${open(40)}`, quick = mighty(rows, { missing: 1 }), slow = mighty(rows, { missing: 9 });
+  let most = 0, usual = 0;
+  const told = all(quick, 30, () => { most = Math.max(most, quick.speed); return quick.time > 12; });
+  all(slow, 30, () => { usual = Math.max(usual, slow.speed); return slow.time > 12; });
+  assert.ok(most > usual * 1.2, `${most.toFixed(1)} against ${usual.toFixed(1)}`);
+  const at = (name) => told.find((one) => one.name === name).time;
+  assert.ok(Math.abs(at("spent") - at("rush") - LEVELS[0].seconds) < 0.02);
+  assert.ok(Math.abs(at("spent") - at("fading") - 1) < 0.02, "no warning");
+  assert.ok(Math.abs(quick.speed - slow.speed) < 0.5);
+  assert.deepEqual([quick.gauge, quick.need, quick.rush], [0, RUSH.first + RUSH.more, 0]);
+});
+
+test("every time it takes fifteen stars more, up to a hundred", () => {
+  const run = mighty(open(4000)), needs = [];
+  for (let i = 0; i < 9; i++) {
+    needs.push(run.need);
+    run.gauge = run.need;
+    all(run, 900, () => run.rush > 0);
+    all(run, 900, () => run.rush === 0);
+    run.done = false;
+  }
+  assert.deepEqual(needs, [25, 40, 55, 70, 85, 100, 100, 100, 100]);
+});
+
+test("a slide goes on until something stops it, as ever, and a block beside one stays where it is", () => {
+  const run = mighty(`${line("...#.", 30)} ${open(3)}`);
+  all(run, 9, () => run.z > 6);
+  assert.ok(run.rush > 0);
+  ask(run, -1);
+  all(run, 9, () => run.z > 14);
+  assert.equal(run.lane, 0);
+  ask(run, 1);
+  all(run, 9, () => run.z > 22);
+  assert.equal(run.lane, 2);
+});
+
+test("when it is over nothing costs a life for a moment, wherever that is", () => {
+  const run = mighty(open(300));
+  all(run, 30, () => run.time > 0.1 && run.rush === 0);
+  const row = Math.floor(run.z) + 6;
+  for (let lane = 0; lane < LANES; lane++) run.course.walls.add(row * LANES + lane);
+  const told = all(run, 30, () => run.z > row + 3);
+  assert.deepEqual(told.map(({ name }) => name), ["smash"]);
+  assert.equal(told[0].won, 0); // Only the power itself turns things into stars.
+  assert.equal(run.lives, LIVES);
+});
+
+test("seven levels, each of which makes it mightier, and none of which takes anything away", () => {
+  assert.equal(LEVELS.length, 7);
+  LEVELS.slice(1).forEach((level, i) => assert.ok(level.stars > LEVELS[i].stars));
+  assert.deepEqual([0, 149, 150, 599, 600, 1500, 3000, 5500, 9000, 1e6].map(levelOf), [1, 1, 2, 2, 3, 4, 5, 6, 7, 7]);
+  const some = LEVELS.map((_, i) => powers(i + 1, ["melon", "soda", "grape"]));
+  assert.deepEqual(some.map(({ seconds }) => seconds), [5, 6, 6, 6, 7, 7, 7]);
+  assert.deepEqual(some.map(({ draws }) => draws), [false, false, true, true, true, true, true]);
+  assert.deepEqual(some.map(({ many }) => many), [0, 0, 0, 1, 1, 2, 2]);
+  assert.deepEqual(some.map(({ first }) => first), [false, false, false, false, false, false, true]);
+  assert.deepEqual(progress(0), { level: 1, left: 150, share: 0 });
+  assert.deepEqual(progress(375), { level: 2, left: 225, share: 0.5 });
+  assert.deepEqual(progress(9000), { level: 7, left: 0, share: 1 });
+});
+
+test("from the third level on it draws the stars of all the lanes", () => {
+  const rows = `${open(9)} ${line("*...*", 12)} ${open(14)}`;
+  for (const [level, stars] of [[2, 0], [3, 24]]) {
+    const run = mighty(rows, { level });
+    all(run, 30, () => run.z > 28);
+    assert.equal(run.taken.size, stars, `level ${level}`);
+  }
+});
+
+test("friends come along beside Triken, break what stands in their lanes, and leave again", () => {
+  const rows = `${open(40)} ##### ${open(20)} ##### ${open(16)}`;
+  const broken = (level, friends) => {
+    const run = mighty(rows, { level, friends }), lanes = [];
+    all(run, 30, () => { for (const { x } of run.friends) assert.ok(x >= 0 && x <= LANES - 1); return run.rush === 0 && run.time > 0.1; });
+    for (let lane = 0; lane < LANES; lane++) if (run.broken.has(16 * LANES + lane)) lanes.push(lane);
+    return { run, lanes, told: run.won / RUSH.stars };
+  };
+  assert.deepEqual(broken(3, ["melon"]).lanes, [2]);
+  assert.equal(broken(4, ["melon"]).lanes.length, 2);
+  assert.deepEqual(broken(6, ["melon", "soda"]).lanes, [1, 2, 3]);
+  // Nobody has lost to one yet: nobody comes. One has: only that one, even at the sixth level.
+  assert.deepEqual(broken(4, []).lanes, [2]);
+  const { run, lanes } = broken(6, ["melon"]);
+  assert.equal(lanes.length, 2);
+  assert.deepEqual(run.friends, []);
+  // Different ones, if there are any to choose from.
+  const come = new Set();
+  for (let seed = 1; seed < 40; seed++) {
+    const course = endless(dice(seed), powers(6, ["melon", "soda", "grape", "cola"])), one = begin(course);
+    one.gauge = one.need;
+    tick(one);
+    assert.equal(new Set(one.friends.map(({ who }) => who)).size, 2);
+    for (const { who } of one.friends) come.add(who);
+  }
+  assert.equal(come.size, 4);
+});
+
+test("beside Triken there is always room for them, also at the edge", () => {
+  const run = mighty(open(400), { level: 6, friends: ["melon", "soda"] });
+  let nth = 0;
+  all(run, 30, () => {
+    if (run.rush && nth++ % 50 === 0) ask(run, nth % 100 ? 1 : -1);
+    if (run.rush && !run.dir && run.x === run.lane && run.friends.every((one) => one.hop === 0)) {
+      const lanes = [run.lane, ...run.friends.map(({ x }) => Math.round(x))];
+      assert.equal(new Set(lanes).size, 3, lanes.join());
+      assert.ok(Math.max(...lanes) - Math.min(...lanes) === 2, lanes.join());
+    }
+    return run.time > 0.1 && run.rush === 0;
+  });
+});
+
+test("at the last level it begins as soon as one sets off", () => {
+  const run = begin(endless(dice(4), powers(7))), told = all(run, 30, () => run.z > 12);
+  assert.ok(told.some(({ name, z }) => name === "rush" && z < 4));
+  const other = begin(endless(dice(4), powers(6)));
+  assert.ok(!all(other, 30, () => other.z > 12).some(({ name }) => name === "rush"));
+  // And the next one takes no more stars than the first one of everybody else.
+  all(run, 30, () => run.rush === 0);
+  assert.equal(run.need, RUSH.first);
+});
+
+test("the road still comes to its end, also for the mightiest", () => {
+  const times = (hands, level) => Array.from({ length: 31 }, (_, i) => wander(endless(dice(i * 97 + 3), powers(level, ["melon", "soda", "grape", "cola"])), hands, dice(i + 5)).time).sort((a, b) => a - b);
+  const middle = (list) => list[Math.floor(list.length / 2)];
+  const first = times({ off: 0.16, lost: 0.1 }, 1), used = times({ off: 0.08, lost: 0.02 }, 7);
+  assert.ok(middle(first) > 18 && middle(first) < 60, `new to it: ${middle(first).toFixed(0)} s`);
+  assert.ok(used.at(-1) < 180, `knows it, with everything: at most ${used.at(-1).toFixed(0)} s`);
+});
+
 /** What somebody has reached: nothing, but for what is told here. */
 const won = (more = {}) => ({ gifts: new Set(), flag: 0, rivals: false, photos: [], house: false, ...more });
 
@@ -499,20 +679,20 @@ test("a room that was kept is looked through: only what one has, only where it c
 // ---- What is remembered ---------------------------------------------------------------------------------------
 
 test("the record comes back as it was written", () => {
-  const record = { ...blank(), best: [140, 0, 77], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow", "photo-all"]), room: { "fire-1": "globe", "frame-3": "photo-all" }, flag: 623, road: 2, learnt: true, ball: true };
+  const record = { ...blank(), best: [140, 0, 77], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow", "photo-all"]), room: { "fire-1": "globe", "frame-3": "photo-all" }, flag: 623, stars: 1284, level: 3, road: 2, learnt: true, ball: true };
   assert.deepEqual(understood(JSON.parse(written(record))), record);
   assert.deepEqual(understood(JSON.parse(written(blank()))), blank());
 });
 
 test("whatever lies there instead of a record does no harm", () => {
-  for (const broken of [null, undefined, 7, "x", [], {}, { best: 5, gifts: "globe", known: {}, room: [], flag: "far", road: 9, learnt: 1 }, { best: [-1, 1.5, "7"], gifts: ["moon", null], known: ["moon"], room: { "fire-1": "moon", "hook-1": "globe" }, flag: -3, road: -1 }, { best: [1e9], flag: Infinity, road: 1.5 }])
+  for (const broken of [null, undefined, 7, "x", [], {}, { best: 5, gifts: "globe", known: {}, room: [], flag: "far", road: 9, learnt: 1 }, { best: [-1, 1.5, "7"], gifts: ["moon", null], known: ["moon"], room: { "fire-1": "moon", "hook-1": "globe" }, flag: -3, stars: -9, level: 9, road: -1 }, { best: [1e9], flag: Infinity, stars: 2.5, level: 0, road: 1.5 }])
     assert.deepEqual(understood(broken), blank(), JSON.stringify(broken));
 });
 
 test("two records become one: what was won in either is there, and the room is as it was left last", () => {
-  const one = { ...blank(), best: [100, 90, 0], gifts: new Set(["globe"]), known: new Set(["globe"]), room: { "fire-1": "globe" }, flag: 300, road: 1, learnt: true };
-  const other = { ...blank(), best: [120, 80, 5], gifts: new Set(["bell"]), known: new Set(["cup-snow"]), room: { "hook-1": "bell" }, flag: 250, road: 2, ball: true };
-  const both = { best: [120, 90, 5], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow"]), flag: 300, learnt: true, ball: true };
+  const one = { ...blank(), best: [100, 90, 0], gifts: new Set(["globe"]), known: new Set(["globe"]), room: { "fire-1": "globe" }, flag: 300, stars: 700, level: 3, road: 1, learnt: true };
+  const other = { ...blank(), best: [120, 80, 5], gifts: new Set(["bell"]), known: new Set(["cup-snow"]), room: { "hook-1": "bell" }, flag: 250, stars: 910, level: 2, road: 2, ball: true };
+  const both = { best: [120, 90, 5], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow"]), flag: 300, stars: 910, level: 3, learnt: true, ball: true };
   assert.deepEqual(joined(one, other), { ...both, room: { "hook-1": "bell" }, road: 2 });
   assert.deepEqual(joined(other, one), { ...both, gifts: new Set(["bell", "globe"]), known: new Set(["cup-snow", "globe"]), room: { "fire-1": "globe" }, road: 1 });
 });

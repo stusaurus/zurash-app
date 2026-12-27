@@ -62,6 +62,7 @@ button { margin: 0; padding: 0; border: 0; background: none; font: inherit; colo
 /* On the road without end: how far one has got, and how far it still is to the flag. */
 [data-mode="far"] #goal, [data-mode="far"] #way, [data-mode="home"] :is(#lives, #far) { display: none; }
 .flag::before { content: ""; display: inline-block; width: 1.15em; height: 1.15em; margin-right: .15em; vertical-align: -.2em; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 2.5v20' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M6 3.500c5-2.500 8.500 2.200 15.500.2v10.300c-7 2-10.500-2.700-15.500-.2z' fill='%23f0651f' stroke='%23fff' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3Cpath d='M5 3v19' stroke='%238a5426' stroke-width='2.600' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+#menu { flex: none; }
 #far { flex: 1; align-self: flex-start; display: grid; justify-items: center; color: #fff; line-height: 1.1; white-space: nowrap; -webkit-text-stroke: 7px #0f3f94; paint-order: stroke fill; }
 #far > span { font-size: 22px; line-height: 46px; }
 #far b { display: inline-block; font-size: clamp(36px, 11vmin, 50px); line-height: 46px; font-variant-numeric: tabular-nums; }
@@ -70,6 +71,34 @@ button { margin: 0; padding: 0; border: 0; background: none; font: inherit; colo
 #flag.near { color: #ffe27a; animation: near .5s ease-in-out infinite alternate; }
 #flag.new { color: #ffe27a; }
 @keyframes near { 100% { transform: scale(1.14); } }
+/* 「ズラッシュ！」: the word itself is the gauge. Its letters are lit from the left to the right with every star. */
+#rush { position: relative; display: grid; margin-top: 3px; font-size: clamp(19px, 6.6vmin, 32px); line-height: 1.15; font-style: normal; letter-spacing: .02em; }
+#rush b { grid-area: 1 / 1; font-size: inherit; line-height: inherit; color: #6f96d8; -webkit-text-stroke: 6px #0a2464; }
+#rush b + b { color: #ffd640; -webkit-text-stroke-color: #a8410a; clip-path: inset(-20% calc(101% - var(--full, 0) * 101%) -20% -10%); }
+#rush.near { animation: near .32s ease-in-out infinite alternate; }
+#rush.on b + b { color: #fff6c4; -webkit-text-stroke-color: #e2620f; }
+#rush.on { filter: drop-shadow(0 0 6px #ffc94d); animation: mighty .16s linear infinite alternate; }
+@keyframes mighty { 0% { transform: scale(1.12) rotate(-1.2deg); } 100% { transform: scale(1.16) rotate(1.2deg); } }
+#rush.spilt b + b { animation: spill .75s ease-in; }
+@keyframes spill {
+  0%, 18% { clip-path: inset(-20% calc(101% - var(--was, 0) * 101%) -20% -10%); }
+  9% { transform: scale(1.12) rotate(-3deg); }
+  18% { transform: translateY(0) rotate(3deg); opacity: 1; }
+  100% { clip-path: inset(-20% calc(101% - var(--was, 0) * 101%) -20% -10%); transform: translateY(46px) rotate(10deg); opacity: 0; }
+}
+#rush.fading b + b { animation: blink .2s steps(2, jump-none) infinite; }
+@keyframes blink { 100% { opacity: .25; } }
+/* It begins: the name of the game comes at us, stands for a moment and flies on. */
+#shout { position: absolute; left: 50%; top: calc(max(27%, 132px + var(--safe-t)) - min(43vw, 230px) * .327); width: min(86vw, 460px); margin-left: calc(min(86vw, 460px) / -2); opacity: 0; pointer-events: none; filter: drop-shadow(0 0 18px #ffd45e) drop-shadow(0 6px 5px #07134c99); }
+#shout.on { animation: shout 1.15s linear; }
+@keyframes shout {
+  0% { opacity: 0; transform: scale(3) rotate(-9deg); animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
+  15% { opacity: 1; transform: scale(.88) rotate(2deg); animation-timing-function: ease-out; }
+  24% { transform: scale(1.09) rotate(-1deg); }
+  32% { transform: scale(1) rotate(0); }
+  72% { opacity: 1; transform: scale(1.05); animation-timing-function: ease-in; }
+  100% { opacity: 0; transform: scale(1.9) translateY(-24px); }
+}
 /* Two hearts. One that is lost breaks in the middle, and the halves fall apart. */
 #lives { position: absolute; left: 0; top: 50px; display: flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 22px; background: #0b2563b8; }
 #lives i { position: relative; width: 36px; height: 36px; background: center / contain no-repeat; }
@@ -86,7 +115,7 @@ button { margin: 0; padding: 0; border: 0; background: none; font: inherit; colo
 @keyframes break-right { 0% { opacity: 1; transform: scale(1.5); } 30% { opacity: 1; transform: scale(1.5) translateX(4px) rotate(12deg); } 100% { opacity: 0; transform: scale(1.3) translate(12px, 34px) rotate(50deg); } }
 #lives.last .on { animation: beat .9s ease-in-out infinite; }
 @keyframes beat { 0%, 55%, 100% { transform: none; } 15% { transform: scale(1.2); } 30% { transform: scale(1.02); } 42% { transform: scale(1.12); } }
-[data-mode="far"] #streak { top: max(23%, calc(134px + var(--safe-t))); }
+[data-mode="far"] #streak { top: max(23%, calc(146px + var(--safe-t))); }
 [data-screen="start"] #hud, [data-screen="end"] #hud, [data-screen="fin"] #hud { opacity: 0; visibility: hidden; }
 
 #streak { position: absolute; left: 0; right: 0; top: 23%; text-align: center; font-size: clamp(26px, 8vmin, 46px); color: #fff; -webkit-text-stroke: 8px #0f3f94; paint-order: stroke fill; opacity: 0; pointer-events: none; }
@@ -96,7 +125,7 @@ button { margin: 0; padding: 0; border: 0; background: none; font: inherit; colo
 /* The words stand in the sky and the hand where a thumb is: neither hides Triken or the way. */
 #lesson { position: absolute; inset: 0; pointer-events: none; }
 #lesson p { position: absolute; left: 50%; top: calc(112px + var(--safe-t)); transform: translateX(-50%); white-space: nowrap; padding: 8px 20px 10px; border-radius: 22px; background: #fff; border: 4px solid var(--line); font-size: clamp(18px, 5.4vw, 26px); }
-[data-mode="far"] #lesson p { top: calc(126px + var(--safe-t)); }
+[data-mode="far"] #lesson p { top: calc(138px + var(--safe-t)); }
 #lesson i { position: absolute; left: calc(50% - 38px); bottom: calc(4% + var(--safe-b)); width: 76px; height: 76px; background: url("./assets/run/hand.svg") center / contain no-repeat; filter: drop-shadow(0 4px 4px #0b2f6699); animation: swipe-left 1s infinite; }
 #lesson[data-way="right"] i { animation-name: swipe-right; }
 #lesson[data-way="up"] i { animation-name: swipe-up; }
@@ -150,6 +179,28 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 #said { font-size: 18px; line-height: 1.35; }
 #said span { display: inline-block; }
 #fin .ways { display: grid; gap: 10px; margin-top: 8px; }
+/* The stars of this go, and what they add to. */
+#grown { width: 100%; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 3px 10px; margin-top: 4px; padding: 8px 14px 9px; border-radius: 20px; background: #cfe6fb; }
+#got { grid-column: 1 / 3; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 17px; line-height: 30px; }
+#got img { width: 28px; height: 28px; }
+#got b { font-size: 27px; font-variant-numeric: tabular-nums; }
+#level { display: contents; }
+#level > b { font-size: 18px; line-height: 1.2; white-space: nowrap; }
+#level > i { position: relative; height: 16px; border-radius: 8px; background: #8fb4d8; box-shadow: inset 0 2px 3px #2d5a9066; overflow: hidden; }
+#level > i > i { position: absolute; inset: 0; border-radius: 8px; background: linear-gradient(#fff0a8, #ffc933 45%, #f39a1d); transform-origin: 0 50%; transform: scaleX(var(--to, 0)); animation: pour .8s .3s cubic-bezier(.3, .1, .3, 1) backwards; }
+@keyframes pour { 0% { transform: scaleX(var(--from, 0)); } }
+#soon { grid-column: 1 / 3; min-height: 1.35em; font-size: 15px; line-height: 1.35; color: #2d5a90; }
+#soon span, #news span, #news b { display: inline-block; }
+#gain { grid-column: 1 / 3; justify-self: center; padding: 1px 8px 2px; border-radius: 12px; background: #fff; font-size: 15px; line-height: 1.4; }
+#gain:empty, #grown.up #gain { display: none; }
+#gain span { display: inline-block; }
+#news { grid-column: 1 / 3; font-size: 16px; line-height: 1.35; }
+#news:empty { display: none; }
+#news > * { display: block; }
+#news b { font-size: 23px; color: #d9600f; }
+#grown.up { background: linear-gradient(#fff6cf, #ffe08a); box-shadow: 0 0 0 4px #ffc933, 0 0 26px #ffc933; animation: up .55s cubic-bezier(.3, 1.7, .5, 1); }
+#grown.up #level > i > i { animation-delay: 0s; }
+@keyframes up { 0% { transform: scale(.86); } 45% { transform: scale(1.07); } }
 
 /* Three gifts: those that one has, and the outline of the others with the stars they ask for. */
 .gifts { list-style: none; padding: 0; display: flex; justify-content: center; gap: 10px; }
@@ -317,7 +368,8 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 }
 @media (orientation: landscape) and (max-height: 560px) {
   #lesson p { top: calc(58px + var(--safe-t)); }
-  [data-mode="far"] #lesson p, [data-mode="far"] #streak { top: calc(92px + var(--safe-t)); }
+  [data-mode="far"] #lesson p, [data-mode="far"] #streak { top: calc(126px + var(--safe-t)); }
+  #shout { width: min(76vw, 104vh); margin-left: calc(min(76vw, 104vh) / -2); top: calc(76px + var(--safe-t)); }
   #lesson i { left: 78%; bottom: 26%; }
   #end, #fin { flex-direction: row; justify-content: center; align-items: center; }
   :is(#end, #fin) .glad { width: calc(var(--high) * .36); margin: 0 -14px 0 0; }
@@ -330,13 +382,25 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
   #gift .rays { left: 36%; }
   #start { padding-block: calc(10px + var(--safe-t)) calc(10px + var(--safe-b)); }
   #start .more { grid-template-columns: 1fr 1fr; }
-  #fin .card { padding-inline: 34px; grid-template-columns: auto; }
+  /* How far it was on the left, what it brought on the right, and the way on below both. */
+  #fin .card { padding-inline: 22px; grid-template-columns: auto minmax(0, 1fr); width: min(100%, 600px); gap: 2px 22px; }
+  #fin :is(h2, #metres, #reach, #said) { grid-column: 1; }
+  #fin #reach { width: 200px; }
+  #fin #said { max-width: 230px; }
+  #grown { grid-area: 1 / 2 / 5 / 3; align-self: center; margin-top: 0; }
+  #fin .ways { grid-area: 5 / 1 / 6 / 3; display: flex; margin-top: 6px; }
   #start ul { margin-top: 8px; }
 }
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
   #end, #fin { padding-inline: 8px; }
   :is(#end, #fin) .glad { width: 25vh; }
   :is(#end, #fin) .card { gap: 3px 12px; padding: 8px 12px; }
+  #fin .card { padding-inline: 14px; column-gap: 12px; }
+  #fin #reach { width: 150px; margin-top: 26px; }
+  #fin #said { max-width: 170px; font-size: 16px; }
+  #metres b { font-size: 50px; }
+  #grown { padding: 6px 10px; }
+  #news { font-size: 15px; }
   #end .sum { gap: 0 10px; }
   :is(#end, #fin) h2 { font-size: 21px; }
   #count { font-size: 29px; }
@@ -353,11 +417,27 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
   #lives { gap: 1px; padding-inline: 4px; }
   #lives i { width: 32px; height: 32px; }
   #flag { font-size: 16px; }
+  #rush { font-size: 17px; }
 }
 @media (max-width: 360px), (max-height: 600px) and (orientation: portrait) {
   :is(#end, #fin) .glad { width: 20vh; }
   .gifts li { width: 78px; }
   .gifts li > img { height: 60px; }
+}
+/* Low and narrow, with a new level and a trophy at once: both ways on stand side by side. */
+@media (max-height: 700px) and (orientation: portrait) {
+  #fin .card { padding-block: 8px 12px; gap: 3px; }
+  #fin h2 { font-size: 23px; line-height: 1.25; }
+  #metres b { font-size: 50px; }
+  #reach { margin-top: 24px; }
+  #grown { padding-block: 5px 6px; }
+  #got { line-height: 26px; }
+  #news { font-size: 15px; line-height: 1.3; }
+  #news b { font-size: 21px; }
+  #grown.up #soon { display: none; }
+  #fin .ways { width: 100%; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); justify-items: center; }
+  #fin .btn { min-width: min(100%, 220px); padding-inline: 6px; }
+  #fin .btn.ice { min-height: 54px; font-size: 16px; white-space: nowrap; }
 }
 /* Beside the painting, when there is more room at the side. */
 @media (orientation: landscape) {
@@ -384,8 +464,9 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 /* ---- Calm: nothing moves on its own (settings, or what the device says) ---- */
 
 .run[data-motion="calm"] :is(#room, #room *), .run[data-motion="calm"] #room *::before, .run[data-motion="calm"] #room *::after { animation: none !important; transition: none !important; }
-.run[data-motion="calm"] :is(.glad, .card, .gifts .new > img, #goal span img, #flag, #lives i, #reach i, #stars img, #streak.on), .run[data-motion="calm"] #lives i::before, .run[data-motion="calm"] #lives i::after { animation: none !important; }
+.run[data-motion="calm"] :is(.glad, .card, .gifts .new > img, #goal span img, #flag, #rush, #rush b, #lives i, #reach i, #level i, #grown, #stars img, #streak.on), .run[data-motion="calm"] #lives i::before, .run[data-motion="calm"] #lives i::after { animation: none !important; }
 .run[data-motion="calm"] #streak.on { animation: hush .9s !important; }
+.run[data-motion="calm"] #shout.on { animation: hush 1.15s; }
 .run[data-motion="calm"] #lives.hurt, .run[data-motion="calm"] #purse.hurt :is(#stars, em) { animation-name: hurt-calm; }
 .run[data-motion="calm"] #loss.on { animation-name: loss-calm; }
 .run[data-motion="calm"] #gift.open .closed { animation: gone .01s forwards; }

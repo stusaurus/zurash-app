@@ -1,7 +1,7 @@
 // The picture of the way home: one canvas, seen from behind Triken.
 // Places are given in cells: x from the middle of the road, y up from the ice, z along the road.
 import { imageOf } from "../game/pictures.js";
-import { BALL, FLIGHT, LANES, LEAP, RAMP, flightAt, tempoOf, wallAt } from "./skate.js";
+import { BALL, FLIGHT, LANES, LEAP, RAMP, RUSH, flightAt, tempoOf, wallAt } from "./skate.js";
 
 const HALF = LANES / 2;
 const HIGH = 1.02;
@@ -17,6 +17,9 @@ const NAMES = ["glide", "lean", "jump", "sit", "rise", "soar", "touch", "glad", 
 const fileOf = (name) => `./assets/run/${name}.webp`;
 /** Everything that is painted on the canvas. It has to be there before the scene is made. */
 export const PICTURES = NAMES.map(fileOf);
+/** A friend from behind, by the colour everybody knows them by. These are fetched only when somebody can come along. */
+const friendly = (pose, color) => fileOf(`${pose}-${color}`);
+export const friendsFrom = (colors) => colors.flatMap((color) => ["glide", "lean", "jump"].map((pose) => friendly(pose, color)));
 
 function paper(width, height, draw) {
   const canvas = document.createElement("canvas");
@@ -32,6 +35,13 @@ const glow = (color, size = 128) => paper(size, size, (c) => {
   light.addColorStop(0.25, `rgba(${color},.55)`);
   light.addColorStop(0.6, `rgba(${color},.13)`);
   light.addColorStop(1, `rgba(${color},0)`);
+  c.fillStyle = light;
+  c.fillRect(0, 0, size, size);
+});
+/** The bubble of light around whoever nothing can stop: hollow, bright at its edge. */
+const bubble = (size = 256) => paper(size, size, (c) => {
+  const light = c.createRadialGradient(size / 2, size / 2, size * 0.24, size / 2, size / 2, size / 2);
+  for (const [at, color] of [[0, "255,206,90,0"], [0.45, "255,200,80,.05"], [0.72, "255,204,84,.3"], [0.83, "255,226,140,.85"], [0.88, "255,248,214,1"], [0.93, "255,190,60,.6"], [1, "255,160,40,0"]]) light.addColorStop(at, `rgba(${color})`);
   c.fillStyle = light;
   c.fillRect(0, 0, size, size);
 });
@@ -90,7 +100,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
   const pictures = Object.fromEntries(NAMES.map((name) => [name, imageOf(fileOf(name))]));
   let calm = isCalm();
   const c = canvas.getContext("2d", { alpha: false });
-  const lights = { star: glow("255,196,64"), lamp: glow("255,170,80"), ice: glow("150,225,255"), white: glow("255,255,255"), home: glow("255,218,158"), puffs: puffs() };
+  const lights = { star: glow("255,196,64"), lamp: glow("255,170,80"), ice: glow("150,225,255"), white: glow("255,255,255"), home: glow("255,218,158"), puffs: puffs(), bubble: bubble() };
   const firs = [pictures["fir-cold"], pictures["fir-warm"]];
   const balls = turning(pictures.ball, pictures["ball-shade"]);
   /** How fast it goes by the clock on the wall: on a quicker road more happens in the same time. */
@@ -677,6 +687,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     if (run.down > 0) return "sit";
     if (run.flight === "air") return run.z < run.course.ramp + RAMP.long + FLIGHT.long * 0.36 ? "rise" : "soar";
     if (run.done) return "glad";
+    if (run.rush > 0 && !air && !run.dir) return "touch"; // Low, with its arms wide: nothing gets it off its feet.
     if (run.flight === "over" && !air && (pose.name === "soar" || (pose.name === "touch" && time - pose.since < 0.5))) return "touch";
     return air ? "jump" : run.dir ? "lean" : "glide";
   }
@@ -705,7 +716,9 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     } else if (name === "jump") tilt = run.rise * 0.014 + (run.dir || 0) * 0.2;
     else if (name === "rise") tilt = (run.x - 2) * -0.12; // Towards the middle, where the gate is.
     else if (name === "soar") tilt = Math.sin(since * 3.6) * 0.1;
-    else if (name === "touch") tilt = 0;
+    else if (name === "touch") {
+      if (run.rush > 0 && !calm) { tilt = Math.sin(time * 31) * 0.022; hop = Math.abs(Math.sin(time * 23)) * 0.03; }
+    }
     else if (name === "glad") {
       tilt = Math.sin(since * 7) * 0.05;
       hop = calm ? 0 : Math.abs(Math.sin(since * 7)) * 0.16 * clamp(1.6 - since * 0.5);
@@ -741,6 +754,88 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     if (air < 1.6) put(-0.8, 0.2 * (1 - air * 0.6) * seen);
     c.restore();
     put(1, seen);
+  }
+
+  // ---- 「ズラッシュ！」 ----------------------------------------------------------------------------------------------
+
+  /** The light runs ahead of the skates: everything in this lane is going to break. */
+  function beam(x, z, strength) {
+    const near = scaleAt(z), end = z + 11, far = scaleAt(end), y0 = py(0.01, z, near), y1 = py(0.01, end, far);
+    const light = c.createLinearGradient(0, y1, 0, y0);
+    light.addColorStop(0, "rgba(255,214,84,0)");
+    light.addColorStop(0.75, `rgba(255,214,84,${0.22 * strength})`);
+    light.addColorStop(1, `rgba(255,214,84,${0.8 * strength})`);
+    quad([px(x - 0.46, z, near), y0, px(x + 0.46, z, near), y0, px(x + 0.46, end, far), y1, px(x - 0.46, end, far), y1], light);
+  }
+  /** The snow is thrown up on both sides all the time, as before a plough. */
+  function wake(x, z, y, time, strength, size = 1) {
+    if (y > 0.5) return;
+    const many = size < 1 ? 7 : 11, part = lights.puffs.height;
+    for (let i = 0; i < many; i++) {
+      const on = (time * 3.4 + i / many) % 1, nth = Math.floor(time * 3.4 + i / many), n = nth * 13 + i * 7 + Math.round(x * 3);
+      for (const side of [-1, 1]) {
+        const away = 0.3 + on * (0.8 + 0.7 * dice(n + side)), high = 0.1 + Math.sin(on * Math.PI * 0.8) * (0.35 + 0.55 * dice(n + side + 3)), at = z + 0.45 - on * 1.5;
+        const s = scaleAt(at), wide = s * size * (0.3 + on * 0.55) * (0.8 + 0.5 * dice(n + side + 5));
+        c.globalAlpha = strength * (1 - y * 2) * clamp(on * 7) * clamp((1 - on) * 2.2);
+        c.drawImage(lights.puffs, ((n % PUFFS + PUFFS) % PUFFS) * part, 0, part, part, px(x + side * away * size, at, s) - wide / 2, py(high * size, at, s) - wide / 2, wide, wide);
+      }
+    }
+    c.globalAlpha = 1;
+  }
+  function halo(x, z, y, time, strength, behind) {
+    const s = scaleAt(z), X = px(x, z, s), Y = py(y + 0.84, z, s), size = s * (2.32 + (calm ? 0 : 0.06 * Math.sin(time * 24)));
+    if (behind) light("star", X, Y, size * 1.5, 0.5 * strength);
+    c.globalAlpha = (behind ? 0.9 : 0.35) * strength;
+    c.drawImage(lights.bubble, X - size / 2, Y - size / 2, size, size);
+    c.globalAlpha = 1;
+  }
+  /** Those who leave fall behind, and wave the snow after us. */
+  const leaving = [];
+  const poses = new Map();
+  function drawFriend(one, run, time, gone = 0) {
+    const come = clamp(one.age / 0.45), way = 1 - (1 - come) ** 3;
+    const x = one.x - 2 + Math.sign(one.side) * (0.14 + (1 - way) * 2.8 + gone * gone * 2.2), z = run.z - 0.02 - (1 - way) * 1.4 - gone * gone * 3.2;
+    const s = scaleAt(z);
+    if (z - from < 0.8) return;
+    const kept = poses.get(one.who) ?? { x: one.x, tilt: 0 }, moved = one.x - kept.x;
+    kept.x = one.x;
+    poses.set(one.who, kept);
+    const aside = Math.abs(moved) > 0.03, air = one.y > 0.04, name = air ? "jump" : aside || way < 1 ? "lean" : "glide";
+    const image = imageOf(friendly(name, one.who));
+    if (!image?.naturalWidth) return;
+    const stride = Math.sin(pose.stride + 1.3 + one.side), dir = way < 1 ? -Math.sign(one.side) : Math.sign(moved);
+    const flip = name === "lean" ? dir : name === "glide" && stride < 0 ? -1 : 1;
+    kept.tilt += ((name === "lean" ? dir * 0.18 : stride * 0.07) - kept.tilt) * 0.3;
+    const X = px(x, z, s), ground = py(0, z, s), size = s * 1.6, alpha = clear(z - from) * (1 - gone);
+    shadow(x, z, s, 0.56, 0.36 * alpha * (1 - clamp(one.y * 0.3)));
+    const put = (turn, seen) => {
+      c.save();
+      c.translate(X, ground - (one.y + Math.abs(stride) * 0.05) * s * turn);
+      c.scale(1, turn);
+      c.rotate(kept.tilt);
+      c.scale(flip, 1);
+      c.globalAlpha = seen * alpha;
+      c.drawImage(image, -size / 2, size * 0.015 - size, size, size);
+      c.restore();
+      c.globalAlpha = 1;
+    };
+    if (one.y < 1) put(-0.8, 0.18);
+    put(1, 1);
+  }
+  /** Lines at the edge of the picture, all of them towards where the way comes from. */
+  function drawRays(time, strength) {
+    const far = Math.hypot(W, H) * 0.75, turn = Math.floor(time * 20);
+    c.globalCompositeOperation = "lighter";
+    c.fillStyle = `rgba(255,250,226,${0.5 * strength})`;
+    c.beginPath();
+    for (let i = 0; i < 34; i++) {
+      const n = turn * 41 + i, a = (i + dice(n)) / 34 * TAU, wide = 0.006 + dice(n + 0.3) * 0.022, near = far * (0.5 + dice(n + 0.6) * 0.32);
+      c.moveTo(W / 2 + Math.cos(a) * near, horizon + Math.sin(a) * near);
+      c.lineTo(W / 2 + Math.cos(a - wide) * far * 1.5, horizon + Math.sin(a - wide) * far * 1.5);
+      c.lineTo(W / 2 + Math.cos(a + wide) * far * 1.5, horizon + Math.sin(a + wide) * far * 1.5);
+    }
+    c.fill();
+    c.globalCompositeOperation = "source-over";
   }
 
   // ---- What flies about ------------------------------------------------------------------------------------------
@@ -804,11 +899,12 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
   let goal = { x: 40, y: 40 };
   function drawFlying(dt) {
     for (let i = flying.length - 1; i >= 0; i--) {
-      const f = flying[i];
+      const f = flying[i], { to } = f;
       f.t += dt / 0.42;
+      if (f.t < 0) continue;
       if (f.t >= 1) { flying.splice(i, 1); f.done?.(); continue; }
       const t = f.t * f.t * (3 - 2 * f.t);
-      const x = mix(f.x, goal.x * unit, t), y = mix(f.y, goal.y * unit, t) - Math.sin(f.t * Math.PI) * H * 0.05;
+      const x = mix(f.x, to.x * unit, t), y = mix(f.y, to.y * unit, t) - Math.sin(f.t * Math.PI) * H * 0.05;
       const size = mix(f.size, 30 * unit, t);
       light("star", x, y, size * 2.2, 0.6 * (1 - f.t));
       c.drawImage(pictures.star, x - size / 2, y - size / 2, size, size);
@@ -818,6 +914,20 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
   // Tracks of the skates.
   const track = [];
   function drawTrack() {
+    // Whoever nothing can stop leaves light behind.
+    const lit = track.filter(({ z, mighty }) => mighty && z - from >= 0.7);
+    if (lit.length > 1) for (const foot of [-0.24, 0.24]) for (const [half, color, way] of [[0.17, "255,190,80,.42", "lighter"], [0.07, "255,251,224,.95", "source-over"]]) {
+      const edge = (p, side) => { const s = scaleAt(p.z); return [px(p.x + foot + side * half, p.z, s), py(0, p.z, s)]; };
+      c.fillStyle = `rgba(${color})`;
+      c.globalAlpha = view.rush;
+      c.globalCompositeOperation = way;
+      c.beginPath();
+      lit.forEach((p, i) => c[i ? "lineTo" : "moveTo"](...edge(p, -1)));
+      for (let i = lit.length - 1; i >= 0; i--) c.lineTo(...edge(lit[i], 1));
+      c.fill();
+      c.globalAlpha = 1;
+      c.globalCompositeOperation = "source-over";
+    }
     c.strokeStyle = "rgba(235,250,255,.75)";
     c.lineCap = "round";
     for (const foot of [-0.2, 0.2]) {
@@ -897,14 +1007,18 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     }
   }
 
-  const view = { x: 0, shake: 0, roll: 0, zoom: 1, quick: 0, up: 0, flash: 0 };
+  const view = { x: 0, shake: 0, roll: 0, zoom: 1, quick: 0, up: 0, flash: 0, rush: 0 };
   function draw(run, time, dt) {
     if (!W || !H) return;
     calm = isCalm();
     const x = run.x - 2, soon = (per) => 1 - Math.exp(-dt * per);
     view.quick += (clamp((run.speed - 6.4) / 6.6) - view.quick) * soon(2.2);
     view.up += ((run.flight === "air" ? 0.42 : run.flight === "ramp" ? 0.3 : 0.16) * run.y - view.up) * soon(9);
-    const quick = calm ? 0 : view.quick;
+    // Before it ends it flickers.
+    view.rush += ((run.rush > RUSH.fading ? 1 : run.rush > 0 ? (calm ? 0.6 : 0.5 + 0.4 * Math.sin(run.rush * TAU * 4)) : 0) - view.rush) * soon(run.rush > 0 ? 14 : 7);
+    if (view.rush < 0.01) view.rush = 0;
+    const quick = calm ? 0 : view.quick + view.rush * 0.3;
+    if (view.rush > 0.4 && run.rush > 0) churn(run, dt);
     aim(quick, calm ? 0 : view.up);
     pose.stride += dt * (3.4 + run.speed * 0.42);
     pose.stroke = Math.abs(Math.sin(pose.stride));
@@ -942,6 +1056,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     const first = rows[0].z, near = course.balls.flatMap((one, i) => (one.row >= first && one.row < from + 60 && run.balls[i] ? [{ row: one.row, ball: run.balls[i] }] : []));
     for (const { row } of near) groove(row);
     if (flag) goldLine();
+    if (view.rush) for (const x of [run.x, ...run.friends.filter(({ age }) => age > 0.4).map((one) => one.x)]) beam(x - 2, run.z, view.rush);
     let star = course.stars.length - 1;
     const end = Math.min(rows.at(-1).z, course.length + 40);
     let triken = false;
@@ -951,7 +1066,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       if (!triken && row + 0.5 < run.z) {
         drawBits(true, run.z);
         drawTrack();
-        drawTriken(run, time);
+        drawAll(run, time, dt);
         drawBits(false, run.z);
         triken = true;
       }
@@ -970,14 +1085,43 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       for (; star >= 0 && course.stars[star].row === row; star--)
         if (!run.taken.has(star) && z - from > 1.4) drawStar(course.stars[star], z, time);
     }
-    if (!triken) { drawTrack(); drawTriken(run, time); drawBits(false, run.z); }
+    if (!triken) { drawTrack(); drawAll(run, time, dt); drawBits(false, run.z); }
     drawFlakes(dt, calm ? 1 : paceOf(run), quick);
     c.setTransform(1, 0, 0, 1, 0, 0);
     drawFlying(dt);
     dim();
+    if (view.rush && !calm) drawRays(time, view.rush);
     if (view.flash > 0.02 && !calm) {
       c.fillStyle = `rgba(255,255,255,${view.flash})`;
       c.fillRect(0, 0, W, H);
+    }
+  }
+  /** Triken, and whoever comes along: they skate beside it, and nobody hides anybody. */
+  function drawAll(run, time, dt) {
+    for (let i = leaving.length - 1; i >= 0; i--) {
+      if ((leaving[i].t += dt / 0.7) >= 1) leaving.splice(i, 1);
+      else drawFriend(leaving[i].one, run, time, leaving[i].t);
+    }
+    for (const one of run.friends) {
+      if (view.rush) wake(one.x - 2, run.z, one.y, time, view.rush * 0.8 * clamp(one.age * 3 - 1), 0.8);
+      drawFriend(one, run, time);
+    }
+    if (view.rush) {
+      halo(run.x - 2, run.z, run.y, time, view.rush, true);
+      wake(run.x - 2, run.z, run.y, time, view.rush);
+    }
+    drawTriken(run, time);
+    if (view.rush) halo(run.x - 2, run.z, run.y, time, view.rush, false);
+  }
+  /** Snow and stars that are thrown up all the time while it lasts. */
+  let owed = 0;
+  function churn(run, dt) {
+    const fast = paceOf(run);
+    for (owed += dt * 60; owed > 1; owed--) {
+      const [x, y, less] = Math.random() < 0.6 || !run.friends.length ? [run.x, run.y, 1] : [run.friends[Math.floor(Math.random() * run.friends.length)]].map((one) => [one.x, one.y, 0.8])[0];
+      const side = Math.random() < 0.5 ? -1 : 1;
+      if (y < 0.3) fly("snow", x - 2 + side * 0.5, 0.2 + Math.random() * 0.3, run.z + 0.3, { vx: side * (2 + Math.random() * 3.6), vy: 2 + Math.random() * 2.8, vz: fast * (0.7 + Math.random() * 0.12), size: (0.07 + Math.random() * 0.09) * less, life: 0.4 });
+      if (Math.random() < 0.3) fly(Math.random() < 0.5 ? "star" : "spark", x - 2 + spread(0.6), y + 0.3 + Math.random() * 1.2, run.z, { vx: spread(1.6), vy: 0.8 + Math.random() * 2, vz: fast * (0.72 + Math.random() * 0.12), size: 0.12 + Math.random() * 0.2, life: 0.5, pull: 3 });
     }
   }
   let edge = null;
@@ -986,10 +1130,20 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       const fill = c.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.45, W / 2, H * 0.55, Math.hypot(W, H) * 0.62);
       fill.addColorStop(0, "rgba(4,14,60,0)");
       fill.addColorStop(1, "rgba(4,14,60,.5)");
-      edge = { w: W, h: H, fill };
+      const bright = c.createRadialGradient(W / 2, H * 0.6, Math.min(W, H) * 0.45, W / 2, H * 0.6, Math.hypot(W, H) * 0.6);
+      bright.addColorStop(0, "rgba(90,210,255,0)");
+      bright.addColorStop(1, "rgba(90,210,255,.5)");
+      edge = { w: W, h: H, fill, bright };
     }
     c.fillStyle = edge.fill;
     c.fillRect(0, 0, W, H);
+    if (!view.rush) return;
+    c.globalCompositeOperation = "lighter";
+    c.globalAlpha = view.rush;
+    c.fillStyle = edge.bright;
+    c.fillRect(0, 0, W, H);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = "source-over";
   }
 
   return {
@@ -1011,9 +1165,9 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     set flag(row) { flag = row; whose = null; },
     get flag() { return flag; },
     /** Forgets what lies on the ice from the last time. */
-    clear() { lit = null; Object.assign(view, { shake: 0, flash: 0, zoom: 1, quick: 0, up: 0 }); bits.length = track.length = flying.length = 0; },
+    clear() { lit = null; Object.assign(view, { shake: 0, flash: 0, zoom: 1, quick: 0, up: 0, rush: 0 }); bits.length = track.length = flying.length = leaving.length = 0; },
     mark(run) {
-      track.push({ x: run.x - 2, z: run.z, on: run.y === 0 && run.down <= 0 });
+      track.push({ x: run.x - 2, z: run.z, on: run.y === 0 && run.down <= 0, mighty: run.rush > 0 ? view.rush : 0 });
       while (track.length > 60 || (track.length && track[0].z < from)) track.shift();
     },
     spray(run, amount = 1) { // Sideways the skates scrape.
@@ -1091,9 +1245,42 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
         fly("lump", x - 2 + Math.cos(a) * 0.25, 0.5 + Math.sin(a) * 0.25, row + 0.4, { vx: Math.cos(a) * 3.4 + spread(0.6), vy: 3 + Math.sin(a) * 2, vz: 1.5 + Math.random() * 2.5, size: form < 5 ? 0.3 + Math.random() * 0.07 : 0.15, life: 0.85 + Math.random() * 0.35, pull: 12, form });
       }
     },
-    take(star, done) {
+    /** Off it goes: the snow flies up in a ring, and everything shines for a moment. */
+    ignite(run) {
+      this.land(run, 2.2);
+      this.cheer(run);
+      Object.assign(view, { zoom: 1.12, flash: 0.45, shake: Math.max(view.shake, 1.2) });
+      pose.squash = -1;
+    },
+    /** What breaks is thrown ahead and aside, and Triken goes on through it. on: a further row of the same block. */
+    smash(run, { what, lane, rows: [row], x, on }) {
+      const fast = paceOf(run);
+      if (what === "ball") this.burst(x, row, 14);
+      else for (let i = 0; i < (on ? 4 : 10); i++) {
+        const large = i < (on ? 2 : 5);
+        fly("ice", lane - 2 + spread(0.45), 0.15 + Math.random() * (what === "wall" ? 0.9 : 0.4), row + 0.4, { vx: spread(5.4), vy: 3 + Math.random() * 5, vz: fast * (0.5 + Math.random() * 0.75), size: large ? 0.18 + Math.random() * 0.2 : 0.08 + Math.random() * 0.1, life: 0.55 + Math.random() * 0.45, pull: 15 });
+      }
+      if (on) return;
+      fly("spark", lane - 2, 0.6, row + 0.3, { vz: fast * 0.8, size: 0.5, life: 0.22, pull: 0 });
+      view.shake = Math.max(view.shake, 0.55);
+      view.zoom = Math.max(view.zoom, 1.022);
+    },
+    /** It is over: whoever came along falls behind. */
+    part(friends) {
+      for (const one of friends) leaving.push({ one: { ...one, age: 9 }, t: 0 });
+    },
+    /** So many stars come out of what has broken. done: is told how many have arrived each time. */
+    win({ lane, rows: [row] }, many, done) {
+      if (flying.length > 36) return done(many);
+      const z = row + 0.5, s = scaleAt(Math.max(z, from + 1.5)), few = Math.min(3, many);
+      for (let i = 0; i < few; i++) {
+        const part = Math.floor(many / few) + (i < many % few ? 1 : 0);
+        flying.push({ x: px(lane - 2 + (i - (few - 1) / 2) * 0.5, z, s), y: py(0.7, z, s), size: s * 0.7, t: -i * 0.14, to: goal, done: () => done(part) });
+      }
+    },
+    take(star, done, to = goal) {
       const z = star.row + 0.5, s = scaleAt(z), x = star.lane - 2, y = heightOf(star);
-      flying.push({ x: px(x, z, s), y: py(y, z, s), size: s * 0.8, t: 0, done });
+      flying.push({ x: px(x, z, s), y: py(y, z, s), size: s * 0.8, t: 0, to, done });
       for (let i = 0; i < 7; i++) fly("spark", x + spread(0.2), y, z + 0.2, { vx: spread(2.4), vy: 0.6 + Math.random() * 2.4, vz: 7 + spread(2), size: 0.09, life: 0.4, pull: 4 });
     },
     get size() { return { W, H, cell }; },

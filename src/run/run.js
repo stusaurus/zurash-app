@@ -1,12 +1,15 @@
 // The way home on skates: three roads that end at the house, and one without end. What is won there goes into Triken's
 // room (room-view.js), which is a part of the same screen. The rest of the game speaks with it through src/game/way.js.
+import { pictures } from "../game/pictures.js";
+import { rivalOf } from "../game/rivals.js";
 import { TEXT } from "../game/text.js";
 import { ROADS, STEP, build, endless, grow } from "./course.js";
 import { GIFTS, goalOf, needs, pictureOf, reached } from "./gifts.js";
 import { PICTURES as OF_PAGE, layOut, lines } from "./page.js";
 import { owned as had, pictureFor, thingOf, unseen, waiting } from "./room.js";
 import { PICTURES as OF_ROOM, createRoom } from "./room-view.js";
-import { PICTURES as OF_SCENE, createScene } from "./scene.js";
+import { LEVELS, levelOf, powers, progress } from "./rush.js";
+import { PICTURES as OF_SCENE, createScene, friendsFrom } from "./scene.js";
 import { FLIGHT, LANES, PULL, RAMP, TICK, ask, begin, starsOf, tick, wallAt } from "./skate.js";
 import { createSound } from "./sound.js";
 
@@ -66,7 +69,18 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
       }
       if (far) hurt();
       if (!calm()) hold = more.what === "wall" ? 0.1 : 0.06;
-    } else if (name === "smash") {
+    } else if (name === "rush") ignite(more.friends);
+    else if (name === "smash" && run.rush > 0) smash(more);
+    else if (name === "fading") {
+      sound.play("fading");
+      $("rush").classList.add("fading");
+    } else if (name === "spent") {
+      sound.play("spent");
+      scene.part(more.friends);
+      fill();
+      if (smashed > 2) cheer(words.smashed(smashed), "enough", 1);
+    } else if (name === "missed") fill();
+    else if (name === "smash") {
       sound.play("crack");
       scene.shatter(run, more.lane, more.rows, more.what, true);
     } else if (name === "roll") sound.play("roll");
@@ -80,8 +94,8 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     } else if (name === "star") {
       sound.play("nearer", 1 + ((more.nth - 1) % 8));
       const { course } = run;
-      scene.take(course.stars[more.star], () => { if (course === run.course) count(1); });
-      if (more.nth % 20 === 0) cheer(words.row(more.nth));
+      scene.take(course.stars[more.star], () => { if (course === run.course) count(1); }, far && !run.rush ? tip() : undefined);
+      if (more.nth % 20 === 0 && !run.rush) cheer(words.row(more.nth));
     } else if (name === "home") arrive();
     else if (name === "over") over();
   }
@@ -96,10 +110,12 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     $("stars").lastElementChild.textContent = Math.max(0, shown);
     again($("stars"), "got");
     weigh();
+    if (far) fill();
   }
+  let shouting = 0; // Until then nothing else is said at all.
   let loud = 0; // Until then nothing less important is said.
   function cheer(said, heard = "crystal", weight = 0) {
-    if (!weight && clock < loud) return;
+    if (clock < shouting || (!weight && clock < loud)) return;
     loud = clock + weight;
     $("streak").textContent = said;
     again($("streak"), "on");
@@ -148,8 +164,81 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   function hurt() {
     live();
     again($("lives"), "hurt");
+    // What had been gathered for 「ズラッシュ！」 falls out of its letters.
+    const rush = $("rush"), before = Number(rush.style.getPropertyValue("--full"));
+    fill();
+    rush.style.setProperty("--was", before);
+    if (before > 0) again(rush, "spilt");
     if (run.lives === 1) cheer(words.lastLife, null, 1.2);
   }
+  // ---- 「ズラッシュ！」 --------------------------------------------------------------------------------------------
+
+  let smashed = 0, crumbled = 0, greet = null;
+  /** Where the letters that are filled already end: there the stars fly to. */
+  let letters = { x: 0, y: 0, wide: 0 };
+  const tip = () => ({ x: letters.x + letters.wide * share(), y: letters.y });
+  const share = () => (run.rush > 0 ? run.rush / run.course.rush.seconds : Math.min(1, run.gauge / run.need));
+  function fill() {
+    const rush = $("rush"), now = share();
+    rush.style.setProperty("--full", now.toFixed(3));
+    rush.classList.toggle("on", run.rush > 0);
+    if (!(run.rush > 0)) rush.classList.remove("fading");
+    rush.classList.toggle("near", !(run.rush > 0) && now >= 0.8);
+  }
+  function ignite(friends) {
+    sound.play("ignite");
+    scene.ignite(run);
+    smashed = 0;
+    if (!calm()) { hold = 0.16; slow = 0.3; }
+    $("streak").classList.remove("on");
+    again($("shout"), "on");
+    shouting = clock + 1.1;
+    // Whoever does it for the first time is told that nothing has to be avoided now.
+    const said = friends.length ? words.came(friends.map((color) => TEXT.names[rivalOf(color).id])) : novice ? words.dare : null;
+    greet = said && { at: clock + 1.15, said };
+    novice = false;
+    fill();
+  }
+  function smash(more) {
+    const { course } = run;
+    if (!more.on) smashed++;
+    if (!more.on || clock - crumbled > 0.05) {
+      crumbled = clock;
+      sound.play("smash", smashed, !!more.on);
+    }
+    scene.smash(run, more);
+    scene.win(more, more.won, (many) => { if (course === run.course) count(many); });
+  }
+  /** Goes on with it, picture by picture. */
+  function rushing() {
+    if (run.rush > 0) fill();
+    if (greet && clock >= greet.at) {
+      cheer(greet.said, run.friends.length ? "friend" : "enough", 1);
+      greet = null;
+    }
+    // Whoever has never seen it is told what the letters wait for.
+    if (hint && run.z > 4 && !run.rush && !lesson && !lessons.length) {
+      hint = false;
+      cheer(words.fill, null, 1.6);
+      $("rush").classList.add("near");
+    }
+  }
+  let hint = false, novice = false;
+  /** Who can come along: as soon as their pictures are there. */
+  function mates(level) {
+    const there = [];
+    if (LEVELS[level - 1].many) for (const color of facts().mates) pictures(friendsFrom([color])).then((all) => { if (all) there.push(color); });
+    return there;
+  }
+  /** The stars of this go are kept, also of one that is given up. */
+  let banked = 0;
+  function bank() {
+    const more = far ? starsOf(run) - banked : 0;
+    if (more <= 0) return;
+    banked += more;
+    change((record) => ({ stars: record.stars + more }));
+  }
+
   const metres = () => Math.floor(run.z);
   let flag = 0, told = -1;
   function reach() {
@@ -178,9 +267,12 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     lesson = null;
     show(false);
     if (!calm()) hold = 0.22;
+    $("streak").classList.remove("on");
+    greet = null;
     sound.play("over");
     const got = metres(), best = save.run.flag;
     change((record) => ({ flag: Math.max(record.flag, got) }));
+    bank();
     later(1, () => {
       go("fin");
       const won = unseen(save.run, had(facts())).map(thingOf).filter((one) => one.far);
@@ -198,11 +290,50 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     $("reach").style.setProperty("--flag", best / all);
     $("said").innerHTML = lines(!best ? words.first : fresh ? words.farther(-left) : !left ? words.same : words.short(left, left <= Math.max(SOON, best * 0.15)));
     $("cups").hidden = !trophy;
+    grown();
     fin.hidden = false;
     if (fresh) sound.play("win");
     const since = performance.now();
     $("more").onclick = () => { if (performance.now() - since > 250) start("far"); }; // A tap that was still meant for the way.
     $("more").focus({ preventScroll: true });
+  }
+
+  /** The stars of this go pour into the level. When that is full, one is told what the new one brings. */
+  function grown() {
+    const got = starsOf(run), { stars, level: known } = save.run, level = levelOf(stars), before = progress(Math.max(0, stars - got));
+    const say = (now) => {
+      const { left } = progress(stars), next = LEVELS[now];
+      $("level").firstElementChild.textContent = words.level(now);
+      $("soon").innerHTML = next ? lines(words.left(left)) : lines(words.top);
+      // Who has nobody to come along yet is told how to find somebody.
+      $("gain").innerHTML = LEVELS[now - 1].many && !facts().mates.length ? lines(words.invite) : next ? lines(words.gain(now + 1, words.soon[next.brings])) : "";
+    };
+    const bar = (from, to) => {
+      $("level").style.setProperty("--from", from);
+      $("level").style.setProperty("--to", to);
+    };
+    $("got").querySelector("b").textContent = got;
+    $("grown").classList.remove("up");
+    $("news").textContent = "";
+    if (level <= known) {
+      say(level);
+      bar(before.level === level ? before.share : 0, progress(stars).share);
+      return;
+    }
+    say(known);
+    $("soon").innerHTML = "";
+    bar(before.level === known ? before.share : 0, 1);
+    later(calm() ? 0 : 1.15, () => {
+      change((record) => ({ level: Math.max(record.level, level) }));
+      say(level);
+      bar(0, progress(stars).share);
+      const brought = LEVELS.slice(known, level).map(({ brings }) => words.now[brings]);
+      if (LEVELS[level - 1].many && !facts().mates.length) brought.push(words.invite);
+      $("news").innerHTML = `<b>${lines(words.levelUp(level))}</b>${brought.map((one) => `<span>${lines(one)}</span>`).join("")}`;
+      $("grown").classList.add("up");
+      $("fin").querySelector(".glad").src = "./assets/run/win.webp"; // Whoever was sad is glad now.
+      sound.play("trophy");
+    });
   }
 
   // ---- The first time, time waits until it has been tried -----------------------------------------------
@@ -225,10 +356,11 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   function teach(dt) {
     if (far && !run.over && !lesson && !lessons.length && !save.run.ball) rolling();
     const [first] = lessons;
+    run.waits = !!lesson || lessons.some((one) => !one.ball); // One thing after the other.
     if (!lesson && first && run.z >= first.z) {
       lessons.shift();
       if (first.what && run.lane === (first.what < 0 ? 0 : 4)) return;
-      if (first.ball && (run.lane !== first.lane || run.dir || run.y || run.down > 0)) return;
+      if (first.ball && (run.rush > 0 || run.lane !== first.lane || run.dir || run.y || run.down > 0)) return;
       lesson = { ...first, left: 7 };
       $("lesson").dataset.way = first.way;
       $("lesson").lastElementChild.textContent = (mouse.matches ? words.byKey : words.lesson)[first.what ? first.way : "over"];
@@ -301,6 +433,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   view.addEventListener("contextmenu", (event) => event.preventDefault());
   /** The result is about to open: then there is nothing to wait for any more. */
   function wait() {
+    bank();
     if (free()) pause();
   }
   $("menu").onclick = () => { sound.play("button"); wait(); };
@@ -310,11 +443,17 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
 
   /** which: one of the roads home, or "far" for the one without end. */
   function set(which) {
+    bank();
     far = which === "far";
     view.dataset.mode = far ? "far" : "home";
     if (!far) road = which % ROADS.length;
-    run = begin(far ? endless() : roadOf(road));
-    shown = holding = loud = 0;
+    const level = levelOf(save.run.stars);
+    run = begin(far ? endless(Math.random, powers(level, mates(level))) : roadOf(road));
+    shown = holding = loud = shouting = banked = smashed = 0;
+    greet = null;
+    hint = novice = far && !save.run.stars;
+    $("shout").classList.remove("on");
+    fill();
     $("stars").lastElementChild.textContent = 0;
     $("streak").classList.remove("on");
     flag = far ? save.run.flag : 0;
@@ -437,7 +576,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   function toStart() {
     putAway();
     set(road);
-    $("endless").lastElementChild.textContent = words.farNews(save.run.flag);
+    $("endless").lastElementChild.textContent = words.farNews(save.run.flag, levelOf(save.run.stars));
     $("endless").lastElementChild.classList.toggle("flag", save.run.flag > 0);
     go("start");
     $("start").hidden = false;
@@ -455,6 +594,8 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   function aim() {
     const { left, top, width, height } = $("stars").firstElementChild.getBoundingClientRect();
     scene.goal = { x: left + width / 2, y: top + height / 2 };
+    const word = $("rush").getBoundingClientRect();
+    letters = { x: word.left, y: word.top + word.height / 2, wide: word.width };
   }
   /** The canvas is empty after that, also while everything waits. */
   function resize() {
@@ -493,6 +634,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     if (screen === "start" || screen === "end" || screen === "fin") return sound.follow({});
     const near = Math.min(1, run.z / (far ? 1500 : run.course.length)), fast = Math.max(0, Math.min(1, (run.speed - 4) / 9));
     sound.follow({
+      mighty: screen === "run" && run.rush > 0,
       quick: fast, near, stroke: scene.pose.stroke, side: !!run.dir, ground: run.y === 0 && run.down <= 0,
       tune: screen !== "run" ? 0 : lesson ? 0.45 : run.flight === "ramp" || run.flight === "air" ? 0.6 : 1,
     });
@@ -526,6 +668,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
       if (far) {
         grow(run.course, run.z + 80);
         reach();
+        rushing();
       } else $("way").style.setProperty("--done", Math.min(1, run.z / run.course.length).toFixed(4));
     } else idle(dt);
     scene.mark(run);
@@ -615,6 +758,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     /** Another screen has come. This one can still be seen for a moment, as it was. */
     stop() {
       if (!awake) return;
+      bank();
       awake = false;
       cancelAnimationFrame(ticket);
       room.rest();

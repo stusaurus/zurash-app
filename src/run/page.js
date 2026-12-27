@@ -15,10 +15,11 @@ const PAGE = `
     <p id="lives" role="img"><i></i><i></i></p>
     <p id="loss" aria-hidden="true"></p>
   </div>
-  <p id="far"><span><b>0</b>${words.metres}</span><em id="flag" class="flag"></em></p>
+  <p id="far"><span><b>0</b>${words.metres}</span><em id="flag" class="flag"></em><em id="rush" aria-hidden="true"><b>${words.rush}</b><b>${words.rush}</b></em></p>
   <div id="way" aria-hidden="true"><i></i><span></span><img src="./assets/run/house.webp" alt=""></div>
   <button id="menu" class="round menu" type="button" aria-label="${TEXT.match.menu}"></button>
 </header>
+<img id="shout" src="./assets/game/logo.webp" alt="">
 <p id="streak" aria-hidden="true"></p>
 <div id="lesson" hidden><i></i><p></p></div>
 <section id="start">
@@ -60,6 +61,13 @@ const PAGE = `
     <p id="metres"><b>0</b>${words.metres}</p>
     <p id="reach" aria-hidden="true"><i></i><span class="flag"></span></p>
     <p id="said"></p>
+    <div id="grown">
+      <p id="got"><span>${words.got}</span><img src="./assets/run/star.webp" alt=""><b>0</b></p>
+      <p id="level"><b></b><i><i></i></i></p>
+      <p id="soon"></p>
+      <p id="gain"></p>
+      <p id="news" aria-live="polite"></p>
+    </div>
     <div class="ways">
       <button id="more" class="btn" type="button">${words.again}</button>
       <button id="cups" class="btn ice" data-open="room" data-wall="1" type="button" hidden>${there.see}</button>
@@ -90,7 +98,7 @@ const PAGE = `
 /** What it and its styles show from the first moment on, or without any warning. */
 export const PICTURES = [
   ...["win", "lose", "star", "box", "house", "box-closed", "box-body", "box-lid"].map((name) => `./assets/run/${name}.webp`),
-  "./assets/run/heart.svg", "./assets/run/hand.svg", "./assets/game/button.webp", "./assets/game/button-menu.webp",
+  "./assets/run/heart.svg", "./assets/run/hand.svg", "./assets/game/button.webp", "./assets/game/button-menu.webp", "./assets/game/logo.webp",
 ];
 
 /** For a sentence whose lines end only where src/game/text.js allows it. */

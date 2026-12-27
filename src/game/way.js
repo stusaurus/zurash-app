@@ -45,6 +45,7 @@ export function createWay({ $, save, calm, show, bring, openTitle, openSettings,
     return {
       gifts, flag, photos, rivals: allBeaten(wins), house: homeComplete(home),
       beaten: [RIVALS.length, RIVALS.filter((rival) => beaten(wins, rival)).length],
+      mates: RIVALS.filter((rival) => beaten(wins, rival)).map(({ color }) => color),
       repaired: [TASKS.filter(({ id }) => home.home.done[id]).length, TASKS.length],
     };
   }

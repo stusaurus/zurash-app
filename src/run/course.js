@@ -1,6 +1,7 @@
 // The roads home, put together from short stretches. The far end is on top, as one sees it.
 //   .  ice   #  a high block of ice   =  a low fence   *  a star   ^  a star above a fence   /  the ramp   ~  a star on the great leap
 //   o  a snowball will be in this lane when one comes; it rolls from the farther side   8  the same, with a star above it
+import { powers } from "./rush.js";
 import { BALL, FLIGHT, LANES, LIVES, RAMP, flightAt } from "./skate.js";
 
 const STRETCHES = {
@@ -123,8 +124,8 @@ export const shareAt = (row) => (row < GENTLE ? 0 : 1);
 /** 0 at the start, 1 where it is as hard as the pieces can make it. From there on it only gets quicker. */
 const hardness = (row) => Math.min(1, Math.max(0, row - GENTLE) / 500);
 
-export function endless(random = Math.random) {
-  const course = Object.assign(bare(), { names: [], random, tempo: tempoAt(0), tempoAt, lives: LIVES, length: Infinity, ramp: Infinity, gate: Infinity, warm: STEP, steady: 40 });
+export function endless(random = Math.random, rush = powers(1)) {
+  const course = Object.assign(bare(), { names: [], random, tempo: tempoAt(0), tempoAt, lives: LIVES, rush, length: Infinity, ramp: Infinity, gate: Infinity, warm: STEP, steady: 40 });
   lay(course, "first", rowsOf("first"));
   const [one, other] = random() < 0.5 ? ["left", "right"] : ["right", "left"];
   course.soon = [one, other, random() < 0.5 ? "leapLeft" : "leapRight"];
