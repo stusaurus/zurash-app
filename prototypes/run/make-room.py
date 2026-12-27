@@ -1,15 +1,19 @@
-"""Makes the pictures of Triken's room: the painting, and the front halves of its hooks, which go before what hangs on them.
+"""Makes the pictures of Triken's room: the painting, the front halves of its hooks, which go before what hangs on them,
+and the trophies.
 
     python3 prototypes/run/make-room.py     (needs Pillow, NumPy and OpenCV)
 """
+from importlib import import_module
 from pathlib import Path
 
 import cv2
 import numpy as np
 from PIL import Image
 
+painted = import_module("make-gifts")
 ROOT = Path(__file__).resolve().parents[2]
 OUT = Path(__file__).resolve().parent / "art"
+CUPS = ["cup-snow", "cup-ball", "cup-star"]  # The upper row. The lower one is for the game itself: match, friends, house.
 HOOKS, TOP, HIGH = (200, 409, 618, 826), 280, 64  # Where each hook bends, and the strip of the painting that they are in.
 
 
@@ -43,7 +47,21 @@ def hooks(painting):
     keep(Image.fromarray(np.dstack([strip, (alpha * 255).round().astype(np.uint8)])), "room-hooks", 92)
 
 
+def cups(sheet, side=320, edge=4):
+    """All as large as they were painted beside each other, and standing on the same ground."""
+    third = sheet.width // 3
+    ones = [painted.clean(sheet.crop((i * third, 0, (i + 1) * third, sheet.height // 2))) for i in range(3)]
+    ones = [one.crop(one.getbbox()) for one in ones]
+    scale = (side - 2 * edge) / max(max(one.size) for one in ones)
+    for one, name in zip(ones, CUPS):
+        one = painted.small(one, [round(s * scale) for s in one.size])
+        square = Image.new("RGBA", (side, side))
+        square.alpha_composite(one, ((side - one.width) // 2, side - edge - one.height))
+        keep(square, name, 88)
+
+
 if __name__ == "__main__":
     painting = Image.open(ROOT / "reports/run/room.webp").convert("RGB")
     keep(painting, "room")
     hooks(painting)
+    cups(Image.open(ROOT / "reports/run/cups.webp").convert("RGBA"))

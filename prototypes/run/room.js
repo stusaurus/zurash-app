@@ -14,7 +14,7 @@ const HELD = { wreath: [0.5, 0.2], sock: [0.41, 0], bell: [0.5, 0.075] };
 /** Where the others touch the ground: from here to there, and how far down. */
 const FEET = {
   lantern: [0.25, 0.74, 0.985], globe: [0.2, 0.8, 0.985], tree: [0.25, 0.75, 0.985], music: [0.07, 0.75, 0.985], skate: [0.02, 0.93, 0.92], statue: [0.18, 0.85, 0.985],
-  "cup-snow": [0.26, 0.74, 0.985], "cup-ball": [0.26, 0.74, 0.985], "cup-star": [0.26, 0.74, 0.985],
+  "cup-snow": [0.27, 0.74, 0.985], "cup-ball": [0.27, 0.74, 0.985], "cup-star": [0.27, 0.74, 0.985],
 };
 const TROPHIES = [{ id: "cup-snow", name: "雪のトロフィー" }, { id: "cup-ball", name: "雪玉のトロフィー" }, { id: "cup-star", name: "星のトロフィー" }];
 /** Road by road: its three gifts, and the trophy for whoever has all of them. */
