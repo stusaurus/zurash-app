@@ -139,20 +139,26 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 #room header .btn { margin-left: auto; }
 #room .view { position: relative; overflow: hidden; }
 #room .scene { position: absolute; }
-#room .scene > img { display: block; width: 100%; height: 100%; }
+#room .scene > img:first-child { display: block; width: 100%; height: 100%; }
+#room .hooks { position: absolute; left: 0; top: 18.229%; width: 100%; }
+/* The fire is painted; its light is not still. */
+#room .fire { position: absolute; left: -6%; top: 43%; width: 50%; height: 26%; border-radius: 50%; background: radial-gradient(closest-side, #ffb0425c, #ff8c1f2e 45%, #ff8c1f00); mix-blend-mode: screen; pointer-events: none; animation: fire 2.3s ease-in-out infinite; }
+@keyframes fire { 0%, 100% { opacity: .55; } 17% { opacity: .95; } 31% { opacity: .7; } 48% { opacity: 1; } 66% { opacity: .6; } 82% { opacity: .9; } }
 
 .spot { position: absolute; padding: 0; border: 0; background: none; border-radius: 12px; }
-.spot .thing { position: absolute; width: 100%; height: 100%; pointer-events: none; }
-.spot .thing img { position: absolute; inset: 0; width: 100%; height: 100%; filter: brightness(var(--dim)); }
-.spot.hang .thing img { filter: drop-shadow(.4vmin .8vmin .5vmin #3a1c0866); }
-/* The shadow on the board: dark where it touches, and soft around that. */
-.spot .shade { position: absolute; height: 15%; margin: -9% -7% 0; border-radius: 50%; background: radial-gradient(closest-side, #1d0c02b8 45%, #1d0c0247 74%, #1d0c0200); }
+.spot .thing { position: absolute; pointer-events: none; }
+.spot .thing img { position: absolute; inset: 0; width: 100%; height: 100%; filter: sepia(.17) saturate(1.14) brightness(var(--dim)); } /* In the light of the fire. */
+.spot.hang .thing img { filter: sepia(.12) saturate(1.1) drop-shadow(1vmin 1.2vmin .7vmin #2a0f0499); }
+/* A sock has no ring to hang by: a loop of yarn. */
+.spot .thing[data-id="sock"]::before { content: ""; position: absolute; left: 35%; top: -3%; width: 12%; height: 24%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 24' preserveAspectRatio='none' fill='none'%3E%3Cellipse cx='6' cy='12' rx='4.3' ry='10.3' stroke='%230b4a2b' stroke-width='3.2'/%3E%3Cellipse cx='6' cy='12' rx='4.3' ry='10.3' stroke='%2327905a' stroke-width='2' stroke-dasharray='2.6 .5'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+/* The shadow on the board: dark where it touches, and soft on the side that the fire does not reach. */
+.spot .shade { position: absolute; height: 25%; margin: -15% -22% 0 -8%; mix-blend-mode: multiply; background: radial-gradient(closest-side, #35120499, #6b310f99 60%, #b0703000) 100% 30% / 78% 80% no-repeat, radial-gradient(closest-side, #2b0d02 40%, #6b310fcc 74%, #b0703000) 0 40% / 84% 92% no-repeat; }
 .spot .thing[data-id="lantern"]::before { content: ""; position: absolute; inset: -45% -45% -30%; background: radial-gradient(closest-side, #ffcf6a8c, #ffb84a33 45%, #ffb84a00); mix-blend-mode: screen; }
 /* Where the thing in the hand can go. */
-.spot .mark { position: absolute; left: 6%; right: 6%; bottom: -5%; height: 30%; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, #fffbe0 20%, #ffe27ab3 55%, #ffd34d00); box-shadow: 0 0 0 3px #fff, 0 0 16px 5px #ffd34d; transition: opacity .15s; }
-.spot.hang .mark { left: 24%; right: 24%; top: -10%; bottom: auto; height: 52%; }
+.spot .mark { position: absolute; border-radius: 50%; opacity: 0; background: radial-gradient(closest-side, #fffbe0 20%, #ffe27ab3 55%, #ffd34d00); box-shadow: 0 0 0 3px #fff, 0 0 16px 5px #ffd34d; transition: opacity .15s; }
 .spot.fit .mark { opacity: .85; animation: call 1.1s ease-in-out infinite alternate; }
-.spot.near .mark { opacity: 1; animation: none; transform: scale(1.18); background: radial-gradient(closest-side, #fff 40%, #c9ffd9 70%, #6fe39a00); box-shadow: 0 0 0 4px #fff, 0 0 20px 8px #55e08a; }
+.spot.fit.taken .mark { opacity: .3; animation: none; } /* The two would change places. */
+.spot.near .mark, .spot.near.taken .mark { opacity: 1; animation: none; transform: scale(1.18); background: radial-gradient(closest-side, #fff 40%, #c9ffd9 70%, #6fe39a00); box-shadow: 0 0 0 4px #fff, 0 0 20px 8px #55e08a; }
 .spot.held .thing { filter: drop-shadow(0 0 5px #ffe27a) drop-shadow(0 0 2px #fff); animation: lifted .5s ease-in-out infinite alternate; }
 .carrying .spot.held .thing { opacity: .3; animation: none; }
 .spot.stand .thing.set { animation: settle .42s; }

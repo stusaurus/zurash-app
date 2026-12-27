@@ -103,19 +103,22 @@ test("a gift is unwrapped once and is there for good; without enough stars there
   await expect(page.locator("#end")).toBeVisible();
   await expect(page.locator("#gift")).toBeHidden();
   await expect(page.locator("#told")).toHaveText("おしい！ あと1こで けいとのリース");
-  // Two at once, one after the other.
+  // Two at once, one after the other. Whoever is still tapping from the way does not miss what is in the box: a tap in the
+  // very moment when something new is there does nothing.
+  await page.evaluate(() => {
+    window.early = 0;
+    new MutationObserver(() => { window.early++; document.querySelector("#thanks").click(); }).observe(document.querySelector("#gift b"), { childList: true });
+  });
   await comeHome(page, 0, 101);
   for (const name of ["けいとのリース", "ゆきのランタン"]) {
     await expect(page.locator("#gift b")).toHaveText(name);
     await expect.poll(() => page.locator("#gift .thing").evaluate((picture) => picture.complete && picture.naturalWidth)).toBe(320);
-    // Whoever is still tapping from the way does not miss what is in the box.
-    await page.evaluate(() => document.querySelector("#thanks").click());
-    await expect(page.locator("#gift b")).toHaveText(name);
     await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
     await expect(page.locator("#end")).toBeHidden();
     await page.locator("#thanks").click();
   }
   await expect(page.locator("#gift")).toBeHidden();
+  expect(await page.evaluate(() => window.early)).toBe(2);
   await expect(page.locator("#won .has")).toHaveCount(2);
   await expect(page.locator("#told")).toHaveText("あと25こで スノードーム");
   // The next time only the third one counts, also after the page has been closed.
@@ -177,24 +180,24 @@ test("in the room, gifts are put where one likes, moved, exchanged and taken awa
   await expect(page.locator(".spot.fit")).toHaveCount(10);
   await spot("fire-1").click();
   await expect(say).toHaveText("スノードームを どこに かざる？");
-  await spot("table").click();
+  await spot("table-2").click();
   await expect(say).toHaveText("こおりのベルを どこに かざる？");
   await expect(page.locator(".spot.fit")).toHaveCount(4);
   // A bell does not stand on the window sill: it stays in the hand.
-  await spot("window").click();
+  await spot("window-1").click();
   await expect(say).toHaveText("ここには おけないよ");
   await spot("hook-2").click();
-  expect(await roomOf(page)).toEqual({ "fire-1": "lantern", table: "globe", "hook-2": "bell" });
+  expect(await roomOf(page)).toEqual({ "fire-1": "lantern", "table-2": "globe", "hook-2": "bell" });
   await expect(thing("bell")).toHaveClass(/out/);
   await expect(page.locator(".spot.fit")).toHaveCount(0);
   // Touched again: it can go somewhere else, change places with another one, or into the box.
-  await spot("table").click();
+  await spot("table-2").click();
   await expect(say).toHaveText("スノードームを うごかす？");
   await spot("fire-1").click();
-  expect(await roomOf(page)).toEqual({ "fire-1": "globe", table: "lantern", "hook-2": "bell" });
+  expect(await roomOf(page)).toEqual({ "fire-1": "globe", "table-2": "lantern", "hook-2": "bell" });
   await spot("hook-2").click();
   await page.locator("#room .say button").click();
-  expect(await roomOf(page)).toEqual({ "fire-1": "globe", table: "lantern" });
+  expect(await roomOf(page)).toEqual({ "fire-1": "globe", "table-2": "lantern" });
   await expect(thing("bell")).toHaveClass(/has/);
   // From the box, by the keyboard alone.
   await thing("bell").focus();
@@ -215,7 +218,7 @@ test("in the room, gifts are put where one likes, moved, exchanged and taken awa
 });
 
 test("a finger can carry a gift from the box into the room, from place to place, and back", async ({ page }) => {
-  await openRoom(page, ["wreath", "globe", "music"], { room: { window: "music" } });
+  await openRoom(page, ["wreath", "globe", "music"], { room: { "window-1": "music" } });
   const carry = (from, to, end = "pointerup") => page.evaluate(([from, to, end]) => {
     const middle = (what) => { const { left, top, width, height } = document.querySelector(what).getBoundingClientRect(); return [left + width / 2, top + height / 2]; };
     const [x, y] = middle(from), [tox, toy] = typeof to === "string" ? middle(to) : to, start = document.querySelector(from);
@@ -226,20 +229,20 @@ test("a finger can carry a gift from the box into the room, from place to place,
     at(end, tox, toy);
     return { ...seen, after: !!document.querySelector("#room .ghost") };
   }, [from, to, end]);
-  expect(await carry('[data-thing="globe"]', '[data-spot="table"]')).toEqual({ ghost: true, near: "table", after: false });
-  expect(await roomOf(page)).toEqual({ window: "music", table: "globe" });
+  expect(await carry('[data-thing="globe"]', '[data-spot="table-2"]')).toEqual({ ghost: true, near: "table-2", after: false });
+  expect(await roomOf(page)).toEqual({ "window-1": "music", "table-2": "globe" });
   // Not where it cannot be: it goes to no hook, and nothing is lost.
-  expect(await carry('[data-spot="table"]', '[data-spot="hook-1"]')).toMatchObject({ ghost: true, near: null });
-  expect(await roomOf(page)).toEqual({ window: "music", table: "globe" });
-  await carry('[data-spot="table"]', '[data-spot="window"]');
-  expect(await roomOf(page)).toEqual({ window: "globe", table: "music" });
+  expect(await carry('[data-spot="table-2"]', '[data-spot="hook-1"]')).toMatchObject({ ghost: true, near: null });
+  expect(await roomOf(page)).toEqual({ "window-1": "music", "table-2": "globe" });
+  await carry('[data-spot="table-2"]', '[data-spot="window-1"]');
+  expect(await roomOf(page)).toEqual({ "window-1": "globe", "table-2": "music" });
   // A call comes in: nothing has happened.
-  await carry('[data-spot="window"]', '[data-spot="fire-1"]', "pointercancel");
-  expect(await roomOf(page)).toEqual({ window: "globe", table: "music" });
-  await carry('[data-spot="window"]', "#room .box");
-  expect(await roomOf(page)).toEqual({ table: "music" });
+  await carry('[data-spot="window-1"]', '[data-spot="fire-1"]', "pointercancel");
+  expect(await roomOf(page)).toEqual({ "window-1": "globe", "table-2": "music" });
+  await carry('[data-spot="window-1"]', "#room .box");
+  expect(await roomOf(page)).toEqual({ "table-2": "music" });
   await carry('[data-thing="wreath"]', '[data-spot="hook-3"]');
-  expect(await roomOf(page)).toEqual({ table: "music", "hook-3": "wreath" });
+  expect(await roomOf(page)).toEqual({ "table-2": "music", "hook-3": "wreath" });
 });
 
 test("everything stands on its board and hangs on its hook", async ({ page }) => {
@@ -257,10 +260,26 @@ test("everything stands on its board and hangs on its hook", async ({ page }) =>
       for (const spot of SPOTS.filter(({ kind }) => kind === thing.kind)) {
         const { x, y, side } = placed(thing, spot), foot = y + (side * (rows.at(-1) + 1)) / 320, top = y + (side * rows[0]) / 320;
         if (thing.kind === "stand" && Math.abs(foot - spot.y) > side * 0.015) told.push(`${thing.id} is ${(foot - spot.y).toFixed(1)} off the board at ${spot.id}`);
-        if (thing.kind === "hang" && (top > spot.y || foot < spot.y + side * 0.5)) told.push(`${thing.id} does not hang on ${spot.id}`);
+        const loop = thing.id === "sock" ? side * 0.05 : 0; // The page adds a loop of yarn above it.
+        if (thing.kind === "hang" && (top > spot.y + loop || foot < spot.y + side * 0.5)) told.push(`${thing.id} does not hang on ${spot.id}`);
         if (x < 0 || x + side > SIZE.wide) told.push(`${thing.id} is cut off at ${spot.id}`);
       }
     }
+    // The front halves of the hooks lie exactly on the painted ones.
+    const [wall, front] = await Promise.all(["room", "room-hooks"].map(async (name) => {
+      const picture = Object.assign(new Image(), { src: `/prototypes/run/art/${name}.webp` });
+      await picture.decode();
+      const c = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height }).getContext("2d");
+      c.drawImage(picture, 0, 0);
+      return c.getImageData(0, 0, picture.width, picture.height);
+    }));
+    const from = Math.round((parseFloat(getComputedStyle(document.querySelector("#room .hooks")).top) / document.querySelector("#room .scene").clientHeight) * wall.height);
+    let apart = 0, many = 0;
+    for (let i = 0; i < front.data.length; i += 4) if (front.data[i + 3] > 240) {
+      many++;
+      for (let j = 0; j < 3; j++) apart += Math.abs(front.data[i + j] - wall.data[from * wall.width * 4 + i + j]) / 3;
+    }
+    if (many < 1200 || apart / many > 10) told.push(`the hooks in front: ${many} points, ${(apart / many).toFixed(1)} apart`);
     return told;
   });
   expect(off).toEqual([]);

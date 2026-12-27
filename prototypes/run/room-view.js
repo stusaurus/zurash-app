@@ -1,6 +1,6 @@
 // Triken's room as one sees and touches it: the painting, what stands and hangs in it, and the box with everything else.
 import { GIFTS, needs } from "./gifts.js";
-import { SAFE, SIZE, SPOTS, THINGS, away, fits, owned, pictureFor, placed, put, spotOf, thingOf, tidy, whereIs } from "./room.js";
+import { SAFE, SIZE, SPOTS, THINGS, above, away, fits, owned, pictureFor, placed, put, spotOf, thingOf, tidy, touch, whereIs } from "./room.js";
 
 const FAR = 9; // So far a finger goes before it carries.
 const share = (part, whole) => `${((part / whole) * 100).toFixed(3)}%`;
@@ -15,16 +15,19 @@ export function createRoom({ root, state, keep, sound, calm, starsOf, start }) {
 
   scene.querySelector("img").src = "./art/room.webp";
   const spots = new Map(SPOTS.map((spot) => {
-    const button = document.createElement("button"), top = spot.kind === "hang" ? spot.y - spot.size * 0.1 : spot.y - spot.size * 0.98;
+    const button = document.createElement("button"), at = touch(spot), { size } = spot;
     button.type = "button";
     button.className = `spot ${spot.kind}`;
     button.dataset.spot = spot.id;
-    Object.assign(button.style, { left: share(spot.x - spot.size / 2, SIZE.wide), top: share(top, SIZE.high), width: share(spot.size, SIZE.wide), height: share(spot.size, SIZE.high) });
+    Object.assign(button.style, { left: share(at.x, SIZE.wide), top: share(at.y, SIZE.high), width: share(at.wide, SIZE.wide), height: share(at.high, SIZE.high) });
     button.style.setProperty("--dim", 1 - (spot.dim ?? 0));
-    button.innerHTML = '<i class="mark"></i>';
+    const mark = spot.kind === "hang" ? { wide: 78, high: 78, y: spot.y - 18 } : { wide: size * 0.92, high: size * 0.3, y: spot.y - size * 0.03 };
+    button.innerHTML = `<i class="mark" style="left:${share(spot.x - mark.wide / 2 - at.x, at.wide)};top:${share(mark.y - mark.high / 2 - at.y, at.high)};width:${share(mark.wide, at.wide)};height:${share(mark.high, at.high)}"></i>`;
     scene.append(button);
-    return [spot.id, { button, top, left: spot.x - spot.size / 2 }];
+    return [spot.id, { button, at }];
   }));
+  // The front halves of the hooks go before what hangs on them.
+  scene.insertAdjacentHTML("beforeend", '<img class="hooks" src="./art/room-hooks.webp" alt="" draggable="false">');
   const slots = new Map();
   GIFTS.forEach((_, road) => {
     const crate = document.createElement("section");
@@ -39,11 +42,11 @@ export function createRoom({ root, state, keep, sound, calm, starsOf, start }) {
   });
 
   function stand(id, spot) {
-    const thing = thingOf(id), { x, y, side, foot } = placed(thing, spotOf(spot)), { button, top, left } = spots.get(spot), one = document.createElement("span");
+    const thing = thingOf(id), { x, y, side, foot } = placed(thing, spotOf(spot)), { button, at } = spots.get(spot), one = document.createElement("span");
     one.className = "thing";
     one.dataset.id = id;
-    const part = (value) => share(value, side);
-    Object.assign(one.style, { left: part(x - left), top: part(y - top), transformOrigin: thing.kind === "hang" ? `${part(spotOf(spot).x - x)} ${part(spotOf(spot).y - y)}` : `50% ${share(foot.down, 1)}` });
+    Object.assign(one.style, { left: share(x - at.x, at.wide), top: share(y - at.y, at.high), width: share(side, at.wide), height: share(side, at.high),
+      transformOrigin: thing.kind === "hang" ? `${share(spotOf(spot).x - x, side)} ${share(spotOf(spot).y - y, side)}` : `50% ${share(foot.down, 1)}` });
     one.innerHTML = `${foot ? `<i class="shade" style="left:${share(foot.left, 1)};right:${share(1 - foot.right, 1)};top:${share(foot.down, 1)}"></i>` : ""}<img src="${pictureFor(thing)}" alt="" draggable="false">`;
     button.append(one);
     return one;
@@ -59,6 +62,7 @@ export function createRoom({ root, state, keep, sound, calm, starsOf, start }) {
       if (there && now?.dataset.id !== there) stand(there, id);
       const free = !!thing && fits(thing, spotOf(id)) && id !== at;
       button.classList.toggle("fit", free);
+      button.classList.toggle("taken", !!there);
       button.classList.toggle("held", !!there && there === hand);
       button.tabIndex = free || there ? 0 : -1;
       button.setAttribute("aria-label", `${spotOf(id).name}${there ? `：${thingOf(there).name}` : "（あいている）"}`);
@@ -218,8 +222,7 @@ export function createRoom({ root, state, keep, sound, calm, starsOf, start }) {
   function resize() {
     if (root.hidden) return;
     const { clientWidth: wide, clientHeight: high } = view, scale = Math.min(wide, high) / SAFE.side, all = SIZE.high * scale;
-    const top = high / 2 - (SAFE.top + SAFE.side / 2) * scale;
-    Object.assign(scene.style, { width: `${SIZE.wide * scale}px`, height: `${all}px`, left: `${(wide - SIZE.wide * scale) / 2}px`, top: `${all > high ? Math.min(0, Math.max(high - all, top)) : (high - all) / 2}px` });
+    Object.assign(scene.style, { width: `${SIZE.wide * scale}px`, height: `${all}px`, left: `${(wide - SIZE.wide * scale) / 2}px`, top: `${all > high ? (above(high / scale - SAFE.side) - SAFE.top) * scale : (high - all) / 2}px` });
   }
   function open(done) {
     leave = done;

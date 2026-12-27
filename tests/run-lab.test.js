@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { ROADS, build } from "../prototypes/run/course.js";
 import { GIFTS, goalOf, needs, reached, pictureOf } from "../prototypes/run/gifts.js";
-import { SAFE, SIZE, SPOTS, THINGS, away, owned, pictureFor, put, tidy, whereIs } from "../prototypes/run/room.js";
+import { LAMPS, SAFE, SIZE, SPOTS, THINGS, above, away, owned, pictureFor, put, tidy, touch, whereIs } from "../prototypes/run/room.js";
 import { BALL, LANES, ask, begin, flightAt, starsOf, tick } from "../prototypes/run/skate.js";
 import { comfortable, holds, perfect, somebody } from "../prototypes/run/tune.mjs";
 
@@ -279,18 +279,24 @@ test("a trophy is there for whoever has all three gifts of a road, also for gift
 test("in the room there is a place for everything, large enough for a finger, and in sight in every window", () => {
   for (const kind of ["hang", "stand"]) assert.ok(SPOTS.filter((spot) => spot.kind === kind).length >= THINGS.filter((thing) => thing.kind === kind).length, kind);
   const finger = (44 / 320) * SIZE.wide; // On the narrowest screen.
-  SPOTS.forEach((one, i) => {
-    const top = one.kind === "hang" ? one.y : one.y - one.size;
-    assert.ok(one.size >= finger, one.id);
-    assert.ok(top >= SAFE.top && top + one.size <= SAFE.top + SAFE.side, `${one.id} up and down`);
-    assert.ok(one.x - one.size / 2 >= 0 && one.x + one.size / 2 <= SIZE.wide, `${one.id} to the sides`);
-    for (const other of SPOTS.slice(i + 1)) {
-      const theirs = other.kind === "hang" ? other.y : other.y - other.size;
-      const over = [Math.min(one.x + one.size / 2, other.x + other.size / 2) - Math.max(one.x - one.size / 2, other.x - other.size / 2),
-        Math.min(top + one.size, theirs + other.size) - Math.max(top, theirs)];
-      assert.ok(Math.min(...over) <= 0, `${one.id} and ${other.id} are in each other's way`);
+  const places = SPOTS.map((spot) => ({ id: spot.id, ...touch(spot) }));
+  places.forEach((one, i) => {
+    assert.ok(Math.min(one.wide, one.high) >= finger, one.id);
+    assert.ok(one.y >= SAFE.top && one.y + one.high <= SAFE.top + SAFE.side, `${one.id} up and down`);
+    assert.ok(one.x >= 0 && one.x + one.wide <= SIZE.wide, `${one.id} to the sides`);
+    for (const other of places.slice(i + 1)) {
+      const over = Math.min(Math.min(one.x + one.wide, other.x + other.wide) - Math.max(one.x, other.x), Math.min(one.y + one.high, other.y + other.high) - Math.max(one.y, other.y));
+      assert.ok(over <= 0, `${one.id} and ${other.id} are in each other's way`);
     }
   });
+});
+
+test("a tall window shows more of the room, and never cuts through the lamps under the ceiling", () => {
+  for (let free = 0; free <= SIZE.high - SAFE.side; free++) {
+    const top = SAFE.top - above(free), bottom = top + SAFE.side + free;
+    assert.ok(top >= 0 && top <= SAFE.top && bottom >= SAFE.top + SAFE.side && bottom <= SIZE.high, `${free}: ${top} to ${bottom}`);
+    assert.ok(top <= LAMPS.top || top >= LAMPS.bottom, `${free}: cut at ${top}`);
+  }
 });
 
 test("what is put somewhere stays there, hangs or stands as it should, and two can change places", () => {
