@@ -547,16 +547,15 @@ test("nothing takes the place of something more important as long as one has to 
   await ignite(page);
   /** One goes on to there from one picture to the next. */
   const to = (z) => page.evaluate((z) => { window.run.state.z = z; window.run.step(1 / 60, false); }, z);
-  const wait = (seconds) => page.evaluate((seconds) => { for (let i = 0; i < seconds * 60; i++) window.run.step(1 / 60, false); }, seconds);
   await page.evaluate(() => { const { run } = window, { state } = run; for (let i = 0; i < 900 && state.rush; i++) run.step(1 / 60, false); run.scene.clear(); state.course.walls.clear(); state.course.fences.clear(); state.course.balls.length = state.balls.length = 0; });
   expect((await hud(page)).words).toMatch(/^\d+こ こわした！$/);
   // It becomes quicker right then: that waits for a moment.
   await to(500.2);
   expect((await hud(page)).words).toBe("新記録！");
   await page.evaluate(() => { window.run.state.lives = 2; });
-  await wait(0.5);
+  await pause(page, 0.5); // The road over there is laid by chance: nothing may stand in the way when the respite is over.
   expect((await hud(page)).words).toBe("新記録！");
-  await wait(1);
+  await pause(page, 1);
   expect((await hud(page)).words).toBe("はやくなるよ！");
 });
 
