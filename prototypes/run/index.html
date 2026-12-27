@@ -14,8 +14,10 @@
   <div id="purse">
     <p id="stars"><img src="./art/star.webp" alt=""><b>0</b></p>
     <p id="goal"><em><img src="./art/box.webp" alt="おみやげまで"><small>あと</small><b></b></em><span></span></p>
+    <p id="lives"><i></i><i></i><i></i><small>ぶつかると おわり</small></p>
     <p id="loss" aria-hidden="true"></p>
   </div>
+  <p id="far"><span><b>0</b>m</span><em id="flag" class="flag"></em></p>
   <div id="way" aria-hidden="true"><i></i><span></span><img src="./art/house.webp" alt=""></div>
   <button id="sound" type="button" aria-label="音" aria-pressed="true"><i></i></button>
 </header>
@@ -26,7 +28,10 @@
   <h1>かえりみち</h1>
   <p class="lead">家まで、すべってかえろう</p>
   <button id="go" class="btn" type="button">はじめる</button>
-  <button class="btn ice" data-open="room" type="button">トリケンのへや</button>
+  <div class="more">
+    <button id="endless" class="btn ice" type="button">どこまでも<small></small></button>
+    <button class="btn ice" data-open="room" type="button">トリケンのへや</button>
+  </div>
   <ul>
     <li><kbd>←→</kbd>当たるまで、すべりつづける</li>
     <li><kbd>↑</kbd>とびこえる</li>
@@ -39,6 +44,7 @@
   <button id="thanks" class="btn" type="button">やった！</button>
 </section>
 <section id="end" hidden>
+  <button class="house" data-open="start" type="button" aria-label="はじめの画面へ"><img src="./art/house.webp" alt=""></button>
   <img class="glad" src="./art/win.webp" alt="">
   <div class="card">
     <div class="sum">
@@ -52,6 +58,17 @@
       <button id="again" class="btn ice" type="button">もう一度</button>
       <button id="show" class="btn ice" data-open="room" type="button">トリケンのへや</button>
     </div>
+  </div>
+</section>
+<section id="fin" hidden>
+  <button class="house" data-open="start" type="button" aria-label="はじめの画面へ"><img src="./art/house.webp" alt=""></button>
+  <img class="glad" src="./art/lose.webp" alt="">
+  <div class="card">
+    <h2></h2>
+    <p id="metres"><b>0</b>m</p>
+    <p id="reach" aria-hidden="true"><i></i><span class="flag"></span></p>
+    <p id="said"></p>
+    <button id="more" class="btn" type="button">もう一度</button>
   </div>
 </section>
 <section id="room" hidden>

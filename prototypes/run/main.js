@@ -1,16 +1,16 @@
 // The way home: a try. Nothing of the finished game leads here, and nothing here changes it.
-import { ROADS, build } from "./course.js";
+import { ROADS, STEP, build, endless, grow } from "./course.js";
 import { GIFTS, goalOf, needs, pictureOf, reached } from "./gifts.js";
 import { createRoom } from "./room-view.js";
 import { THINGS, owned as had, pictureFor } from "./room.js";
 import { createScene, openPictures } from "./scene.js";
-import { FLIGHT, PULL, RAMP, TICK, ask, begin, starsOf, tick, wallAt } from "./skate.js";
+import { FLIGHT, LANES, PULL, RAMP, SCATTERED, TICK, ask, begin, starsOf, tick, wallAt } from "./skate.js";
 import { createSound } from "./sound.js";
 
 const $ = (id) => document.getElementById(id);
 const KEEP = "zurash-run-try-v1";
 const kept = (() => { try { return JSON.parse(localStorage.getItem(KEEP)) ?? {}; } catch { return {}; } })();
-const state = { road: 0, best: {}, gifts: {}, sound: true, learnt: false, ball: false, room: {}, ...kept };
+const state = { road: 0, best: {}, gifts: {}, far: 0, sound: true, learnt: false, ball: false, room: {}, ...kept };
 state.waiting ??= [...had(state.gifts)].filter((id) => !Object.values(state.room).includes(id)); // Won, and not put anywhere yet.
 const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(state)); } catch { /* A try can do without. */ } };
 
@@ -21,6 +21,7 @@ const scene = createScene($("ice"), pictures, { calm });
 
 const roadOf = (nth) => build(ROADS[nth % ROADS.length], nth % ROADS.length);
 let run = begin(roadOf(state.road));
+let far = false; // On the road without end.
 let screen = "start", shown = 0, clock = 0, before = 0, owing = 0, slow = 1;
 const go = (name) => { document.body.dataset.screen = screen = name; };
 
@@ -55,9 +56,10 @@ function tell(name, more = {}) {
   } else if (name === "star") {
     sound.play("nearer", 1 + ((more.nth - 1) % 8));
     const { course } = run;
-    scene.take(course.stars[more.star], () => { if (course === run.course) count(1); });
+    scene.take(course.stars[more.star], () => { if (course === run.course) count(more.full ? 0 : 1); });
     if (more.nth % 20 === 0) cheer(`${more.nth}こ れんぞく！`);
   } else if (name === "home") arrive();
+  else if (name === "over") over();
 }
 /** Plays an animation from its start. */
 function again(what, name) {
@@ -69,9 +71,12 @@ function count(more) {
   shown += more;
   $("stars").lastElementChild.textContent = Math.max(0, shown);
   again($("stars"), "got");
-  aimAt(shown);
+  weigh();
 }
-function cheer(words, heard = "crystal") {
+let loud = 0; // Until then nothing less important is said.
+function cheer(words, heard = "crystal", weight = 0) {
+  if (!weight && clock < loud) return;
+  loud = clock + weight;
   $("streak").textContent = words;
   again($("streak"), "on");
   sound.play(heard);
@@ -82,7 +87,7 @@ function lose(many) {
   $("loss").textContent = `−${many}`;
   again($("loss"), "on");
   again($("purse"), "hurt");
-  aimAt(shown);
+  weigh();
 }
 
 // ---- What there is to win: how many stars are missing is always in sight -------------------------------
@@ -105,6 +110,77 @@ function aimAt(stars, quiet = false) {
   holding = now;
 }
 
+// ---- On the road without end -----------------------------------------------------------------------------
+
+const weigh = (quiet) => (far ? live() : aimAt(shown, quiet));
+/** Ten stars are a life. */
+function live() {
+  const stars = Math.max(0, shown);
+  [...$("lives").querySelectorAll("i")].forEach((life, i) => {
+    const full = Math.max(0, Math.min(1, stars / SCATTERED - i));
+    life.style.setProperty("--full", full);
+    life.classList.toggle("on", full === 1);
+  });
+  $("lives").classList.toggle("last", stars < SCATTERED);
+}
+const metres = () => Math.floor(run.z);
+const SOON = 30; // So many metres before the flag it is announced.
+let flag = 0, told = -1;
+function reach() {
+  const now = metres();
+  if (now === told) return;
+  const before = told, left = flag - now, passed = (place) => before < place && now >= place;
+  told = now;
+  $("far").querySelector("b").textContent = now;
+  $("flag").textContent = !flag ? "" : left >= 0 ? `あと${left}m` : "新記録！";
+  $("flag").classList.toggle("near", left >= 0 && left <= SOON && !!flag);
+  $("flag").classList.toggle("new", left < 0 && !!flag);
+  if (before < 0) return;
+  const step = Math.floor(now / STEP) * STEP;
+  if (step && passed(step)) cheer("はやくなるよ！", "enough", 0.9);
+  if (!flag) return;
+  if (flag > SOON * 2 && passed(flag - SOON)) cheer("あと少しで 旗だ！", "crystal", 0.7);
+  if (passed(flag + 1)) {
+    cheer("新記録！", "trophy", 1.2);
+    scene.cheer(run);
+  }
+}
+/** The last bump: Triken slides on a little, sitting on the ice, and then one can begin again at once. */
+function over() {
+  go("over");
+  lessons = [];
+  lesson = null;
+  show(false);
+  if (!calm) hold = 0.22;
+  sound.play("over");
+  const got = metres(), best = state.far;
+  state.far = Math.max(best, got);
+  keep();
+  soon = setTimeout(() => finish(got, best), 1000);
+}
+function finish(got, best) {
+  go("fin");
+  const fresh = got > best, all = Math.max(got, best, 1), left = best - got;
+  $("fin").classList.toggle("new", fresh);
+  $("fin").classList.toggle("first", !best);
+  $("fin").querySelector(".glad").src = `./art/${fresh ? "win" : "lose"}.webp`;
+  $("fin").querySelector("h2").textContent = fresh && best ? "新記録！" : "ここまで！";
+  $("metres").querySelector("b").textContent = got;
+  $("reach").style.setProperty("--got", got / all);
+  $("reach").style.setProperty("--flag", best / all);
+  $("said").textContent = !best ? "ここに 旗を立てたよ" : fresh ? `いままでより ${-left}m 遠い！` : !left ? "旗と おなじところ！" : `${left <= Math.max(SOON, best * 0.15) ? "おしい！ " : ""}旗まで あと${left}m`;
+  $("fin").hidden = false;
+  if (fresh) sound.play("win");
+  const since = performance.now();
+  $("more").onclick = () => { if (performance.now() - since > 250) start("far"); }; // A tap that was still meant for the way.
+  $("more").focus({ preventScroll: true });
+}
+function record() {
+  const words = $("endless").lastElementChild;
+  words.textContent = state.far ? `${state.far}m` : "どこまで すべれるかな？";
+  words.classList.toggle("flag", !!state.far);
+}
+
 // ---- The first time, time waits until it has been tried -----------------------------------------------
 
 const LESSONS = [
@@ -116,13 +192,18 @@ const mouse = matchMedia("(hover: hover) and (pointer: fine)").matches;
 let lessons = [], lesson = null;
 function plan() {
   lessons = [];
-  const { balls: [ball] } = run.course;
-  if (!state.ball) lessons = [{ z: ball.row - 2.4, ...LESSONS[2], ball: true, lane: ball.lane }];
-  if (state.learnt || state.road % ROADS.length) return;
-  const at = (name) => run.course.begins.find((one) => one.name === name).row;
-  lessons.unshift({ z: at("left") + 0.6, ...LESSONS[0] }, { z: at("right") + 0.6, ...LESSONS[1] }, { z: at("leapLeft") + 5.4, ...LESSONS[2] });
+  if (!state.ball && !far) rolling();
+  if (state.learnt || (!far && state.road % ROADS.length)) return;
+  const at = (name) => run.course.begins.find((one) => one.name.startsWith(name)).row;
+  lessons.unshift(...[{ z: at("left") + 0.6, ...LESSONS[0] }, { z: at("right") + 0.6, ...LESSONS[1] }, { z: at("leap") + 5.4, ...LESSONS[2] }].sort((a, b) => a.z - b.z));
+}
+/** The next snowball is to be leapt over by whoever stands in its way. */
+function rolling() {
+  const ball = run.course.balls.find(({ row }) => row - 2.4 > run.z);
+  if (ball) lessons.push({ z: ball.row - 2.4, ...LESSONS[2], ball: true, lane: ball.lane });
 }
 function teach(dt) {
+  if (far && !run.over && !state.ball && !lesson && !lessons.length) rolling();
   const [next] = lessons;
   if (!lesson && next && run.z >= next.z) {
     lessons.shift();
@@ -131,11 +212,16 @@ function teach(dt) {
     lesson = { ...next, left: 7 };
     $("lesson").dataset.way = next.way;
     $("lesson").lastElementChild.textContent = mouse ? { left: "← キー", right: "→ キー", up: "↑ キーで、とびこえる" }[next.way] : next.what ? next.words : `${next.words}で、とびこえる`;
-    $("lesson").hidden = false;
+    show(true);
     $("streak").classList.remove("on");
   }
   if (lesson && (lesson.left -= dt) <= 0) learnt();
   slow += ((lesson ? 0.05 : soaring() ? 0.6 : 1) - slow) * Math.min(1, dt * (lesson ? 14 : 8));
+}
+/** While something is taught, nothing else is said. */
+function show(on) {
+  $("lesson").hidden = !on;
+  $("hud").classList.toggle("quiet", on);
 }
 /** On the way up, and at the top of the great leap, time goes more slowly. */
 const soaring = () => !calm && run.flight === "air" && run.z < run.course.ramp + RAMP.long + FLIGHT.long * 0.62;
@@ -143,7 +229,7 @@ function learnt() {
   if (lesson?.ball) state.ball = true;
   else if (!lessons.some((one) => !one.ball)) state.learnt = true;
   lesson = null;
-  $("lesson").hidden = true;
+  show(false);
   keep();
 }
 
@@ -194,25 +280,33 @@ addEventListener("contextmenu", (event) => event.preventDefault());
 
 // ---- From one road to the next ----------------------------------------------------------------------------------
 
+/** road: which of the roads home, or "far" for the one without end. */
 function set(road) {
-  state.road = road % ROADS.length;
-  run = begin(roadOf(state.road));
-  shown = holding = 0;
-  for (const gift of giftsOf(state.road)) new Image().src = pictureOf(gift); // There before the lid comes off.
+  far = road === "far";
+  document.body.dataset.mode = far ? "far" : "home";
+  if (!far) state.road = road % ROADS.length;
+  run = begin(far ? endless() : roadOf(state.road));
+  shown = holding = loud = 0;
+  if (!far) for (const gift of giftsOf(state.road)) new Image().src = pictureOf(gift); // There before the lid comes off.
   $("stars").lastElementChild.textContent = 0;
-  aimAt(0, true);
+  $("streak").classList.remove("on");
+  flag = far ? state.far : 0;
+  scene.flag = flag;
+  told = -1;
+  if (far) reach();
+  weigh(true);
   scene.clear();
   sound.rewind();
   lesson = null;
   slow = 1;
   hold = 0;
-  $("lesson").hidden = true;
+  show(false);
   plan();
 }
 function start(road = state.road) {
   set(road);
   clearTimeout(soon);
-  $("start").hidden = $("end").hidden = $("gift").hidden = true;
+  $("start").hidden = $("end").hidden = $("fin").hidden = $("gift").hidden = true;
   room.close();
   fingers.clear();
   go("run");
@@ -292,7 +386,17 @@ for (const button of document.querySelectorAll('[data-open="room"]')) button.onc
     $(from).hidden = false;
   });
 };
+for (const button of document.querySelectorAll('[data-open="start"]')) button.onclick = () => {
+  $("end").hidden = $("fin").hidden = true;
+  sound.play("button");
+  set(state.road);
+  record();
+  go("start");
+  $("start").hidden = false;
+};
 $("go").onclick = () => start();
+$("endless").onclick = () => start("far");
+record();
 $("again").onclick = () => start();
 $("next").onclick = () => start(state.road + 1);
 $("sound").onclick = () => {
@@ -319,6 +423,16 @@ function idle(dt) {
   if (screen === "start") {
     run.z = (run.z + dt * 4) % 12;
     run.speed = 4;
+  } else if (far) {
+    // To a halt, before anything that stands in the way.
+    let free = 0;
+    for (let row = Math.floor(run.z + 0.5); free < 2.4 && !wallAt(run, run.lane, row) && !(run.course.fences.has(row * LANES + run.lane) && !run.broken.has(row * LANES + run.lane)); row++) free = row + 0.3 - run.z;
+    run.speed = Math.max(0, Math.min(run.speed, free * 3));
+    run.z += run.speed * dt;
+    run.x += (run.lane - run.x) * Math.min(1, dt * 9);
+    run.dir = 0;
+    run.down = Math.max(0.01, run.down - dt);
+    if (run.y > 0) { run.rise -= PULL * dt; run.y = Math.max(0, run.y + run.rise * dt); }
   } else {
     const end = run.course.length + 2.6;
     run.speed = Math.max(0, Math.min(run.speed, (end - run.z) * 2.6));
@@ -331,8 +445,8 @@ function idle(dt) {
 }
 /** What one hears goes along with the skates. */
 function listen() {
-  if (screen === "start" || screen === "end") return sound.follow({});
-  const near = Math.min(1, run.z / run.course.length), fast = Math.max(0, Math.min(1, (run.speed - 4) / 9));
+  if (screen === "start" || screen === "end" || screen === "fin") return sound.follow({});
+  const near = Math.min(1, run.z / (far ? 1500 : run.course.length)), fast = Math.max(0, Math.min(1, (run.speed - 4) / 9));
   sound.follow({
     quick: fast, near, stroke: scene.pose.stroke, side: !!run.dir, ground: run.y === 0 && run.down <= 0,
     tune: screen !== "run" ? 0 : lesson ? 0.45 : run.flight === "ramp" || run.flight === "air" ? 0.6 : 1,
@@ -358,7 +472,10 @@ function step(dt, seen = true) {
       const row = Math.floor(run.z);
       for (const side of [-1, 1]) if (wallAt(run, run.lane + side, row) && run.lane + side >= 0 && run.lane + side <= 4) scene.scrape(run, side);
     }
-    $("way").style.setProperty("--done", Math.min(1, run.z / run.course.length).toFixed(4));
+    if (far) {
+      grow(run.course, run.z + 80);
+      reach();
+    } else $("way").style.setProperty("--done", Math.min(1, run.z / run.course.length).toFixed(4));
   } else idle(dt);
   scene.mark(run);
   if (seen && $("room").hidden) scene.draw(run, clock, dt * (screen === "run" ? Math.max(slow, 0.15) : 1));

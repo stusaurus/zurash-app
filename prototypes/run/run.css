@@ -1,6 +1,6 @@
 @font-face { font-family: "Zurash Rounded"; font-weight: 900; font-display: swap; src: url("./art/zurash-rounded-900.woff2") format("woff2"); }
 /* Some characters that only this page needs. */
-@font-face { font-family: "Zurash Rounded"; font-weight: 900; font-display: swap; unicode-range: U+3056, U+30B4, U+30CE, U+7389; src: url("./art/zurash-rounded-more-900.woff2") format("woff2"); }
+@font-face { font-family: "Zurash Rounded"; font-weight: 900; font-display: swap; unicode-range: U+3056, U+30B4, U+30CE, U+65D7, U+7389; src: url("./art/zurash-rounded-more-900.woff2") format("woff2"); }
 :root { --ink: #123a75; --line: #0f2f66; --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px); }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #0a1c5c; }
@@ -36,11 +36,36 @@ img { -webkit-user-drag: none; pointer-events: none; }
 #way i { position: absolute; inset: 0; border-radius: 6px; background: linear-gradient(#aef3ff, #38b8e6); transform-origin: 0 50%; transform: scaleX(var(--done, 0)); }
 #way span { position: absolute; left: calc(var(--done, 0) * 100%); top: 50%; width: 20px; height: 20px; margin: -10px; border-radius: 50%; background: #fff; border: 4px solid #1f9a55; }
 #way img { position: absolute; right: -14px; top: 50%; width: 42px; margin-top: -26px; }
+/* On the road without end: how far one has got, and how far it still is to the flag. */
+[data-mode="far"] #goal, [data-mode="far"] #way, body:not([data-mode="far"]) :is(#lives, #far) { display: none; }
+.flag::before { content: ""; display: inline-block; width: 1.15em; height: 1.15em; margin-right: .15em; vertical-align: -.2em; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 2.5v20' stroke='%23fff' stroke-width='5' stroke-linecap='round'/%3E%3Cpath d='M6 3.500c5-2.500 8.500 2.200 15.500.2v10.300c-7 2-10.500-2.700-15.500-.2z' fill='%23f0651f' stroke='%23fff' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3Cpath d='M5 3v19' stroke='%238a5426' stroke-width='2.600' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+#far { flex: 1; align-self: flex-start; display: grid; justify-items: center; color: #fff; line-height: 1.1; white-space: nowrap; -webkit-text-stroke: 7px #0f3f94; paint-order: stroke fill; }
+#far > span { font-size: 22px; line-height: 46px; }
+#far b { display: inline-block; font-size: clamp(36px, 11vmin, 50px); line-height: 46px; font-variant-numeric: tabular-nums; }
+#flag { font-size: 18px; font-style: normal; font-variant-numeric: tabular-nums; }
+#flag:empty { visibility: hidden; }
+#flag.near { color: #ffe27a; animation: near .5s ease-in-out infinite alternate; }
+#flag.new { color: #ffe27a; }
+@keyframes near { 100% { transform: scale(1.14); } }
+[data-mode="far"] #loss { left: 158px; top: 74px; }
+/* Three lives of ten stars each: every star fills them a little more. */
+#lives { position: absolute; left: 0; top: 50px; display: flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 18px; background: #0b2563b8; }
+#lives i { position: relative; width: 29px; height: 29px; }
+#lives i::before, #lives i::after { content: ""; position: absolute; inset: 0; background: url("./art/star.webp") center / contain no-repeat; }
+#lives i::before { filter: grayscale(1) brightness(1.5) opacity(.4); }
+#lives i::after { clip-path: inset(calc(100% - var(--full, 0) * 100%) 0 0); opacity: .75; }
+#lives i.on::after { opacity: 1; filter: drop-shadow(0 0 4px #ffe07a); }
+#lives i.on { animation: life .4s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes life { 0% { transform: scale(.6); } 50% { transform: scale(1.45); } }
+#lives small { display: none; position: absolute; left: 0; top: 38px; padding: 1px 10px 3px; border-radius: 14px; background: #e2473f; color: #fff; font-size: 15px; white-space: nowrap; }
+#hud:not(.quiet) .last small { display: block; animation: last .55s ease-in-out infinite alternate; }
+[data-mode="far"] #streak { top: max(23%, calc(158px + var(--safe-t))); }
+@keyframes last { 100% { background: #b3231c; transform: scale(1.05); } }
 #sound { width: 46px; height: 46px; border: 0; border-radius: 50%; background: #0b2563b8; }
 #sound i { display: block; width: 26px; height: 26px; margin: auto; background: #fff; -webkit-mask: var(--on) center / contain no-repeat; mask: var(--on) center / contain no-repeat;
   --on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='%23000' d='M4 9h4l5-4v14l-5-4H4z'/%3E%3Cpath d='M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11'/%3E%3C/svg%3E"); }
 #sound[aria-pressed="false"] i { --on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='%23000' d='M4 9h4l5-4v14l-5-4H4z'/%3E%3Cpath d='M17 9.5l5 5M22 9.5l-5 5'/%3E%3C/svg%3E"); }
-[data-screen="start"] #hud, [data-screen="end"] #hud { opacity: 0; pointer-events: none; }
+[data-screen="start"] #hud, [data-screen="end"] #hud, [data-screen="fin"] #hud { opacity: 0; pointer-events: none; }
 
 #streak { position: absolute; left: 0; right: 0; top: 23%; text-align: center; font-size: clamp(26px, 8vmin, 46px); color: #fff; -webkit-text-stroke: 8px #0f3f94; paint-order: stroke fill; opacity: 0; pointer-events: none; }
 #streak.on { animation: streak .9s; }
@@ -59,7 +84,10 @@ img { -webkit-user-drag: none; pointer-events: none; }
 #start { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: calc(9vh + var(--safe-t)) 20px calc(26px + var(--safe-b)); color: #fff; text-align: center; background: linear-gradient(#07134c99, #07134c00 40%, #07134c00 55%, #07134ccc); }
 #start h1 { font-size: clamp(46px, 14vmin, 92px); line-height: 1.15; -webkit-text-stroke: 12px #0f3f94; paint-order: stroke fill; }
 #start .tag { padding: 1px 14px 2px; border-radius: 14px; background: #ffd25e; color: var(--ink); font-size: 15px; }
-#start .btn + .btn { margin-top: 12px; }
+#start .more { display: grid; gap: 10px; margin-top: 12px; }
+#start .btn.ice { position: relative; min-height: 52px; }
+#start .btn small { display: block; margin-top: -3px; font-size: 14px; line-height: 1.1; color: #2d5a90; }
+#start .btn small:empty { display: none; }
 #start .lead { font-size: clamp(18px, 5vmin, 26px); margin-bottom: auto; -webkit-text-stroke: 6px #0f3f94; paint-order: stroke fill; }
 #start ul { list-style: none; padding: 0; margin-top: 16px; font-size: 15px; line-height: 1.5; display: grid; gap: 4px; }
 kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; line-height: 1.6; }
@@ -68,13 +96,13 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 .btn.ice { min-height: 50px; border-color: var(--line); background: linear-gradient(#fff, #cfe9ff); box-shadow: 0 4px 0 var(--line); color: var(--ink); text-shadow: none; font-size: 19px; }
 .btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #6a2c06; }
 
-#end { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 16px 16px calc(18px + var(--safe-b)); }
-#end .glad { width: min(42vw, 24vh, 240px); margin-bottom: -18px; z-index: 1; animation: glad .7s cubic-bezier(.3, 1.6, .5, 1); }
+#end, #fin { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 16px 16px calc(18px + var(--safe-b)); }
+:is(#end, #fin) .glad { width: min(42vw, 24vh, 240px); margin-bottom: -18px; z-index: 1; animation: glad .7s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes glad { 0% { transform: translateY(60%) scale(.6); } }
-#end .card { width: min(100%, 390px); display: grid; justify-items: center; gap: 8px; padding: 14px 16px 12px; border-radius: 30px; border: 5px solid var(--line); background: linear-gradient(#fff, #e6f4ff); text-align: center; animation: card .45s cubic-bezier(.2, 1.3, .5, 1); }
+:is(#end, #fin) .card { width: min(100%, 390px); display: grid; justify-items: center; gap: 8px; padding: 14px 16px 12px; border-radius: 30px; border: 5px solid var(--line); background: linear-gradient(#fff, #e6f4ff); text-align: center; animation: card .45s cubic-bezier(.2, 1.3, .5, 1); }
 @keyframes card { 0% { transform: translateY(110%); } }
 #end .sum { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 18px; }
-#end h2 { font-size: 27px; color: #1a7f45; }
+:is(#end, #fin) h2 { font-size: 27px; color: #1a7f45; }
 #count { display: flex; align-items: center; gap: 5px; font-size: 38px; line-height: 1.15; font-variant-numeric: tabular-nums; }
 #count img { width: 42px; }
 #count small { font-size: 20px; color: #47719f; }
@@ -82,9 +110,28 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 #told span { display: inline-block; }
 #end .ways { display: grid; justify-items: center; gap: 10px; }
 #end.more #again { order: -1; }
-#end .btn { min-height: 54px; }
-#end .btn.ice { min-height: 46px; }
+:is(#end, #fin) .btn { min-height: 54px; }
+:is(#end, #fin) .btn.ice { min-height: 46px; }
 #end.won #show { order: -2; }
+
+.house { position: absolute; left: 12px; top: calc(10px + var(--safe-t)); width: 52px; height: 52px; padding: 0; border: 3px solid var(--line); border-radius: 50%; background: #e6f4ff; z-index: 2; }
+.house img { display: block; width: 40px; margin: -3px auto 0; }
+.house:active { transform: translateY(2px); }
+
+/* The end of the road without end: how far it was, and where the flag stands. */
+#fin .card { gap: 5px; padding-bottom: 18px; }
+#fin h2 { color: var(--ink); }
+#fin.new h2 { color: #d9600f; }
+#metres { font-size: 30px; line-height: 1; }
+#metres b { margin-right: 3px; font-size: 62px; font-variant-numeric: tabular-nums; }
+#reach { position: relative; width: min(100% - 24px, 270px); height: 12px; margin: 30px 0 4px; border-radius: 6px; background: #b9d5ee; }
+#reach i { position: absolute; inset: 0; border-radius: 6px; background: linear-gradient(#ffd98a, #ee8a2c); transform-origin: 0 50%; transform: scaleX(var(--got)); animation: reach .7s ease-out; }
+@keyframes reach { 0% { transform: scaleX(0); } }
+#reach span { position: absolute; left: calc(var(--flag) * 100%); bottom: 2px; font-size: 27px; line-height: 1; }
+#reach span::before { margin: 0 0 0 -.2em; vertical-align: bottom; filter: drop-shadow(0 0 1px #0f2f66) drop-shadow(0 0 1px #0f2f66); }
+#fin.first #reach { display: none; }
+#said { font-size: 18px; line-height: 1.35; }
+#more { margin-top: 8px; }
 
 /* Three gifts: those that one has, and the outline of the others with the stars they ask for. */
 .gifts { list-style: none; padding: 0; display: flex; justify-content: center; gap: 10px; }
@@ -201,10 +248,11 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 }
 @media (orientation: landscape) and (max-height: 560px) {
   #lesson p { top: calc(58px + var(--safe-t)); }
+  [data-mode="far"] #lesson p, [data-mode="far"] #streak { top: calc(92px + var(--safe-t)); }
   #lesson i { left: 78%; bottom: 26%; }
-  #end { flex-direction: row; justify-content: center; align-items: center; }
-  #end .glad { width: 36vh; margin: 0 -14px 0 0; }
-  #end .card { width: auto; grid-template-columns: auto auto; align-items: center; gap: 4px 20px; padding: 10px 18px; }
+  #end, #fin { flex-direction: row; justify-content: center; align-items: center; }
+  :is(#end, #fin) .glad { width: 36vh; margin: 0 -14px 0 0; }
+  :is(#end, #fin) .card { width: auto; grid-template-columns: auto auto; align-items: center; gap: 4px 20px; padding: 10px 18px; }
   #end .ways { grid-area: 1 / 2 / 4 / 3; gap: 8px; }
   #gift { display: grid; grid-template: 1fr 1fr / auto auto; gap: 10px 26px; }
   #gift .box { width: 64vh; grid-row: 1 / 3; align-self: center; }
@@ -212,25 +260,33 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
   #gift .btn { align-self: start; justify-self: center; }
   #gift .rays { left: 36%; }
   #start { padding-block: 4vh 12px; }
+  #start .more { grid-template-columns: 1fr 1fr; }
+  #fin .card { padding-inline: 34px; grid-template-columns: auto; }
   #start ul { margin-top: 8px; }
 }
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
-  #end { padding-inline: 8px; }
-  #end .glad { width: 25vh; }
-  #end .card { gap: 3px 12px; padding: 8px 12px; }
+  #end, #fin { padding-inline: 8px; }
+  :is(#end, #fin) .glad { width: 25vh; }
+  :is(#end, #fin) .card { gap: 3px 12px; padding: 8px 12px; }
   #end .sum { gap: 0 10px; }
-  #end h2 { font-size: 21px; }
+  :is(#end, #fin) h2 { font-size: 21px; }
   #count { font-size: 29px; }
   #count img { width: 32px; }
   #count small { font-size: 16px; }
-  #end .btn { min-width: 158px; padding-inline: 12px; font-size: 20px; }
+  :is(#end, #fin) .btn { min-width: 158px; padding-inline: 12px; font-size: 20px; }
   #told { font-size: 15px; }
   .gifts { gap: 6px; }
   .gifts li { width: 74px; }
   .gifts li > img { height: 66px; }
 }
+@media (max-width: 360px) {
+  #hud { gap: 6px; }
+  #lives { gap: 1px; padding-inline: 4px; }
+  #lives i { width: 25px; height: 25px; }
+  #flag { font-size: 16px; }
+}
 @media (max-width: 360px), (max-height: 600px) and (orientation: portrait) {
-  #end .glad { width: 20vh; }
+  :is(#end, #fin) .glad { width: 20vh; }
   .gifts li { width: 78px; }
   .gifts li > img { height: 60px; }
 }
@@ -257,7 +313,8 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 }
 @media (prefers-reduced-motion: reduce) {
   #room *, #room *::after { animation: none !important; }
-  #end .glad, #end .card, .gifts .new > img, #goal.won span img:last-child { animation: none; }
+  :is(#end, #fin) .glad, :is(#end, #fin) .card, .gifts .new > img, #goal.won span img:last-child { animation: none; }
+  #flag.near, #lives i.on, #hud .last small, #reach i { animation: none !important; }
   #purse.hurt #stars, #purse.hurt em { animation-name: hurt-calm; }
   #loss.on { animation-name: loss-calm; }
   #gift.open .closed { animation: gone .01s forwards; }

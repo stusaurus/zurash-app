@@ -111,6 +111,13 @@ export const RECIPES = {
   scatter(c, out, t) {
     [19, 16, 12, 14, 9, 7, 4, 2, 0].forEach((note, i) => bell(c, out, t + 0.03 + i * 0.062 + (i % 3) * 0.012, hertz(note + 12), 0.2 - i * 0.017, 0.24));
   },
+  /** The road without end has ended: down on the seat, and a last sigh. */
+  over(c, out, t) {
+    [[0.3, 7], [0.48, 4], [0.7, 0]].forEach(([d, note], i) => {
+      tone(c, out, t + d, { from: hertz(note), to: i === 2 ? hertz(note - 1.5) : undefined, glide: 0.4, type: "triangle", peak: 0.34, attack: 0.012, hold: 0.06, fall: i === 2 ? 0.55 : 0.16 });
+      bell(c, out, t + d, hertz(note + 12), 0.09, 0.4);
+    });
+  },
   /** A snowball sets off. */
   roll(c, out, t) {
     hiss(c, out, t, { filter: "lowpass", sweep: [130, 330, 420, 200], q: 1.4, attack: 0.25, hold: 0.8, fall: 0.5, peak: 0.75 });

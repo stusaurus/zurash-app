@@ -2,11 +2,11 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
-import { ROADS, build } from "../prototypes/run/course.js";
+import { EASY, PIECES, ROADS, STEP, build, endless, grow } from "../prototypes/run/course.js";
 import { GIFTS, goalOf, needs, reached, pictureOf } from "../prototypes/run/gifts.js";
 import { LAMPS, SAFE, SIZE, SPOTS, THINGS, above, away, owned, pictureFor, put, tidy, touch, whereIs } from "../prototypes/run/room.js";
-import { BALL, LANES, ask, begin, flightAt, starsOf, tick } from "../prototypes/run/skate.js";
-import { comfortable, holds, perfect, somebody } from "../prototypes/run/tune.mjs";
+import { BALL, LANES, MOST, ask, begin, flightAt, livesOf, starsOf, tempoOf, tick } from "../prototypes/run/skate.js";
+import { comfortable, holds, perfect, somebody, through, wander } from "../prototypes/run/tune.mjs";
 
 const root = new URL("../", import.meta.url);
 const file = (path) => readFileSync(new URL(path, root), "utf8");
@@ -264,6 +264,115 @@ test("every road is quicker than the one before, and the harder ones have snowba
   for (const { balls, walls, fences, ramp } of roads) for (const { row } of balls) {
     assert.ok(row < ramp - 8);
     for (let lane = 0; lane < LANES; lane++) assert.ok(!walls.has(row * LANES + lane) && !fences.has(row * LANES + lane), `row ${row}`);
+  }
+});
+
+// ---- Without end ---------------------------------------------------------------------------------------------------
+
+const dice = (seed) => () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+const far = (seed, rows) => { const course = endless(dice(seed)); grow(course, rows); return course; };
+
+test("the endless road goes on for ever, is another one every time, and never brings the same piece again at once", () => {
+  const one = far(5, 6000), same = far(5, 6000), other = far(6, 6000);
+  assert.ok(one.rows >= 6000);
+  assert.deepEqual(one.begins, same.begins);
+  assert.notDeepEqual(one.begins.slice(0, 20).map(({ name }) => name), other.begins.slice(0, 20).map(({ name }) => name));
+  one.begins.forEach(({ name }, i) => assert.ok(!one.begins.slice(Math.max(0, i - 3), i).some((before) => before.name === name), `${name} again`));
+  const names = new Set([one, other, far(7, 6000)].flatMap(({ begins }) => begins.map(({ name }) => name)));
+  assert.deepEqual(PIECES.filter((name) => !names.has(name)), []);
+  for (const list of [one.stars, one.balls]) for (let i = 1; i < list.length; i++) assert.ok(list[i].row >= list[i - 1].row);
+  // What is there already does not change when it grows.
+  const small = far(5, 300), { length } = small.stars, before = JSON.stringify(small.stars.slice(0, length));
+  grow(small, 900);
+  assert.equal(JSON.stringify(small.stars.slice(0, length)), before);
+});
+
+test("whoever stands anywhere before any piece of the endless road can get through it without a bump, slow or fast, even after some hesitation", () => {
+  const stuck = [];
+  for (const name of PIECES) for (const share of EASY.includes(name) ? [0, 1] : [1]) for (const lane of [0, 1, 2, 3, 4]) for (const quick of [false, true])
+    if (!through(name, lane, { share, quick, wait: share ? 3 : 1 })) // At the beginning there is a rest before every one.
+      stuck.push(`${name} from lane ${lane}, share ${share}, ${quick ? "fast" : "slow"}`);
+  assert.deepEqual(stuck, []);
+});
+
+test("it begins gently: easy pieces for a hundred metres, and ten stars before anything stands in the way", () => {
+  for (let seed = 1; seed <= 60; seed++) {
+    const course = far(seed, 400);
+    for (const { name, row } of course.begins) if (row && row < 100) assert.ok(EASY.includes(name), `${name} at ${row}`);
+    const first = Math.min(...[...course.walls, ...course.fences].map((at) => Math.floor(at / LANES)));
+    assert.ok(course.stars.filter(({ row }) => row < first).length >= 10, `seed ${seed}: ${course.stars.filter(({ row }) => row < first).length} stars before row ${first}`);
+    assert.ok(first < 90, `nothing happens until row ${first}`);
+  }
+});
+
+test("the farther, the harder: quicker with every step, less rest, fewer stars, more snowballs", () => {
+  const all = Array.from({ length: 40 }, (_, seed) => far(seed + 1, 2600));
+  const per = (list, from, to) => all.reduce((sum, course) => sum + course[list].filter(({ row }) => row >= from && row < to).length, 0) / all.length;
+  assert.ok(per("balls", 0, STEP) === 0, "a snowball too early");
+  assert.ok(per("stars", 1600, 2600) / 4 < per("stars", 0, 250) * 0.75, "stars are not worth more");
+  assert.ok(per("balls", 1600, 2600) / 5 > per("balls", 250, 450) * 1.4, "not more snowballs");
+  const rest = (from, to) => {
+    const gaps = all.flatMap(({ begins }) => begins.slice(1).map((one, i) => ({ row: one.row, gap: one.row - begins[i].row - begins[i].long }))).filter(({ row }) => row >= from && row < to);
+    return gaps.reduce((sum, { gap }) => sum + gap, 0) / gaps.length;
+  };
+  assert.ok(rest(20, 250) > 5 && rest(1600, 2600) < 1, `rest: ${rest(20, 250).toFixed(1)} rows at first, ${rest(1600, 2600).toFixed(1)} later`);
+  const at = (z) => tempoOf({ course: all[0], z });
+  let last = 0;
+  for (let step = 0; step < 24; step++) {
+    const now = at(step * STEP + STEP * 0.9);
+    assert.ok(now > last + 0.02 && now < last + (step ? 0.16 : 9), `step ${step}: ${last.toFixed(2)} to ${now.toFixed(2)}`);
+    last = now;
+  }
+  for (let z = 0; z < 5000; z++) assert.ok(at(z + 1) - at(z) >= 0 && at(z + 1) - at(z) < 0.01, `a jerk at ${z}`);
+});
+
+test("stars are lives there: at most thirty, ten are lost with a bump, and with fewer it is over", () => {
+  assert.equal(MOST, 30);
+  const into = (stars) => {
+    const run = begin(Object.assign(road(`${open(12)} ===== ${open(9)}`), { most: MOST })), told = [];
+    for (let i = 0; i < stars; i++) run.taken.add(1000 + i);
+    const lives = livesOf(run);
+    while (!run.done && run.time < 9) tick(run, (name, more) => told.push({ name, ...more }));
+    return { run, lives, told };
+  };
+  for (const [had, lives, left] of [[30, 3, 20], [29, 2, 19], [20, 2, 10], [10, 1, 0]]) {
+    const { run, lives: before, told } = into(had);
+    assert.equal(before, lives);
+    assert.equal(starsOf(run), left);
+    assert.ok(told.some(({ name }) => name === "home") && !told.some(({ name }) => name === "over"), `${had} stars`);
+  }
+  for (const had of [9, 1, 0]) {
+    const { run, lives, told } = into(had);
+    assert.equal(lives, 0);
+    assert.equal(run.over, true);
+    assert.equal(starsOf(run), 0);
+    assert.deepEqual(told.map(({ name }) => name).slice(-2), ["bump", "over"]);
+    assert.equal(told.at(-2).lost, had);
+  }
+  // On the three roads nobody is stopped.
+  const never = begin(road(`${open(12)} ===== ${open(9)}`));
+  until(never, "home", 9);
+  assert.equal(never.over, false);
+  // More than thirty cannot be held.
+  const full = begin(Object.assign(road(`${open(9)} ..*.. ..*.. ..*.. ${open(4)}`), { most: MOST })), seen = [];
+  for (let i = 0; i < 29; i++) full.taken.add(1000 + i);
+  while (!full.done) tick(full, (name, more) => { if (name === "star") seen.push(more.full); });
+  assert.equal(starsOf(full), 30);
+  assert.deepEqual(seen, [false, true, true]);
+});
+
+test("how far does one get? Whoever is new to it about a minute, whoever knows it some minutes, nobody for ever", () => {
+  const times = (hands) => Array.from({ length: 41 }, (_, i) => wander(endless(dice(i * 97 + 3)), hands, dice(i + 5)).time).sort((a, b) => a - b);
+  const middle = (list) => list[Math.floor(list.length / 2)];
+  const first = times({ off: 0.16, lost: 0.1 }), used = times({ off: 0.08, lost: 0.02 }), good = times({ off: 0.05, lost: 0 });
+  assert.ok(middle(first) > 30 && middle(first) < 70, `new to it: ${middle(first).toFixed(0)} s`);
+  assert.ok(middle(used) > 120 && middle(used) < 300, `knows it: ${middle(used).toFixed(0)} s`);
+  assert.ok(middle(good) > middle(used) && good.at(-1) < 900, `very good: ${middle(good).toFixed(0)} s, at most ${good.at(-1).toFixed(0)} s`);
+  // Without any hands.
+  for (let seed = 1; seed <= 20; seed++) {
+    const course = endless(dice(seed)), run = begin(course);
+    while (!run.done && run.time < 60) { grow(course, run.z + 80); tick(run); }
+    assert.ok(run.over && run.time < 20, `nobody: ${run.time.toFixed(0)} s`);
   }
 });
 

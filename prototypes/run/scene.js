@@ -1,6 +1,6 @@
 // The picture of the way home: one canvas, seen from behind Triken.
 // Places are given in cells: x from the middle of the road, y up from the ice, z along the road.
-import { BALL, FLIGHT, LANES, LEAP, RAMP, flightAt, wallAt } from "./skate.js";
+import { BALL, FLIGHT, LANES, LEAP, RAMP, flightAt, tempoOf, wallAt } from "./skate.js";
 
 const HALF = LANES / 2;
 const HIGH = 1.02;
@@ -96,7 +96,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
   const firs = [pictures["fir-cold"], pictures["fir-warm"]];
   const balls = turning(pictures.ball, pictures["ball-shade"]);
   /** How fast it goes by the clock on the wall: on a quicker road more happens in the same time. */
-  const paceOf = (run) => run.speed * run.course.tempo;
+  const paceOf = (run) => run.speed * tempoOf(run);
   let trees = [], things = {};
   let W = 0, H = 0, unit = 1, backdrop = null;
   let fine = 2; // At most so many points of the picture for one of the page: fewer where it would stutter.
@@ -527,12 +527,84 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     if (ball.speed && away < 24 && Math.random() < dt * 34)
       fly("snow", x - Math.sign(ball.speed) * 0.3, 0.06, z - 0.15, { vx: ball.speed * 0.25 + spread(0.7), vy: 1 + Math.random() * 1.5, vz: spread(0.6), size: 0.05 + Math.random() * 0.06, life: 0.4 });
   }
-  /** The rows beside which nothing may hide a snowball. */
-  let bare = new Set(), whose = null;
+  /** The rows beside which nothing may hide a snowball, or the flag. The road without end gets more of them on the way. */
+  let bare = new Set(), whose = null, many = 0;
   function clearFor(course) {
-    if (whose === course) return;
+    if (whose === course && many === course.balls.length) return;
     whose = course;
-    bare = new Set(course.balls.flatMap(({ row }) => Array.from({ length: 8 }, (_, i) => row - 5 + i)));
+    many = course.balls.length;
+    bare = new Set([...course.balls.map(({ row }) => row), ...(flag ? [flag + 1] : [])].filter((row) => row > from - 9).flatMap((row) => Array.from({ length: 8 }, (_, i) => row - 5 + i)));
+  }
+
+  /** The flag on both sides of the road, where one got farthest. Its cloth is painted once and then moves in the wind, strip by strip. */
+  let flag = 0;
+  const cloth = paper(240, 156, (b, w, h) => {
+    const red = b.createLinearGradient(0, 0, 0, h);
+    red.addColorStop(0, "#ff8f3d");
+    red.addColorStop(0.55, "#f0651f");
+    red.addColorStop(1, "#cf4710");
+    b.fillStyle = red;
+    b.fillRect(0, 0, w, h);
+    b.strokeStyle = "#fff6e6";
+    b.lineWidth = 11;
+    b.strokeRect(5, 5, w - 10, h - 10);
+    b.lineWidth = 3;
+    b.setLineDash([10, 8]);
+    b.strokeStyle = "#ffd9a8";
+    b.strokeRect(20, 20, w - 40, h - 40);
+    b.imageSmoothingQuality = "high";
+    b.drawImage(pictures.star, w / 2 - 48, h / 2 - 48, 96, 96);
+  });
+  function drawFlags(time) {
+    const z = flag + 1, away = z - from;
+    if (away < 1) return;
+    const s = scaleAt(z), high = 3.1 * s, wide = 1.75 * s, tall = 1.14 * s, strips = 14;
+    const shown = clamp((away - 1) / 1.2) * clamp((FAR + 4 - away) / 8);
+    for (const side of [-1, 1]) {
+      const X = px(side * (HALF + 0.72), z, s), Y = py(0, z, s), top = Y - high;
+      c.globalAlpha = shown;
+      c.fillStyle = "rgba(40,78,150,.28)";
+      c.beginPath();
+      c.ellipse(X, Y, s * 0.3, s * 0.09, 0, 0, TAU);
+      c.fill();
+      const wood = c.createLinearGradient(X - s * 0.07, 0, X + s * 0.07, 0);
+      wood.addColorStop(0, "#a8692f");
+      wood.addColorStop(1, "#5a3416");
+      c.fillStyle = wood;
+      c.fillRect(X - s * 0.07, top, s * 0.14, high);
+      for (let i = 0; i < strips; i++) {
+        const a = i / strips, bend = (at) => (calm ? Math.sin(at * 5) * 0.05 : Math.sin(at * 5.5 - time * 7 + side) * 0.09) * at * s;
+        const part = wide / strips, fall = bend(a + 1 / strips) - bend(a);
+        c.save();
+        c.translate(X, top + s * 0.12);
+        c.scale(side, 1); // Away from the road on both sides.
+        c.transform(1, fall / part, 0, 1, s * 0.07 + a * wide, bend(a)); // Every strip leans, so that its edges meet those of the next one.
+        c.drawImage(cloth, a * cloth.width, 0, cloth.width / strips, cloth.height, 0, 0, part + 0.7, tall);
+        const dark = clamp((fall / s) * 9, -0.2, 0.2); // Its folds.
+        c.fillStyle = dark > 0 ? `rgba(90,20,0,${dark})` : `rgba(255,240,210,${-dark})`;
+        c.fillRect(0, 0, part, tall);
+        c.restore();
+      }
+      c.fillStyle = "#ffe9a8";
+      c.beginPath();
+      c.arc(X, top, s * 0.13, 0, TAU);
+      c.fill();
+      c.fillStyle = "#f4fbff";
+      c.beginPath();
+      c.ellipse(X, Y - s * 0.03, s * 0.24, s * 0.1, 0, 0, TAU);
+      c.fill();
+      light("lamp", X, top, s * 1.5, 0.75 * shown);
+      light("lamp", X + side * s * 0.9, top + s * 0.7, s * 3.2, 0.28 * shown);
+    }
+  }
+  /** Between the two flags the ice shines: this is the line. */
+  function goldLine() {
+    const z = flag + 1;
+    if (z - from < 0.9 || z - from > FAR) return;
+    const near = scaleAt(z - 0.16), far = scaleAt(z + 0.16), y0 = py(0.01, z - 0.16, near), y1 = py(0.01, z + 0.16, far), shown = clamp((FAR - z + from) / 8);
+    quad([px(-HALF, z, near), y0, px(HALF, z, near), y0, px(HALF, z, far), y1, px(-HALF, z, far), y1], `rgba(255,214,94,${0.9 * shown})`);
+    const s = scaleAt(z);
+    for (const x of [-1.7, 0, 1.7]) light("lamp", px(x, z, s), py(0, z, s), s * 2.6, 0.3 * shown);
   }
 
   /** Those of the great leap hang where Triken holds up its hands. */
@@ -866,7 +938,9 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     // From far to near.
     const { course } = run;
     clearFor(course);
-    for (const { row } of course.balls) groove(row);
+    const first = rows[0].z, near = course.balls.flatMap((one, i) => (one.row >= first && one.row < from + 60 && run.balls[i] ? [{ row: one.row, ball: run.balls[i] }] : []));
+    for (const { row } of near) groove(row);
+    if (flag) goldLine();
     let star = course.stars.length - 1;
     const end = Math.min(rows.at(-1).z, course.length + 40);
     let triken = false;
@@ -883,7 +957,8 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       const z = row + 0.5;
       if (z - from > 0.8 && !(row > course.length + 3 && row < course.length + 9)) drawBeside(row, z, time);
       if (row === course.gate) arch(z);
-      course.balls.forEach((one, i) => { if (one.row === row) snowball(run.balls[i], row, dt); });
+      if (flag && row === flag + 1) drawFlags(time);
+      for (const one of near) if (one.row === row) snowball(one.ball, row, dt);
       if (row >= course.length || row < 0) continue;
       for (const lane of [0, 4, 1, 3, 2]) {
         if (wallAt(run, lane, row)) block(lane - 2, row, !wallAt(run, lane, row - 1), { left: !wallAt(run, lane - 1, row) || lane === 0, right: !wallAt(run, lane + 1, row) || lane === 4, back: !wallAt(run, lane, row + 1) });
@@ -931,6 +1006,9 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       return true;
     },
     set goal(place) { goal = place; },
+    /** After so many rows the flag stands; none for 0. */
+    set flag(row) { flag = row; whose = null; },
+    get flag() { return flag; },
     /** Forgets what lies on the ice from the last time. */
     clear() { lit = null; Object.assign(view, { shake: 0, flash: 0, zoom: 1, quick: 0, up: 0 }); bits.length = track.length = flying.length = 0; },
     mark(run) {

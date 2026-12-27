@@ -1,7 +1,7 @@
 // Plays the roads by itself: can every star be taken, and how do hands that are late or early get along?
-import { ROADS, build } from "./course.js";
+import { ROADS, alone, build, endless, grow, shareAt } from "./course.js";
 import { needs, reached } from "./gifts.js";
-import { ask, begin, starsOf, tick } from "./skate.js";
+import { ask, begin, starsOf, tempoOf, tick } from "./skate.js";
 
 const copy = (run) => ({ ...run, balls: run.balls.map((ball) => ({ ...ball })), taken: new Set(run.taken), broken: new Set(run.broken), wish: null });
 /** Looks for a way that takes every star, asking at most every so many ticks. Returns where to ask for what, or tells how far one gets. */
@@ -110,6 +110,115 @@ function lanesOf(course, plan) {
     known.set(plan, lanes);
   }
   return known.get(plan);
+}
+
+// ---- The road without end -------------------------------------------------------------------------------------------
+
+/**
+ * The best way through one piece for whoever stands in this lane before it: no bump, and as many stars as there can be.
+ * Behind it one stands on the ice again, so that whatever comes next can be begun. Null when there is no such way.
+ * wait: so many rows of it go by before the first move.
+ */
+const ways = new Map();
+export function through(name, lane, { share = 1, quick = true, wait = -0.5 } = {}) {
+  const id = [name, lane, share, quick, wait].join();
+  if (ways.has(id)) return ways.get(id);
+  const course = alone(name, share), [, { row: first }] = course.begins, every = 6;
+  const start = Object.assign(begin(course), { x: lane, lane, z: 1, speed: quick ? 13 : 6.4, pace: quick ? 1 : 0 });
+  if (!quick) course.steady = 1e9; // As slow as after a fall, all the way.
+  while (start.z < first + wait) tick(start);
+  if (start.bumps) return null;
+  let level = [{ run: start, asked: null, count: 0 }], best = null;
+  while (level.length) {
+    const next = new Map();
+    for (const { run, asked, count } of level)
+      for (const what of run.dir || run.y || run.down > 0 ? [null] : [null, -1, 0, 1]) {
+        const one = copy(run);
+        let fine = true;
+        if (what !== null) ask(one, what);
+        for (let i = 0; i < every && fine; i++) tick(one, (news) => { if (news === "bump" || news === "blocked") fine = false; });
+        if (!fine) continue;
+        const way = { run: one, asked: what === null ? asked : { z: run.z - first, what, asked }, count: count + (what === null ? 0 : 1) };
+        const better = (than) => !than || one.taken.size > than.run.taken.size || (one.taken.size === than.run.taken.size && way.count < than.count);
+        if (one.z >= course.rows) {
+          if (!one.dir && !one.y && better(best)) best = way;
+          if (one.z < course.rows + 1) continue;
+        }
+        if (one.z >= course.rows) continue;
+        const same = [one.z.toFixed(2), one.x.toFixed(2), one.y.toFixed(2), one.dir, ...one.balls.filter(({ speed, gone }) => speed && !gone).map(({ x }) => x.toFixed(1))].join();
+        if (better(next.get(same))) next.set(same, way);
+      }
+    level = [...next.values()];
+  }
+  let found = null;
+  if (best) {
+    const steps = [];
+    for (let step = best.asked; step; step = step.asked) steps.unshift({ z: step.z, what: step.what });
+    if (wait < 0) relax(course, start, steps, first, best.run.taken.size);
+    found = { steps, stars: best.run.taken.size, all: course.stars.length, lane: best.run.lane, lanes: resting(course, start, steps, first) };
+  }
+  ways.set(id, found);
+  return found;
+}
+/** Nobody waits until the last moment: every move into the middle of the room there is for it. */
+function relax(course, start, steps, first, stars) {
+  const fits = () => {
+    const run = copy(start);
+    let fine = true, at = 0;
+    while (fine && run.z < course.rows) {
+      while (at < steps.length && run.z - first >= steps[at].z) ask(run, steps[at++].what);
+      tick(run, (news) => { if (news === "bump" || news === "blocked") fine = false; });
+    }
+    return fine && !run.dir && !run.y && run.taken.size === stars;
+  };
+  for (let round = 0; round < 2; round++) steps.forEach((step, i) => {
+    const { z } = step, least = steps[i - 1]?.z ?? -0.5, most = steps[i + 1]?.z ?? Infinity;
+    const far = (by) => {
+      let there = z;
+      while (Math.abs(there - z) < 5 && there + by > least && there + by < most && ((step.z = there + by), fits())) there += by;
+      return there;
+    };
+    step.z = (far(-0.25) + far(0.25)) / 2;
+    if (!fits()) step.z = z;
+  });
+}
+/** In which lane one rests on that way, row by row. */
+function resting(course, start, steps, first) {
+  const run = copy(start), lanes = [];
+  let at = 0;
+  while (run.z < course.rows) {
+    while (at < steps.length && run.z - first >= steps[at].z) ask(run, steps[at++].what);
+    tick(run);
+    if (!run.dir) lanes[Math.max(0, Math.floor(run.z - first))] = run.lane;
+  }
+  for (let row = lanes.length - 2; row >= 0; row--) lanes[row] ??= lanes[row + 1];
+  return lanes;
+}
+/** The same somebody as above on the road without end: before every piece they look for the way from where they are. */
+export function wander(course, { off, lost = 0 }, random) {
+  const run = begin(course);
+  let nth = 0, way = null, wants = [], from = 0, astray = 0;
+  while (!run.done && run.time < 1200) {
+    grow(course, run.z + 80);
+    const { row, name } = course.begins[nth + 1];
+    const quick = run.speed * tempoOf(run); // rows a second
+    if (run.z >= row - 0.5) {
+      nth++;
+      from = row;
+      const lane = run.dir ? (run.dir < 0 ? 0 : 4) : run.lane;
+      way = through(name, lane, { share: shareAt(row), quick: run.speed > 9.7 });
+      wants = (way?.steps ?? []).map(({ z, what }) => ({ z: from + z + quick * (off * (random() + random() + random() - 1.5) * 2 + (random() < lost ? 0.25 + random() * 0.3 : 0)), what })).sort((a, b) => a.z - b.z);
+    }
+    while (wants.length && run.z >= wants[0].z) ask(run, wants.shift().what);
+    const there = way?.lanes[Math.max(0, Math.floor(run.z - from))] ?? run.lane;
+    if (run.dir || run.down > 0 || there === run.lane) astray = 0;
+    else if (++astray > (0.22 + off) * 120) {
+      astray = 0;
+      ask(run, Math.sign(there - run.lane));
+    }
+    tick(run);
+  }
+  return run;
 }
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {

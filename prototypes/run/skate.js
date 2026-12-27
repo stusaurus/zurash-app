@@ -12,6 +12,7 @@ const NOSE = 0.34, TAIL = 0.2;
 const PATIENCE = 0.34; // This long a wish waits for its turn.
 const SITTING = { wall: 0.75, fence: 0.55, ball: 0.65 };
 export const SCATTERED = 10; // So many stars fly away with every fall.
+export const MOST = 30; // Where stars are lives, one cannot hold more of them.
 
 /** Snowballs wait beside the road, and roll across it when one comes near. "ahead": so many rows before. */
 export const BALL = { size: 0.52, ahead: 17, wait: 4.4, end: 6.5, top: 0.62 };
@@ -29,11 +30,16 @@ export function flightAt({ ramp }, z) {
 
 /** The stars one has just now: those that were taken, without those that were scattered. */
 export const starsOf = (run) => run.taken.size - run.lost;
+/** So many falls one can afford on the road without end; the one after them is the last. */
+export const livesOf = (run) => Math.floor(starsOf(run) / SCATTERED);
+/** How much more quickly everything goes on: the same all along a road, but on the one without end more and more. */
+export const tempoOf = ({ course, z }) => course.tempoAt?.(z) ?? course.tempo;
+const waiting = ({ side }) => ({ x: 2 + side * BALL.wait, speed: 0, gone: false });
 
 export const begin = (course) => ({
   course, z: 0, x: 2, lane: 2, dir: 0, side: 0, y: 0, rise: 0, speed: 4, pace: 0, time: 0,
-  down: 0, wish: null, streak: 0, best: 0, taken: new Set(), passed: 0, broken: new Set(), bumps: 0, lost: 0, done: false,
-  balls: course.balls.map(({ side }) => ({ x: 2 + side * BALL.wait, speed: 0, gone: false })),
+  down: 0, wish: null, streak: 0, best: 0, taken: new Set(), passed: 0, broken: new Set(), bumps: 0, lost: 0, done: false, over: false,
+  balls: course.balls.map(waiting),
   flight: null, above: 0, // "ramp", "air" or "over"; and how far above the way one still is from a leap
 });
 
@@ -52,7 +58,7 @@ export function ask(run, what) {
 /** One tick further. Whatever happens in it is told by name. On a quicker road everything goes on by more in the same time. */
 export function tick(run, tell = () => {}) {
   if (run.done) return;
-  const { course } = run, dt = TICK * course.tempo;
+  const { course } = run, dt = TICK * tempoOf(run);
   run.time += TICK;
 
   // Ahead.
@@ -62,7 +68,7 @@ export function tick(run, tell = () => {}) {
     run.speed *= 1 - 7 * dt;
     if (run.down <= 0) tell("up");
   } else {
-    const wanted = SLOWEST + BY_ROAD * Math.min(1, run.z / (course.ramp ?? course.length)) + BY_STARS * Math.min(1, run.pace / (course.steady || 1));
+    const wanted = SLOWEST + BY_ROAD * Math.min(1, run.z / (course.warm ?? course.ramp ?? course.length)) + BY_STARS * Math.min(1, run.pace / (course.steady || 1));
     run.speed += (wanted - run.speed) * Math.min(1, 2.6 * dt);
   }
   const before = run.z;
@@ -148,10 +154,12 @@ export function tick(run, tell = () => {}) {
     const { lane, row: r, high, air } = course.stars[i];
     if (run.taken.has(i) || Math.abs(r + 0.5 - run.z) > 0.6 || (!air && Math.abs(run.x - lane) > 0.62)) continue;
     if (air ? run.flight !== "air" : high ? run.y < 0.22 : run.y > 0.62) continue;
+    const full = starsOf(run) >= (course.most ?? Infinity);
     run.taken.add(i);
-    if (!run.course.stars[i].air) run.pace = Math.min(run.taken.size, run.pace + 2); // What a fall has taken comes back twice as quickly.
+    if (full) run.lost++; // There is no room for it.
+    if (!air) run.pace = Math.min(run.taken.size, course.steady || 1, run.pace + 2); // What a fall has taken comes back twice as quickly.
     run.best = Math.max(run.best, ++run.streak);
-    tell("star", { star: i, nth: run.streak });
+    tell("star", { star: i, nth: run.streak, full });
   }
 
   if (run.z >= course.length) {
@@ -163,7 +171,7 @@ export function tick(run, tell = () => {}) {
 /** The snowballs. Each is aimed when it sets off: at the speed one has just then, both come to its lane at the same time. */
 function roll(run, dt, tell) {
   run.course.balls.forEach(({ lane, row, side }, i) => {
-    const ball = run.balls[i], away = row + 0.5 - run.z;
+    const ball = (run.balls[i] ??= waiting({ side })), away = row + 0.5 - run.z;
     if (ball.gone || away > BALL.ahead || away < -8) return;
     if (!ball.speed) {
       const soon = away / Math.max(4, run.speed);
@@ -219,7 +227,10 @@ function bump(run, tell, what, rows, more = {}) {
   run.dir = run.streak = 0;
   run.wish = null;
   run.bumps++;
-  const lost = Math.min(SCATTERED, starsOf(run));
+  const last = run.course.most && !livesOf(run), lost = Math.min(SCATTERED, starsOf(run));
   run.lost += lost;
   tell("bump", { what, lane: run.lane, rows, lost, ...more });
+  if (!last) return;
+  run.over = run.done = true;
+  tell("over");
 }

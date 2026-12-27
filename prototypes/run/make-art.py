@@ -257,9 +257,10 @@ def far():
 
 
 def others():
-    """What the game has already: a star, and Triken who is glad."""
+    """What the game has already: a star, and Triken who is glad, or sad."""
     keep(Image.open(ROOT / "assets/game/star.webp").convert("RGBA"), "star")
-    keep(Image.open(ROOT / "assets/game/triken-green-win.webp").convert("RGBA"), "win")
+    for name in ("win", "lose"):
+        keep(Image.open(ROOT / f"assets/game/triken-green-{name}.webp").convert("RGBA"), name)
 
 
 if __name__ == "__main__":
