@@ -195,7 +195,7 @@ function resting(course, start, steps, first) {
   return lanes;
 }
 /** The same somebody as above on the road without end: before every piece they look for the way from where they are. */
-export function wander(course, { off, lost = 0 }, random) {
+export function wander(course, { off, lost = 0 }, random, tell = () => {}) {
   const run = begin(course);
   let nth = 0, way = null, wants = [], from = 0, astray = 0;
   while (!run.done && run.time < 1200) {
@@ -216,7 +216,7 @@ export function wander(course, { off, lost = 0 }, random) {
       astray = 0;
       ask(run, Math.sign(there - run.lane));
     }
-    tick(run);
+    tick(run, (name) => tell(name, run));
   }
   return run;
 }

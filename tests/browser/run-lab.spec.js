@@ -414,44 +414,57 @@ const crash = (page, again = false) => page.evaluate((again) => {
     }, 20);
   });
 }, again);
-/** All the stars are gone. */
-const lose = (page) => page.evaluate(() => { window.run.state.lost = window.run.state.taken.size; });
+/** One life is left. */
+const lose = (page) => page.evaluate(() => { window.run.state.lives = 1; });
 const hud = (page) => page.evaluate(() => ({
   far: document.querySelector("#far b").textContent, flag: document.querySelector("#flag").textContent, lives: document.querySelectorAll("#lives i.on").length,
-  last: getComputedStyle(document.querySelector("#lives small")).display !== "none", words: document.querySelector("#streak").textContent,
+  words: document.querySelector("#streak").textContent,
 }));
 
-test("on the road without end the stars are lives, one sees when the next bump is the last, and goes on again at once", async ({ page }) => {
+test("on the road without end one has two lives, sees at once that one is gone, and goes on again at once after the other", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await openFar(page);
   await expect(page.locator("#lives")).toBeVisible();
   await expect(page.locator("#goal")).toBeHidden();
   await expect(page.locator("#way")).toBeHidden();
-  expect(await hud(page)).toMatchObject({ far: "0", flag: "", lives: 0, last: true });
-  const have = (stars) => page.evaluate((stars) => { for (let i = 0; i < stars; i++) window.run.state.taken.add(1e6 + i); window.run.count(stars); }, stars);
-  await have(21);
-  expect(await hud(page)).toMatchObject({ lives: 2, last: false });
+  expect(await hud(page)).toMatchObject({ far: "0", flag: "", lives: 2 });
+  await expect(page.locator("#lives")).toHaveAttribute("aria-label", "ライフ 2");
+  await page.evaluate(() => { for (let i = 0; i < 21; i++) window.run.state.taken.add(1e6 + i); window.run.count(21); });
   await crash(page);
-  await expect(page.locator("#stars b")).toHaveText("11");
-  expect(await hud(page)).toMatchObject({ lives: 1, last: false });
-  await crash(page);
-  await expect(page.locator("#stars b")).toHaveText("1");
-  expect(await hud(page)).toMatchObject({ lives: 0, last: true });
+  // The stars stay, a heart breaks.
+  expect(await hud(page)).toMatchObject({ lives: 1, words: "ライフ あと1つ！" });
+  await expect(page.locator("#lives i.gone")).toHaveCount(1);
+  await expect(page.locator("#lives")).toHaveAttribute("aria-label", "ライフ 1");
+  await expect(page.locator("#stars b")).toHaveText("21");
   expect(await page.evaluate(() => window.run.screen)).toBe("run");
+  // Right after that what is in the way breaks, and nothing is lost.
+  const kept = await page.evaluate(() => {
+    const { run } = window, { state } = run;
+    for (let i = 0; i < 200 && state.down > 0; i++) run.step(1 / 60);
+    const row = Math.floor(state.z) + 3;
+    for (let lane = 0; lane < 5; lane++) state.course.fences.add(row * 5 + lane);
+    for (let i = 0; i < 200 && state.z < row + 2; i++) run.step(1 / 60);
+    return [state.lives, state.bumps, state.broken.has(row * 5 + state.lane)];
+  });
+  expect(kept).toEqual([1, 1, true]);
+  await page.evaluate(() => { window.run.state.safe = 0; });
   // Now it is over; and not two seconds later one is on the way again, on another road.
-  const road = await page.evaluate(() => { window.former = window.run.state.course; return null; });
-  expect(road).toBeNull();
+  await page.evaluate(() => { window.former = window.run.state.course; });
   expect(await crash(page, true)).toBeLessThan(2000);
   expect(await page.evaluate(() => [window.run.state.course !== window.former, window.run.state.z < 5, window.run.state.over])).toEqual([true, true, false]);
-  expect(await hud(page)).toMatchObject({ far: "0", lives: 0, last: true });
+  expect(await hud(page)).toMatchObject({ far: "0", lives: 2 });
+  await expect(page.locator("#lives i.gone")).toHaveCount(0);
   await expect(page.locator("#stars b")).toHaveText("0");
   await expect(page.locator("#fin")).toBeHidden();
+  // On the roads home there are no lives.
+  await page.evaluate(() => window.run.start(0));
+  await expect(page.locator("#lives")).toBeHidden();
   expect(errors).toEqual([]);
 });
 
 test("where one got farthest a flag stands, one is told how near it is, and passing it is a new record", async ({ page }) => {
-  await openFar(page, { far: 120 });
+  await openFar(page, { flag: 120, far: 9999 }); // The other one is from before there were two lives.
   expect(await hud(page)).toMatchObject({ flag: "あと120m" });
   await skateTo(page, 60);
   expect(await hud(page)).toMatchObject({ far: "60", flag: "あと60m" });
@@ -555,7 +568,7 @@ test("nothing is taught any more once the road without end has come to its end",
   await page.evaluate(() => {
     const { run } = window, { state } = run;
     run.ask({ left: -1, right: 1, up: 0 }[document.querySelector("#lesson").dataset.way]);
-    Object.assign(state, { z: 99, x: 2, lane: 2, dir: 0, y: 0, rise: 0, down: 0, wish: null, lost: state.taken.size });
+    Object.assign(state, { z: 99, x: 2, lane: 2, dir: 0, y: 0, rise: 0, down: 0, wish: null, lives: 1 });
     for (let row = 99; row < 103; row++) state.course.walls.add(row * 5 + 2);
     for (let i = 0; i < 40; i++) run.step(1 / 60, false);
   });
@@ -568,10 +581,10 @@ test("nothing is taught any more once the road without end has come to its end",
 
 test("the beginning, what one sees on the way and the end of the road without end fit into every window", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await openFar(page, { far: 12345, learnt: false });
+  await openFar(page, { flag: 12345, learnt: false });
   await pass(page, "lesson");
   await look(page, ["#stars", "#lives", "#far b", "#flag", "#sound", "#lesson p"]);
-  // The widest there can be: far beyond everything, with all the stars and with the warning.
+  // The widest there can be: far beyond everything, and with many stars.
   await page.evaluate(() => {
     const { run } = window, { state } = run;
     state.z = 2345;
@@ -584,16 +597,16 @@ test("the beginning, what one sees on the way and the end of the road without en
     }
   });
   await expect(page.locator("#lesson")).toBeHidden();
-  await expect(page.locator("#lives small")).toBeVisible();
+  await page.evaluate(() => { document.querySelector("#stars b").textContent = 1234; window.run.state.lives = 1; });
   // The words rise by 14 px as long as one can read them.
   await page.evaluate(() => { document.querySelector("#streak").innerHTML = '<b style="display:inline-block;line-height:1.1;transform:translateY(-14px)">あと少しで 旗だ！</b>'; });
-  await look(page, ["#stars", "#lives", "#lives small", "#far b", "#flag", "#sound", "#streak b"]);
+  await look(page, ["#stars", "#lives", "#far b", "#flag", "#sound", "#streak b"]);
   await expect(page.locator("#flag")).toHaveText(/^あと(10000|9999)m$/);
   await crash(page);
   await expect(page.locator("#fin")).toBeVisible();
   await look(page, ["#fin .card", "#fin button"]);
   await look(page, ["#fin h2", "#metres", "#reach", "#said", "#more"]);
-  const moving = await page.evaluate(() => [...document.querySelectorAll("#hud *, #fin, #fin *")].map((what) => getComputedStyle(what).animationName).filter((name) => !["none", "show", "hurt-calm", "loss-calm"].includes(name)));
+  const moving = await page.evaluate(() => [...document.querySelectorAll("#hud *, #fin, #fin *")].flatMap((what) => [null, "::before", "::after"].map((part) => getComputedStyle(what, part).animationName)).filter((name) => !["none", "show", "hurt-calm", "loss-calm"].includes(name)));
   expect(moving).toEqual([]);
   await page.locator('#fin [data-open="start"]').click();
   await look(page, ["#start h1", "#start .lead", "#start button"]);

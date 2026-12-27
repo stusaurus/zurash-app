@@ -4,14 +4,15 @@ import { GIFTS, goalOf, needs, pictureOf, reached } from "./gifts.js";
 import { createRoom } from "./room-view.js";
 import { THINGS, owned as had, pictureFor } from "./room.js";
 import { createScene, openPictures } from "./scene.js";
-import { FLIGHT, LANES, PULL, RAMP, SCATTERED, TICK, ask, begin, starsOf, tick, wallAt } from "./skate.js";
+import { FLIGHT, LANES, PULL, RAMP, TICK, ask, begin, starsOf, tick, wallAt } from "./skate.js";
 import { createSound } from "./sound.js";
 
 const $ = (id) => document.getElementById(id);
 const KEEP = "zurash-run-try-v1";
 const kept = (() => { try { return JSON.parse(localStorage.getItem(KEEP)) ?? {}; } catch { return {}; } })();
-const state = { road: 0, best: {}, gifts: {}, far: 0, sound: true, learnt: false, ball: false, room: {}, ...kept };
+const state = { road: 0, best: {}, gifts: {}, flag: 0, sound: true, learnt: false, ball: false, room: {}, ...kept };
 state.waiting ??= [...had(state.gifts)].filter((id) => !Object.values(state.room).includes(id)); // Won, and not put anywhere yet.
+delete state.far; // How far one got when ten stars were a life: too far for two.
 const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(state)); } catch { /* A try can do without. */ } };
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -44,7 +45,11 @@ function tell(name, more = {}) {
       scene.scatter(run, more.lost);
       lose(more.lost);
     }
+    if (far) hurt();
     if (!calm) hold = more.what === "wall" ? 0.1 : 0.06;
+  } else if (name === "smash") {
+    sound.play("crack");
+    scene.shatter(run, more.lane, more.rows, more.what, true);
   } else if (name === "roll") sound.play("roll");
   else if (name === "burst") scene.burst(more.x, more.row, more.far ? 12 : 20);
   else if (name === "ramp") sound.play("ramp");
@@ -56,7 +61,7 @@ function tell(name, more = {}) {
   } else if (name === "star") {
     sound.play("nearer", 1 + ((more.nth - 1) % 8));
     const { course } = run;
-    scene.take(course.stars[more.star], () => { if (course === run.course) count(more.full ? 0 : 1); });
+    scene.take(course.stars[more.star], () => { if (course === run.course) count(1); });
     if (more.nth % 20 === 0) cheer(`${more.nth}こ れんぞく！`);
   } else if (name === "home") arrive();
   else if (name === "over") over();
@@ -79,7 +84,7 @@ function cheer(words, heard = "crystal", weight = 0) {
   loud = clock + weight;
   $("streak").textContent = words;
   again($("streak"), "on");
-  sound.play(heard);
+  if (heard) sound.play(heard);
 }
 function lose(many) {
   shown -= many;
@@ -113,15 +118,19 @@ function aimAt(stars, quiet = false) {
 // ---- On the road without end -----------------------------------------------------------------------------
 
 const weigh = (quiet) => (far ? live() : aimAt(shown, quiet));
-/** Ten stars are a life. */
 function live() {
-  const stars = Math.max(0, shown);
-  [...$("lives").querySelectorAll("i")].forEach((life, i) => {
-    const full = Math.max(0, Math.min(1, stars / SCATTERED - i));
-    life.style.setProperty("--full", full);
-    life.classList.toggle("on", full === 1);
+  [...$("lives").children].forEach((life, i) => {
+    life.classList.toggle("on", i < run.lives);
+    life.classList.toggle("gone", i >= run.lives);
   });
-  $("lives").classList.toggle("last", stars < SCATTERED);
+  $("lives").classList.toggle("last", run.lives === 1);
+  $("lives").setAttribute("aria-label", `ライフ ${run.lives}`);
+}
+/** A heart breaks. */
+function hurt() {
+  live();
+  again($("lives"), "hurt");
+  if (run.lives === 1) cheer("ライフ あと1つ！", null, 1.2);
 }
 const metres = () => Math.floor(run.z);
 const SOON = 30; // So many metres before the flag it is announced.
@@ -153,8 +162,8 @@ function over() {
   show(false);
   if (!calm) hold = 0.22;
   sound.play("over");
-  const got = metres(), best = state.far;
-  state.far = Math.max(best, got);
+  const got = metres(), best = state.flag;
+  state.flag = Math.max(best, got);
   keep();
   soon = setTimeout(() => finish(got, best), 1000);
 }
@@ -177,8 +186,8 @@ function finish(got, best) {
 }
 function record() {
   const words = $("endless").lastElementChild;
-  words.textContent = state.far ? `${state.far}m` : "どこまで すべれるかな？";
-  words.classList.toggle("flag", !!state.far);
+  words.textContent = state.flag ? `${state.flag}m` : "どこまで すべれるかな？";
+  words.classList.toggle("flag", !!state.flag);
 }
 
 // ---- The first time, time waits until it has been tried -----------------------------------------------
@@ -218,10 +227,8 @@ function teach(dt) {
   if (lesson && (lesson.left -= dt) <= 0) learnt();
   slow += ((lesson ? 0.05 : soaring() ? 0.6 : 1) - slow) * Math.min(1, dt * (lesson ? 14 : 8));
 }
-/** While something is taught, nothing else is said. */
 function show(on) {
   $("lesson").hidden = !on;
-  $("hud").classList.toggle("quiet", on);
 }
 /** On the way up, and at the top of the great leap, time goes more slowly. */
 const soaring = () => !calm && run.flight === "air" && run.z < run.course.ramp + RAMP.long + FLIGHT.long * 0.62;
@@ -290,11 +297,12 @@ function set(road) {
   if (!far) for (const gift of giftsOf(state.road)) new Image().src = pictureOf(gift); // There before the lid comes off.
   $("stars").lastElementChild.textContent = 0;
   $("streak").classList.remove("on");
-  flag = far ? state.far : 0;
+  flag = far ? state.flag : 0;
   scene.flag = flag;
   told = -1;
   if (far) reach();
   weigh(true);
+  $("lives").classList.remove("hurt");
   scene.clear();
   sound.rewind();
   lesson = null;

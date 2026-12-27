@@ -47,20 +47,23 @@ img { -webkit-user-drag: none; pointer-events: none; }
 #flag.near { color: #ffe27a; animation: near .5s ease-in-out infinite alternate; }
 #flag.new { color: #ffe27a; }
 @keyframes near { 100% { transform: scale(1.14); } }
-[data-mode="far"] #loss { left: 158px; top: 74px; }
-/* Three lives of ten stars each: every star fills them a little more. */
-#lives { position: absolute; left: 0; top: 50px; display: flex; align-items: center; gap: 3px; padding: 2px 7px; border-radius: 18px; background: #0b2563b8; }
-#lives i { position: relative; width: 29px; height: 29px; }
-#lives i::before, #lives i::after { content: ""; position: absolute; inset: 0; background: url("./art/star.webp") center / contain no-repeat; }
-#lives i::before { filter: grayscale(1) brightness(1.5) opacity(.4); }
-#lives i::after { clip-path: inset(calc(100% - var(--full, 0) * 100%) 0 0); opacity: .75; }
-#lives i.on::after { opacity: 1; filter: drop-shadow(0 0 4px #ffe07a); }
-#lives i.on { animation: life .4s cubic-bezier(.3, 1.6, .5, 1); }
-@keyframes life { 0% { transform: scale(.6); } 50% { transform: scale(1.45); } }
-#lives small { display: none; position: absolute; left: 0; top: 38px; padding: 1px 10px 3px; border-radius: 14px; background: #e2473f; color: #fff; font-size: 15px; white-space: nowrap; }
-#hud:not(.quiet) .last small { display: block; animation: last .55s ease-in-out infinite alternate; }
-[data-mode="far"] #streak { top: max(23%, calc(158px + var(--safe-t))); }
-@keyframes last { 100% { background: #b3231c; transform: scale(1.05); } }
+/* Two hearts. One that is lost breaks in the middle, and the halves fall apart. */
+#lives { position: absolute; left: 0; top: 50px; display: flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 22px; background: #0b2563b8; }
+#lives i { position: relative; width: 36px; height: 36px; background: center / contain no-repeat; }
+#lives i::before, #lives i::after { content: ""; position: absolute; inset: 0; background: url("./art/heart.svg") center / contain no-repeat; }
+#lives .on::after { display: none; }
+#lives .gone::before { clip-path: polygon(0 0, 50% 0, 50% 24%, 40% 40%, 58% 54%, 44% 70%, 50% 100%, 0 100%); transform-origin: 40% 100%; }
+#lives .gone::after { clip-path: polygon(100% 0, 50% 0, 50% 24%, 40% 40%, 58% 54%, 44% 70%, 50% 100%, 100% 100%); transform-origin: 60% 100%; }
+#lives .gone { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 57C17 46.500 6 36.500 6 23.500 6 14.500 12.500 8 20.500 8c5 0 9 2.400 11.500 6.600C34.500 10.400 38.500 8 43.500 8 51.500 8 58 14.500 58 23.500 58 36.500 47 46.500 32 57z' fill='%23061640' fill-opacity='.55' stroke='%239db4e6' stroke-width='3.600' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+#lives .gone::before, #lives .gone::after { opacity: 0; }
+#lives.hurt { animation: hurt .5s; }
+#lives.hurt.last i:last-child::before, #lives.hurt:not(.last) i:first-child::before { animation: break-left .9s cubic-bezier(.4, 0, .8, .6); }
+#lives.hurt.last i:last-child::after, #lives.hurt:not(.last) i:first-child::after { animation: break-right .9s cubic-bezier(.4, 0, .8, .6); }
+@keyframes break-left { 0% { opacity: 1; transform: scale(1.5); } 30% { opacity: 1; transform: scale(1.5) translateX(-4px) rotate(-12deg); } 100% { opacity: 0; transform: scale(1.3) translate(-12px, 34px) rotate(-50deg); } }
+@keyframes break-right { 0% { opacity: 1; transform: scale(1.5); } 30% { opacity: 1; transform: scale(1.5) translateX(4px) rotate(12deg); } 100% { opacity: 0; transform: scale(1.3) translate(12px, 34px) rotate(50deg); } }
+#lives.last .on { animation: beat .9s ease-in-out infinite; }
+@keyframes beat { 0%, 55%, 100% { transform: none; } 15% { transform: scale(1.2); } 30% { transform: scale(1.02); } 42% { transform: scale(1.12); } }
+[data-mode="far"] #streak { top: max(23%, calc(134px + var(--safe-t))); }
 #sound { width: 46px; height: 46px; border: 0; border-radius: 50%; background: #0b2563b8; }
 #sound i { display: block; width: 26px; height: 26px; margin: auto; background: #fff; -webkit-mask: var(--on) center / contain no-repeat; mask: var(--on) center / contain no-repeat;
   --on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath fill='%23000' d='M4 9h4l5-4v14l-5-4H4z'/%3E%3Cpath d='M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11'/%3E%3C/svg%3E"); }
@@ -74,6 +77,7 @@ img { -webkit-user-drag: none; pointer-events: none; }
 /* The words stand in the sky and the hand where a thumb is: neither hides Triken or the way. */
 #lesson { position: absolute; inset: 0; pointer-events: none; }
 #lesson p { position: absolute; left: 50%; top: calc(112px + var(--safe-t)); transform: translateX(-50%); white-space: nowrap; padding: 8px 20px 10px; border-radius: 22px; background: #fff; border: 4px solid var(--line); font-size: clamp(18px, 5.4vw, 26px); }
+[data-mode="far"] #lesson p { top: calc(126px + var(--safe-t)); }
 #lesson i { position: absolute; left: calc(50% - 38px); bottom: calc(4% + var(--safe-b)); width: 76px; height: 76px; background: url("./art/hand.svg") center / contain no-repeat; filter: drop-shadow(0 4px 4px #0b2f6699); animation: swipe-left 1s infinite; }
 #lesson[data-way="right"] i { animation-name: swipe-right; }
 #lesson[data-way="up"] i { animation-name: swipe-up; }
@@ -282,7 +286,7 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 @media (max-width: 360px) {
   #hud { gap: 6px; }
   #lives { gap: 1px; padding-inline: 4px; }
-  #lives i { width: 25px; height: 25px; }
+  #lives i { width: 32px; height: 32px; }
   #flag { font-size: 16px; }
 }
 @media (max-width: 360px), (max-height: 600px) and (orientation: portrait) {
@@ -314,7 +318,8 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 @media (prefers-reduced-motion: reduce) {
   #room *, #room *::after { animation: none !important; }
   :is(#end, #fin) .glad, :is(#end, #fin) .card, .gifts .new > img, #goal.won span img:last-child { animation: none; }
-  #flag.near, #lives i.on, #hud .last small, #reach i { animation: none !important; }
+  #flag.near, #lives i, #lives i::before, #lives i::after, #reach i { animation: none !important; }
+  #lives.hurt { animation-name: hurt-calm; }
   #purse.hurt #stars, #purse.hurt em { animation-name: hurt-calm; }
   #loss.on { animation-name: loss-calm; }
   #gift.open .closed { animation: gone .01s forwards; }

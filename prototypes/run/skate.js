@@ -12,7 +12,8 @@ const NOSE = 0.34, TAIL = 0.2;
 const PATIENCE = 0.34; // This long a wish waits for its turn.
 const SITTING = { wall: 0.75, fence: 0.55, ball: 0.65 };
 export const SCATTERED = 10; // So many stars fly away with every fall.
-export const MOST = 30; // Where stars are lives, one cannot hold more of them.
+export const LIVES = 2; // On the road without end: with the second bump it is over.
+const RESPITE = 1.3; // So many seconds after getting up nothing costs a life.
 
 /** Snowballs wait beside the road, and roll across it when one comes near. "ahead": so many rows before. */
 export const BALL = { size: 0.52, ahead: 17, wait: 4.4, end: 6.5, top: 0.62 };
@@ -30,8 +31,6 @@ export function flightAt({ ramp }, z) {
 
 /** The stars one has just now: those that were taken, without those that were scattered. */
 export const starsOf = (run) => run.taken.size - run.lost;
-/** So many falls one can afford on the road without end; the one after them is the last. */
-export const livesOf = (run) => Math.floor(starsOf(run) / SCATTERED);
 /** How much more quickly everything goes on: the same all along a road, but on the one without end more and more. */
 export const tempoOf = ({ course, z }) => course.tempoAt?.(z) ?? course.tempo;
 const waiting = ({ side }) => ({ x: 2 + side * BALL.wait, speed: 0, gone: false });
@@ -39,6 +38,7 @@ const waiting = ({ side }) => ({ x: 2 + side * BALL.wait, speed: 0, gone: false 
 export const begin = (course) => ({
   course, z: 0, x: 2, lane: 2, dir: 0, side: 0, y: 0, rise: 0, speed: 4, pace: 0, time: 0,
   down: 0, wish: null, streak: 0, best: 0, taken: new Set(), passed: 0, broken: new Set(), bumps: 0, lost: 0, done: false, over: false,
+  lives: course.lives ?? Infinity, safe: 0, // Until then nothing costs a life.
   balls: course.balls.map(waiting),
   flight: null, above: 0, // "ramp", "air" or "over"; and how far above the way one still is from a leap
 });
@@ -66,7 +66,10 @@ export function tick(run, tell = () => {}) {
   else if (run.down > 0) {
     run.down -= dt;
     run.speed *= 1 - 7 * dt;
-    if (run.down <= 0) tell("up");
+    if (run.down <= 0) {
+      if (course.lives) run.safe = run.time + RESPITE;
+      tell("up");
+    }
   } else {
     const wanted = SLOWEST + BY_ROAD * Math.min(1, run.z / (course.warm ?? course.ramp ?? course.length)) + BY_STARS * Math.min(1, run.pace / (course.steady || 1));
     run.speed += (wanted - run.speed) * Math.min(1, 2.6 * dt);
@@ -127,7 +130,7 @@ export function tick(run, tell = () => {}) {
 
   roll(run, dt, tell);
 
-  // Into something: what was hit breaks, stars are scattered, and it goes on.
+  // Into something: what was hit breaks, stars are scattered or a life is lost, and it goes on.
   const row = Math.floor(run.z + NOSE);
   if (!run.dir && run.down <= 0 && wallAt(run, run.lane, row)) {
     const gone = [];
@@ -154,12 +157,10 @@ export function tick(run, tell = () => {}) {
     const { lane, row: r, high, air } = course.stars[i];
     if (run.taken.has(i) || Math.abs(r + 0.5 - run.z) > 0.6 || (!air && Math.abs(run.x - lane) > 0.62)) continue;
     if (air ? run.flight !== "air" : high ? run.y < 0.22 : run.y > 0.62) continue;
-    const full = starsOf(run) >= (course.most ?? Infinity);
     run.taken.add(i);
-    if (full) run.lost++; // There is no room for it.
     if (!air) run.pace = Math.min(run.taken.size, course.steady || 1, run.pace + 2); // What a fall has taken comes back twice as quickly.
     run.best = Math.max(run.best, ++run.streak);
-    tell("star", { star: i, nth: run.streak, full });
+    tell("star", { star: i, nth: run.streak });
   }
 
   if (run.z >= course.length) {
@@ -221,16 +222,18 @@ function halt(run, tell) {
   tell("stop", { dir, hard: side });
 }
 function bump(run, tell, what, rows, more = {}) {
+  if (run.time < run.safe) return tell("smash", { what, lane: run.lane, rows, ...more });
   run.down = SITTING[what];
   run.speed = what === "wall" ? -2.4 : 2.6;
   run.pace = Math.floor(run.pace / 2);
   run.dir = run.streak = 0;
   run.wish = null;
   run.bumps++;
-  const last = run.course.most && !livesOf(run), lost = Math.min(SCATTERED, starsOf(run));
+  run.lives--;
+  const lost = run.course.lives ? 0 : Math.min(SCATTERED, starsOf(run));
   run.lost += lost;
   tell("bump", { what, lane: run.lane, rows, lost, ...more });
-  if (!last) return;
+  if (run.lives > 0) return;
   run.over = run.done = true;
   tell("over");
 }

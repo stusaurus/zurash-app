@@ -1,12 +1,12 @@
 // The roads home, put together from short stretches. The far end is on top, as one sees it.
 //   .  ice   #  a high block of ice   =  a low fence   *  a star   ^  a star above a fence   /  the ramp   ~  a star on the great leap
 //   o  a snowball will be in this lane when one comes; it rolls from the farther side   8  the same, with a star above it
-import { BALL, FLIGHT, LANES, MOST, RAMP, flightAt } from "./skate.js";
+import { BALL, FLIGHT, LANES, LIVES, RAMP, flightAt } from "./skate.js";
 
 const STRETCHES = {
   /** Nothing to do but to look around. */
   calm: "..... ..... ..... ..... ..... .....",
-  /** Six stars for nothing: where they are lives, nobody shall begin without any. */
+  /** Six stars for nothing, to begin with. */
   first: "..... ..... ..*.. ..*.. ..*.. ..*.. ..*.. ..*.. ..... .....",
   /** Both edges stop a slide. */
   left: "..... *.... *.... *.... *.... ..... ..... ..... .....",
@@ -75,9 +75,8 @@ function lines(name, share) {
 }
 
 const bare = () => ({ walls: new Set(), fences: new Set(), stars: [], balls: [], begins: [], rows: 0 });
-/** Lays these rows at the end of what is there. keep: this share of the stars on the ice, one here and one there. */
-function lay(course, name, rows, keep = 1) {
-  let share = 1 - keep;
+/** Lays these rows at the end of what is there. */
+function lay(course, name, rows) {
   course.begins.push({ name, row: course.rows, long: rows.length });
   for (const line of rows) {
     const row = course.rows++;
@@ -85,10 +84,6 @@ function lay(course, name, rows, keep = 1) {
     [...line].forEach((sign, lane) => {
       if (sign === "#") course.walls.add(row * LANES + lane);
       if ("=^".includes(sign)) course.fences.add(row * LANES + lane);
-      if (sign === "*") {
-        if ((share += keep) < 1) return;
-        share -= 1;
-      }
       if ("*^8".includes(sign)) course.stars.push({ lane, row, high: sign !== "*" });
       if ("o8".includes(sign)) course.balls.push({ lane, row, side: lane < 2 || (lane === 2 && row % 2) ? 1 : -1 });
       if (sign === "~") course.stars.push({ lane, row, high: true, air: flightAt(course, row + 0.5) });
@@ -125,13 +120,11 @@ const tempoAt = (z) => {
 /** Behind the gentle beginning one can be as fast as it gets, so every piece is as long as that asks for. */
 const GENTLE = 100;
 export const shareAt = (row) => (row < GENTLE ? 0 : 1);
-/** The farther, the fewer stars there are, and the more each of them is worth. */
-const FEWER = 0.66;
 /** 0 at the start, 1 where it is as hard as the pieces can make it. From there on it only gets quicker. */
 const hardness = (row) => Math.min(1, Math.max(0, row - GENTLE) / 500);
 
 export function endless(random = Math.random) {
-  const course = Object.assign(bare(), { names: [], random, tempo: tempoAt(0), tempoAt, most: MOST, length: Infinity, ramp: Infinity, gate: Infinity, warm: STEP, steady: 40 });
+  const course = Object.assign(bare(), { names: [], random, tempo: tempoAt(0), tempoAt, lives: LIVES, length: Infinity, ramp: Infinity, gate: Infinity, warm: STEP, steady: 40 });
   lay(course, "first", rowsOf("first"));
   const [one, other] = random() < 0.5 ? ["left", "right"] : ["right", "left"];
   course.soon = [one, other, random() < 0.5 ? "leapLeft" : "leapRight"];
@@ -152,7 +145,7 @@ export function grow(course, till) {
         name = any(random() < balls ? ROLLING : kind < easy ? EASY : kind < easy + middle ? MIDDLE : HARD);
       } while (last.includes(name));
     }
-    lay(course, name, lines(name, shareAt(rows)), 1 - FEWER * hard);
+    lay(course, name, lines(name, shareAt(rows)));
     // A moment to rest: longer at the beginning.
     const rest = Math.round(7 * (1 - hard));
     for (let i = 0; i < rest; i++) course.rows++;

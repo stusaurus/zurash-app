@@ -5,7 +5,7 @@ import test from "node:test";
 import { EASY, PIECES, ROADS, STEP, build, endless, grow } from "../prototypes/run/course.js";
 import { GIFTS, goalOf, needs, reached, pictureOf } from "../prototypes/run/gifts.js";
 import { LAMPS, SAFE, SIZE, SPOTS, THINGS, above, away, owned, pictureFor, put, tidy, touch, whereIs } from "../prototypes/run/room.js";
-import { BALL, LANES, MOST, ask, begin, flightAt, livesOf, starsOf, tempoOf, tick } from "../prototypes/run/skate.js";
+import { BALL, LANES, LIVES, ask, begin, flightAt, starsOf, tempoOf, tick } from "../prototypes/run/skate.js";
 import { comfortable, holds, perfect, somebody, through, wander } from "../prototypes/run/tune.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -305,11 +305,10 @@ test("it begins gently: easy pieces for a hundred metres, and ten stars before a
   }
 });
 
-test("the farther, the harder: quicker with every step, less rest, fewer stars, more snowballs", () => {
+test("the farther, the harder: quicker with every step, less rest, more snowballs", () => {
   const all = Array.from({ length: 40 }, (_, seed) => far(seed + 1, 2600));
   const per = (list, from, to) => all.reduce((sum, course) => sum + course[list].filter(({ row }) => row >= from && row < to).length, 0) / all.length;
   assert.ok(per("balls", 0, STEP) === 0, "a snowball too early");
-  assert.ok(per("stars", 1600, 2600) / 4 < per("stars", 0, 250) * 0.75, "stars are not worth more");
   assert.ok(per("balls", 1600, 2600) / 5 > per("balls", 250, 450) * 1.4, "not more snowballs");
   const rest = (from, to) => {
     const gaps = all.flatMap(({ begins }) => begins.slice(1).map((one, i) => ({ row: one.row, gap: one.row - begins[i].row - begins[i].long }))).filter(({ row }) => row >= from && row < to);
@@ -326,48 +325,64 @@ test("the farther, the harder: quicker with every step, less rest, fewer stars, 
   for (let z = 0; z < 5000; z++) assert.ok(at(z + 1) - at(z) >= 0 && at(z + 1) - at(z) < 0.01, `a jerk at ${z}`);
 });
 
-test("stars are lives there: at most thirty, ten are lost with a bump, and with fewer it is over", () => {
-  assert.equal(MOST, 30);
-  const into = (stars) => {
-    const run = begin(Object.assign(road(`${open(12)} ===== ${open(9)}`), { most: MOST })), told = [];
+test("there one has two lives: with the second bump it is over, however many stars one has", () => {
+  assert.equal(LIVES, 2);
+  const into = (rows, stars = 0) => {
+    const run = begin(Object.assign(road(rows), { lives: LIVES })), told = [];
     for (let i = 0; i < stars; i++) run.taken.add(1000 + i);
-    const lives = livesOf(run);
-    while (!run.done && run.time < 9) tick(run, (name, more) => told.push({ name, ...more }));
-    return { run, lives, told };
+    while (!run.done && run.time < 20) tick(run, (name, more) => told.push({ name, lives: run.lives, ...more }));
+    return { run, told, names: told.map(({ name }) => name) };
   };
-  for (const [had, lives, left] of [[30, 3, 20], [29, 2, 19], [20, 2, 10], [10, 1, 0]]) {
-    const { run, lives: before, told } = into(had);
-    assert.equal(before, lives);
-    assert.equal(starsOf(run), left);
-    assert.ok(told.some(({ name }) => name === "home") && !told.some(({ name }) => name === "over"), `${had} stars`);
+  const fence = "=====", block = "#####";
+  for (const what of [fence, block]) for (const stars of [0, 45]) {
+    const first = into(`${open(9)} ${what} ${open(12)}`, stars);
+    assert.deepEqual([first.run.lives, first.run.over, starsOf(first.run)], [1, false, stars]);
+    assert.ok(first.names.includes("home"));
+    assert.equal(first.told.find(({ name }) => name === "bump").lost, 0);
+    const second = into(`${open(9)} ${what} ${open(24)} ${what} ${open(12)}`, stars);
+    assert.deepEqual([second.run.lives, second.run.over, second.run.bumps, starsOf(second.run)], [0, true, 2, stars]);
+    assert.deepEqual(second.names.slice(-2), ["bump", "over"]);
   }
-  for (const had of [9, 1, 0]) {
-    const { run, lives, told } = into(had);
-    assert.equal(lives, 0);
-    assert.equal(run.over, true);
-    assert.equal(starsOf(run), 0);
-    assert.deepEqual(told.map(({ name }) => name).slice(-2), ["bump", "over"]);
-    assert.equal(told.at(-2).lost, had);
-  }
-  // On the three roads nobody is stopped.
-  const never = begin(road(`${open(12)} ===== ${open(9)}`));
-  until(never, "home", 9);
-  assert.equal(never.over, false);
-  // More than thirty cannot be held.
-  const full = begin(Object.assign(road(`${open(9)} ..*.. ..*.. ..*.. ${open(4)}`), { most: MOST })), seen = [];
-  for (let i = 0; i < 29; i++) full.taken.add(1000 + i);
-  while (!full.done) tick(full, (name, more) => { if (name === "star") seen.push(more.full); });
-  assert.equal(starsOf(full), 30);
-  assert.deepEqual(seen, [false, true, true]);
+  // On the three roads nobody is stopped, and there it is the stars that fly away.
+  const never = begin(road(Array(6).fill(`${open(14)} ${fence}`).join(" ") + ` ${open(12)}`));
+  for (let i = 0; i < 25; i++) never.taken.add(1000 + i);
+  until(never, "home", 40);
+  assert.deepEqual([never.over, never.bumps, starsOf(never)], [false, 6, 0]);
 });
 
-test("how far does one get? Whoever is new to it about a minute, whoever knows it some minutes, nobody for ever", () => {
+test("whoever has just got up again cannot lose the other life at once: what is in the way breaks, and it goes on", () => {
+  for (const [name, next] of Object.entries({ fence: "=====", wall: "#####", ball: "..o.." })) {
+    const run = begin(Object.assign(road(`${open(30)} ${next} ${open(3)} ===== ${open(12)}`), { lives: LIVES })), told = [];
+    let slowest = Infinity, up = false;
+    while (run.z < 24 && run.time < 20) {
+      tick(run, (news, more) => { told.push({ news, ...more }); if (news === "up") up = run.speed; });
+      if (up) slowest = Math.min(slowest, run.speed);
+    }
+    assert.deepEqual([run.lives, run.bumps, run.over], [1, 1, false], name);
+    assert.equal(told.filter(({ news }) => news === "smash").length, 1, name);
+    assert.equal(told.find(({ news }) => news === "smash").what, name);
+    assert.ok(slowest >= up, `${name} holds one up`);
+  }
+  // Not for long, and only after a bump.
+  const later = begin(Object.assign(road(`${open(30)} ===== ${open(18)} ===== ${open(12)}`), { lives: LIVES }));
+  until(later, "over", 20);
+  assert.equal(later.over, true);
+  // Whoever errs is not finished off within a moment.
+  for (let i = 0; i < 40; i++) {
+    const bumps = [];
+    wander(endless(dice(i * 97 + 3)), { off: 0.16, lost: 0.1 }, dice(i + 5), (name, run) => { if (name === "bump") bumps.push(run.time); });
+    assert.equal(bumps.length, LIVES);
+    assert.ok(bumps[1] - bumps[0] > 1.6, `${(bumps[1] - bumps[0]).toFixed(1)} s`);
+  }
+});
+
+test("how far does one get? Whoever is new to it less than a minute, whoever knows it about one, nobody for ever", () => {
   const times = (hands) => Array.from({ length: 41 }, (_, i) => wander(endless(dice(i * 97 + 3)), hands, dice(i + 5)).time).sort((a, b) => a - b);
   const middle = (list) => list[Math.floor(list.length / 2)];
   const first = times({ off: 0.16, lost: 0.1 }), used = times({ off: 0.08, lost: 0.02 }), good = times({ off: 0.05, lost: 0 });
-  assert.ok(middle(first) > 30 && middle(first) < 70, `new to it: ${middle(first).toFixed(0)} s`);
-  assert.ok(middle(used) > 120 && middle(used) < 300, `knows it: ${middle(used).toFixed(0)} s`);
-  assert.ok(middle(good) > middle(used) && good.at(-1) < 900, `very good: ${middle(good).toFixed(0)} s, at most ${good.at(-1).toFixed(0)} s`);
+  assert.ok(middle(first) > 18 && middle(first) < 45, `new to it: ${middle(first).toFixed(0)} s`);
+  assert.ok(middle(used) > 40 && middle(used) < 120, `knows it: ${middle(used).toFixed(0)} s`);
+  assert.ok(middle(good) > middle(used) && good.at(-1) < 400, `very good: ${middle(good).toFixed(0)} s, at most ${good.at(-1).toFixed(0)} s`);
   // Without any hands.
   for (let seed = 1; seed <= 20; seed++) {
     const course = endless(dice(seed)), run = begin(course);

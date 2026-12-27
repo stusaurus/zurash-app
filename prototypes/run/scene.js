@@ -738,9 +738,11 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
     c.beginPath();
     c.rect(0, ground, W, s * 1.1);
     c.clip();
-    if (air < 1.6) put(-0.8, 0.2 * (1 - air * 0.6));
+    // As long as nothing can happen to Triken, one sees through it now and then.
+    const seen = run.down > 0 || run.time >= run.safe ? 1 : calm ? 0.6 : 0.68 + 0.32 * Math.cos((run.safe - run.time) * TAU * 4);
+    if (air < 1.6) put(-0.8, 0.2 * (1 - air * 0.6) * seen);
     c.restore();
-    put(1, 1);
+    put(1, seen);
   }
 
   // ---- What flies about ------------------------------------------------------------------------------------------
@@ -1052,10 +1054,12 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
       view.zoom = 1.06;
     },
     /** It breaks into large pieces, and some of them fly past us. */
-    shatter(run, lane, rows, what) {
+    /** lightly: it breaks, and Triken goes on. */
+    shatter(run, lane, rows, what, lightly = false) {
       const wall = what === "wall";
       if (what === "ball") {
         this.burst(run.x, rows[0], 22);
+        if (lightly) return;
         pose.squash = 1.4;
         return Object.assign(view, { shake: 2.1, zoom: 1.07, flash: 0.4 });
       }
@@ -1066,6 +1070,7 @@ export function createScene(canvas, pictures, { calm = false } = {}) {
         }
         if (wall) for (let i = 0; i < 5; i++) fly("snow", lane - 2 + spread(0.5), 0.9 + Math.random() * 0.3, row + Math.random(), { vx: spread(2.4), vy: 1 + Math.random() * 2.4, vz: spread(2), size: 0.12 + Math.random() * 0.12, life: 0.6 + Math.random() * 0.3, pull: 7 });
       });
+      if (lightly) return;
       pose.squash = 1.4;
       view.shake = wall ? 2.6 : 1.7;
       view.zoom = wall ? 1.09 : 1.05;
