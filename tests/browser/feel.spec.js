@@ -846,10 +846,13 @@ test("a lesson that went wrong can be taken back at once, and one that is done c
   await page.locator("#playButton").click();
   await yourTurn(page);
   const undo = page.locator("#undo");
-  // Up is wrong here, right is the star.
-  await page.evaluate(() => fingers.slide.swipe({ dir: 0 }));
-  await expect(page.locator("#prompt")).toHaveAttribute("data-tone", "warn");
-  await undo.click();
+  // Up is wrong here, right is the star. The lesson begins again by itself after 1.7 seconds, and then there is nothing to be taken
+  // back: a hand that comes from outside the page can be later than that on a busy machine.
+  expect(await page.evaluate(() => fingers.when("#prompt", "data-tone", "warn", async () => {
+    const { left, top, width, height } = document.querySelector("#undo").getBoundingClientRect();
+    await fingers.tap([left + width / 2, top + height / 2]);
+    return document.querySelector("#prompt").dataset.tone;
+  }, fingers.slide.swipe({ dir: 0 }))), "at once").not.toBe("warn");
   await yourTurn(page);
   await expect(page.locator('#board .piece[data-player="0"]')).toHaveAttribute("data-cell", "42");
   await later(page);
