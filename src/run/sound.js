@@ -216,7 +216,7 @@ export const eighth = (near) => 30 / (136 + 24 * near);
 /** awake: whether somebody is there at all, on the way or in the room. */
 export function createSound({ enabled = () => true, awake = () => true } = {}) {
   const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
-  let context = null, output = null, band = null, bed = null, woken = -Infinity;
+  let context = null, output = null, speaker = null, band = null, bed = null, woken = -Infinity;
   let next = 0, nth = 0;
   const heard = { wind: 0, blade: 0, tune: 0, all: 0 };
 
@@ -228,12 +228,13 @@ export function createSound({ enabled = () => true, awake = () => true } = {}) {
         if (!enabled()) return;
         context = new Context();
         output = context.createGain();
-        output.connect(loudspeaker(context));
+        speaker = loudspeaker(context);
         band = context.createGain();
         band.gain.value = 0;
         band.connect(output);
         bed = createBed(context, output);
       }
+      output.connect(speaker); // Only the first time and after a rest does that change anything.
       heard.all = enabled() ? 1 : 0;
       output.gain.setTargetAtTime(heard.all, context.currentTime, 0.015);
       if (enabled() && context.state !== "running" && !document.hidden) {
@@ -272,14 +273,20 @@ export function createSound({ enabled = () => true, awake = () => true } = {}) {
     for (const type of ["pointerdown", "pointerup", "keydown"]) document.addEventListener(type, unlock, { capture: true, passive: true });
     document.addEventListener("visibilitychange", () => {
       if (!context) return;
-      (document.hidden || !awake() ? context.suspend() : enabled() ? context.resume() : Promise.resolve()).catch(() => {});
+      (document.hidden ? context.suspend() : enabled() ? context.resume() : Promise.resolve()).catch(() => {});
     });
   }
-  /** Nobody is there any more: what is still to be heard ends softly. */
+  /**
+   * Nobody is there any more: what is still to be heard ends softly, and then nothing is worked out for it. It is not
+   * put to sleep: to wake it again can hold Safari up for seconds, longer each time.
+   */
   function rest() {
     follow({});
-    const last = context;
-    if (last) setTimeout(() => { if (!awake()) last.suspend().catch(() => {}); }, 400);
+    if (!context) return;
+    heard.all = 0;
+    const last = output;
+    last.gain.setTargetAtTime(0, context.currentTime + 0.15, 0.06);
+    setTimeout(() => { if (!awake()) last.disconnect(); }, 500);
   }
   return { play, unlock, follow, rewind, rest, heard };
 }

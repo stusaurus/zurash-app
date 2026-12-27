@@ -210,8 +210,11 @@ test("what has been asked for ahead does not go on behind the pause", async ({ p
     await page.keyboard.press(keys[dir]);
     await yourTurn(page);
   }
-  for (const dir of slides.slice(-2)) await page.keyboard.press(keys[dir]);
-  await page.keyboard.press("Escape");
+  // In one breath: on a slow machine the second slide would have begun long before the pause.
+  await page.evaluate((all) => {
+    for (const key of all) for (const type of ["keydown", "keyup"])
+      (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true }));
+  }, [...slides.slice(-2).map((dir) => keys[dir]), "Escape"]);
   await expect(page.locator("#pauseDialog")).toBeVisible();
   await page.waitForTimeout(1800);
   await expect(page.locator("#clearDialog")).toBeHidden();

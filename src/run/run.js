@@ -3,7 +3,7 @@
 import { TEXT } from "../game/text.js";
 import { ROADS, STEP, build, endless, grow } from "./course.js";
 import { GIFTS, goalOf, needs, pictureOf, reached } from "./gifts.js";
-import { PICTURES as OF_PAGE, layOut } from "./page.js";
+import { PICTURES as OF_PAGE, layOut, lines } from "./page.js";
 import { owned as had, pictureFor, thingOf, unseen, waiting } from "./room.js";
 import { PICTURES as OF_ROOM, createRoom } from "./room-view.js";
 import { PICTURES as OF_SCENE, createScene } from "./scene.js";
@@ -13,8 +13,6 @@ import { createSound } from "./sound.js";
 const words = TEXT.run, there = TEXT.room;
 /** Pictures that have to be there before the way home opens, and those that the room needs besides. */
 export const PICTURES = { way: [...OF_SCENE, ...OF_PAGE], room: OF_ROOM };
-/** No line ends within a part of it. */
-const lines = (said) => said.split("|").map((part) => `<span>${part}</span>`).join("");
 
 const KEYS = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1, ArrowUp: 0, KeyW: 0, Space: 0 };
 const FAR = 20; // So far a finger goes before it is clear what it wants.

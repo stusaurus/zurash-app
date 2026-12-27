@@ -92,15 +92,20 @@ test("while the menu is open the way waits, and one can go on, begin again or le
   const [first, later] = await page.evaluate(async () => {
     const { state } = window.run, wait = (ms) => new Promise((done) => setTimeout(done, ms)), from = state.z;
     while (state.z === from) await wait(10);
-    /** How fast time goes there, by the clock on the wall. */
-    const pace = async () => {
-      const [then, clock] = [state.time, performance.now()];
-      await wait(150);
-      return ((state.time - then) / (performance.now() - clock)) * 1000;
+    /** How fast time goes there, measured by the pictures: a slow machine shows fewer, and none counts for more than .05 s. */
+    const pace = async (least) => {
+      let passed = 0, last = await new Promise(requestAnimationFrame);
+      const then = state.time;
+      while (passed < least) {
+        const now = await new Promise(requestAnimationFrame);
+        passed += Math.min(0.05, (now - last) / 1000);
+        last = now;
+      }
+      return (state.time - then) / passed;
     };
-    const first = await pace();
-    await wait(1500);
-    return [first, await pace()];
+    const first = await pace(0.15);
+    await pace(1.5);
+    return [first, await pace(0.15)];
   });
   expect(first).toBeLessThan(0.6);
   expect(later).toBeGreaterThan(0.6);
@@ -149,6 +154,32 @@ test("sound and movement are those of the settings, and can be changed on the wa
   await page.locator("#runDialog [data-close]").click();
   await expect(page.locator(".run")).toHaveAttribute("data-motion", "calm");
   await expect.poll(() => page.evaluate(() => window.run.sound.heard.all)).toBe(0);
+});
+
+test("whoever leaves hears nothing more of the way, and nothing has to be woken when they come back", async ({ page }) => {
+  // To wake a sound that has been put to sleep can hold Safari up for seconds, longer each time.
+  await page.addInitScript(() => {
+    window.slept = 0;
+    const Context = window.AudioContext ?? window.webkitAudioContext;
+    for (const name of ["suspend", "resume"]) {
+      const was = Context.prototype[name];
+      Context.prototype[name] = function () { if (window.counting) window.slept++; return was.call(this); };
+    }
+  });
+  await openRun(page, skated());
+  const all = () => page.evaluate(() => window.run.sound.heard.all);
+  await expect.poll(all).toBe(1);
+  await page.evaluate(() => { window.counting = true; });
+  for (const button of ["#roadButton", "#roomButton"]) {
+    await page.locator("#leave").click();
+    await titleShown(page);
+    await expect.poll(all).toBe(0);
+    await page.waitForTimeout(600);
+    await page.locator(button).click();
+    await expect(page.locator("#run")).toBeVisible();
+    await expect.poll(all).toBe(1);
+  }
+  expect(await page.evaluate(() => window.slept)).toBe(0);
 });
 
 test("what is erased is gone on the way home and in the room, too", async ({ page }) => {
@@ -244,6 +275,30 @@ test("what is not won yet stands there as a shadow, says how it is won, and lead
   expect(await page.evaluate(() => [window.run.screen, Number.isFinite(window.run.state.course.length)])).toEqual(["run", false]);
 });
 
+test("no sentence in the room or at home is broken within a part of it", async ({ page }) => {
+  await openRoom(page, skated({ gifts: ["wreath"], flag: 120 }));
+  /** Those parts that go on in a second line, and how many there are at all. */
+  const broken = (words) => page.evaluate((words) => {
+    const parts = qq(`${words} > span`), line = (one) => parseFloat(getComputedStyle(one).fontSize);
+    return [parts.length > 1, parts.filter((one) => one.getBoundingClientRect().height > line(one) * 1.9).map((one) => one.textContent)];
+  }, words);
+  for (const size of [[320, 568], [390, 844], [844, 345, 0, 59, 21, 59]]) {
+    await resize(page, size);
+    for (const id of ["globe", "bell"]) {
+      await thing(page, id).click();
+      expect(await broken("#room .say p"), `${id} at ${size}`).toEqual([true, []]);
+    }
+    await page.locator('.wall[data-wall="0"] .turn').click();
+    await wall(page, 1);
+    for (const id of ["cup-snow", "cup-skates", "cup-friends", "cup-house"]) {
+      await own(page, id).click();
+      expect(await broken("#room .say p"), `${id} at ${size}`).toEqual([true, []]);
+    }
+    await page.locator('.wall[data-wall="1"] .turn').click();
+    await wall(page, 0);
+  }
+});
+
 test("a trophy can be carried to the room with the fire, and goes back to its shelf", async ({ page }) => {
   await openRoom(page, skated({ flag: 300, known: ["cup-snow"] }));
   await page.locator('.wall[data-wall="0"] .turn').click();
@@ -316,6 +371,7 @@ test("photos hang in whichever frame one likes, change places, are looked at clo
 test("a finger can carry a photo from the box into a frame, from frame to frame, and back", async ({ page }) => {
   await openRoom(page, { ...together(2, { orange: 8, blue: 8 }), ...skated({ known: ["photo-orange", "photo-blue"], room: { "frame-2": "photo-blue" } }) });
   await page.locator('.wall[data-wall="0"] .turn').click();
+  await expect(page.locator("#room")).not.toHaveClass(/sliding/); // The finger below aims once, and then goes there.
   const carry = (from, to) => page.evaluate(([from, to]) => {
     const middle = (what) => { const { left, top, width, height } = q(what).getBoundingClientRect(); return [left + width / 2, top + height / 2]; };
     const [x, y] = middle(from), [tox, toy] = middle(to), start = q(from);
@@ -417,7 +473,10 @@ test("both walls, a large photo and the menu fit every window", async ({ page })
   await openRoom(page, { ...calmly, ...together(4, all), ...record(finished()), ...skated({
     gifts: ["wreath", "globe", "music"], flag: 9999, known: ["cup-snow", "cup-ball", "cup-skates", "cup-friends", "cup-house", ...SETS.map((set) => `photo-${set}`)], room: { "frame-3": "photo-all", "frame-1": "photo-blue" },
   }) });
+  await expect(page.locator("#thanks")).toBeVisible();
+  await page.waitForTimeout(300); // A tap that comes sooner is taken for one that was still meant for the way.
   await page.locator("#thanks").click();
+  await expect(page.locator("#gift")).toBeHidden();
   const parts = ["#room h2", "#room header p", "#back", "#room .say p", "#room .say button", "#room .turn", ".wall .spot", ".wall .own", ".box button"];
   for (const nth of [1, 0]) {
     await wall(page, nth);

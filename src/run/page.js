@@ -93,6 +93,9 @@ export const PICTURES = [
   "./assets/run/heart.svg", "./assets/run/hand.svg", "./assets/game/button.webp", "./assets/game/button-menu.webp",
 ];
 
+/** For a sentence whose lines end only where src/game/text.js allows it. */
+export const lines = (said) => said.split("\u200b").map((part) => `<span>${part}</span>`).join("");
+
 /** Lays the page out in this element, and resolves to its tree once its styles are there. */
 export function layOut(host) {
   const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });

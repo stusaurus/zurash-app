@@ -3,6 +3,7 @@
 import { rivalOf } from "../game/rivals.js";
 import { TEXT } from "../game/text.js";
 import { GIFTS, needs } from "./gifts.js";
+import { lines } from "./page.js";
 import {
   OWN, SIZE, SPOTS, THINGS, WALLS, above, away, fits, largeOf, owned, pictureFor, pictureOnce, placed, put, spotOf, thingOf, tidy, touch, waiting, whereIs,
 } from "./room.js";
@@ -11,8 +12,6 @@ const words = TEXT.room;
 const FAR = 9; // So far a finger goes before it carries, or before it moves the walls.
 const FINGER = 44;
 const share = (part, whole) => `${((part / whole) * 100).toFixed(3)}%`;
-/** No line ends within a part of it. */
-const lines = (said) => said.split("|").map((part) => `<span>${part}</span>`).join("");
 
 /**
  * save: what is remembered (save.js). facts: what has been won, and how far everything else is (way.js).

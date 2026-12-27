@@ -59,6 +59,8 @@ test("the first way teaches left, right and up one after the other, and each is 
 test("whoever does nothing gets home too, and the most stars are kept", async ({ page }) => {
   await open(page, never);
   await pass(page, "home");
+  // Triken comes to rest in front of the house, by the clock of the way: on a slow machine that would take its time.
+  await page.evaluate(() => { for (let i = 0; i < 120; i++) window.run.step(1 / 60, false); });
   await expect(page.locator("#end")).toBeVisible();
   const got = Number(await page.locator("#count b").innerText());
   expect(got).toBeGreaterThan(0);

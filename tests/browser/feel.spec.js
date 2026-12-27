@@ -665,7 +665,8 @@ async function shown(page) {
     const root = document.querySelector("#puzzle");
     const all = (selector) => [...root.querySelectorAll(selector)];
     const things = all(".wall, .piece, .star, .block, .stop, .place, .leap, .way");
-    await Promise.all(things.flatMap((one) => one.getAnimations()).map((one) => one.finished.catch(() => {})));
+    // The whole rink too: the end of a long slide shakes it for a moment, and everything on it.
+    await Promise.all([root.querySelector("#puzzleBoard"), ...things].flatMap((one) => one.getAnimations()).map((one) => one.finished.catch(() => {})));
     return {
       things: things.map((one) => {
         const { left, top } = one.getBoundingClientRect();
