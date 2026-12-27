@@ -58,9 +58,10 @@ const PAGE = `
   <img class="glad" src="./assets/run/lose.webp" alt="">
   <div class="card">
     <h2></h2>
-    <p id="metres"><b>0</b>${words.metres}</p>
-    <p id="reach" aria-hidden="true"><i></i><span class="flag"></span></p>
+    <p id="metres"><b>0</b>${words.metres}<em id="past" class="flag" hidden></em></p>
+    <p id="reach" aria-hidden="true"><i></i><span class="flag"></span><img id="aim" alt="" hidden></p>
     <p id="said"></p>
+    <p id="here" hidden></p>
     <div id="grown">
       <p id="got"><span>${words.got}</span><img src="./assets/run/star.webp" alt=""><b>0</b></p>
       <p id="level"><b></b><i><i></i></i></p>

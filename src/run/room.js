@@ -33,6 +33,8 @@ export const TROPHIES = [
   { id: "cup-friends", name: "なかまのトロフィー", from: "friends" },
   { id: "cup-house", name: "家のトロフィー", from: "house" },
 ].map((one) => ({ ...one, kind: "stand", trophy: true }));
+/** The next trophy for whoever has got so far on the endless road. */
+export const aheadOf = (metres) => TROPHIES.find(({ far }) => far > metres);
 /** One with each friend, and one with all of them. */
 const PHOTOS = [["orange", "オレンジと"], ["blue", "ソーダと"], ["purple", "グレープと"], ["black", "コーラと"], ["all", "みんなの"]]
   .map(([photo, whose]) => ({ id: `photo-${photo}`, name: `${whose === "みんなの" ? whose : `${whose}の`}写真`, kind: "frame", photo }));

@@ -18,10 +18,10 @@ export const LEVELS = [
 
 /** The level somebody with so many stars has: 1 to 7. */
 export const levelOf = (stars) => LEVELS.filter((level) => stars >= level.stars).length;
-/** What it can do on this level. friends: those who may come along. */
-export function powers(level, friends = []) {
+/** What it can do on this level. friends: those who may come along. fresh: for somebody who has never seen it. */
+export function powers(level, friends = [], fresh = false) {
   const { seconds, draws, many, first } = LEVELS[level - 1];
-  return { level, seconds, draws, many, first, friends };
+  return { level, seconds, draws, many, first, friends, fresh };
 }
 /** How far it still is to the next level: so many stars, and which part of the way is done. */
 export function progress(stars) {

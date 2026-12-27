@@ -156,6 +156,13 @@ export const RECIPES = {
     bell(c, out, t + 0.01, hertz(note + 12), 0.22, 0.34);
     bell(c, out, t + 0.05, hertz(note + 19), 0.1, 0.3);
   },
+  /** The largest piece of all. */
+  shatter(c, out, t) {
+    tone(c, out, t, { from: 150, to: 30, glide: 0.32, peak: 1.3, attack: 0.002, hold: 0.05, fall: 0.5 });
+    hiss(c, out, t, { filter: "lowpass", sweep: [7200, 1200, 400], peak: 0.7, attack: 0.002, hold: 0.04, fall: 0.6 });
+    for (const [i, note] of [12, 16, 19, 24, 28].entries()) bell(c, out, t + 0.02 + i * 0.03, hertz(note + 12), 0.13, 0.8);
+    for (let i = 0; i < 9; i++) bell(c, out, t + 0.05 + i * 0.045, 2300 + ((i * 739) % 2100), 0.05, 0.14);
+  },
   /** It is about to end. */
   fading(c, out, t) {
     [0, 0.3, 0.6].forEach((d, i) => tone(c, out, t + d, { from: hertz(19 - i * 3), type: "square", peak: 0.14, attack: 0.004, hold: 0.05, fall: 0.07 }));

@@ -1,7 +1,7 @@
 // The picture of the way home: one canvas, seen from behind Triken.
 // Places are given in cells: x from the middle of the road, y up from the ice, z along the road.
 import { imageOf } from "../game/pictures.js";
-import { BALL, FLIGHT, LANES, LEAP, RAMP, RUSH, flightAt, tempoOf, wallAt } from "./skate.js";
+import { BALL, FLIGHT, GOLD, LANES, LEAP, RAMP, RUSH, flightAt, restOf, tempoOf, wallAt } from "./skate.js";
 
 const HALF = LANES / 2;
 const HIGH = 1.02;
@@ -13,7 +13,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 /** The same number for the same place every time. */
 const dice = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-const NAMES = ["glide", "lean", "jump", "sit", "rise", "soar", "touch", "glad", "fir-cold", "fir-warm", "sky", "peaks", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman", "pieces", "ramp", "ball", "ball-shade", "lumps"];
+const NAMES = ["glide", "lean", "jump", "sit", "rise", "soar", "touch", "glad", "fir-cold", "fir-warm", "sky", "peaks", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman", "pieces", "ramp", "ball", "ball-shade", "lumps", "block-gold", "pieces-gold"];
 const fileOf = (name) => `./assets/run/${name}.webp`;
 /** Everything that is painted on the canvas. It has to be there before the scene is made. */
 export const PICTURES = NAMES.map(fileOf);
@@ -122,7 +122,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     aim(0, 0);
     trees = firs.map((fir) => veiled(fir, Math.min(720, cell * 5.4)));
     const steps = Array.from({ length: 12 }, (_, i) => i * 0.062);
-    things = Object.fromEntries([["block-ice", 2.2], ["block-snow", 1], ["fence", 1.1], ["snowman", 3.2], ["arch", 5]].map(([name, high]) => [name, veiled(pictures[name], cell * high, steps)]));
+    things = Object.fromEntries([["block-ice", 2.2], ["block-gold", 2.6], ["block-snow", 1], ["fence", 1.1], ["snowman", 3.2], ["arch", 5]].map(([name, high]) => [name, veiled(pictures[name], cell * high, steps)]));
     backdrop = paintBackdrop();
   }
   /**
@@ -376,14 +376,15 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
   }
   /** What is between us and Triken must not hide the way. */
   const clear = (away) => (away < eye - 0.55 ? clamp((away - eye + 2.7) / 1.6, 0.1) : 1);
+  const ICE = { side: "block-ice", shade: "rgba(16,66,140,.34)" }, GOLDEN = { side: "block-gold", shade: "rgba(150,66,8,.26)" };
   /** One cell of a block: clear ice, and snow on it. */
-  function block(x, z, front, open) {
+  function block(x, z, front, open, high = HIGH, kind = ICE) {
     const near = Math.max(z, from + 0.62), far = z + 1;
     if (far <= near) return;
     const a = scaleAt(near), b = scaleAt(far), away = near - from;
     const l = px(x - 0.5, near, a), r = px(x + 0.5, near, a), lb = px(x - 0.5, far, b), rb = px(x + 0.5, far, b);
-    const y0 = py(0, near, a), y1 = py(HIGH, near, a), y0b = py(0, far, b), y1b = py(HIGH, far, b);
-    const ice = thing("block-ice", away), snow = thing("block-snow", away);
+    const y0 = py(0, near, a), y1 = py(high, near, a), y0b = py(0, far, b), y1b = py(high, far, b);
+    const ice = thing(kind.side, away), snow = thing("block-snow", away);
     const back = open.back ? 0.45 : 1;
     const top = Math.min(y1b - b * 0.07, y1 - a * 0.16);
     /** The snow in one piece: it leans the way the block does, and what would stand out at its far end is cut off. */
@@ -426,13 +427,31 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     for (const [there, x0, x1] of [[lb < l && open.left, l, lb], [rb > r && open.right, r, rb]]) {
       if (!there) continue;
       lean(ice, x0, y1, y0, x1, y1b, y0b);
-      quad([x0, y1, x0, y0, x1, y0b, x1, y1b], "rgba(16,66,140,.34)");
+      quad([x0, y1, x0, y0, x1, y0b, x1, y1b], kind.shade);
     }
     if (front) c.drawImage(ice, l, y1, r - l, y0 - y1);
     // Snow lies on it without a gap, whatever stands behind.
     quad([l, y1, r, y1, mix(r, rb, back), mix(y1, y1b, back), mix(l, lb, back), mix(y1, y1b, back)], "#dbe5f5");
     // It reaches from its far edge over the near one.
     lay(y1 + a * (front ? 0.2 : 0.09), 1);
+  }
+  /**
+   * Golden ice, from one edge to the other: it grows out of the way with a little too much swing, and each piece is higher than
+   * the one before. The last one is as high as a tree.
+   */
+  function gold({ row, nth, last, born }, time) {
+    const t = clamp((time - born) / GOLD.grow), grown = calm ? t : 1 - (1 - t) ** 3 + 0.2 * Math.sin(t * Math.PI) * t;
+    if (grown < 0.03) return;
+    const high = HIGH * grown * (last ? 1.95 : Math.min(1.36, 0.72 + 0.12 * nth));
+    for (const lane of [0, 4, 1, 3, 2]) block(lane - 2, row, true, { left: lane === 0, right: lane === 4, back: true }, high, GOLDEN);
+    if (calm || row - from < 1) return;
+    // The way before it shines, so that one sees from afar what is coming.
+    const s = scaleAt(row), X = px(0, row, s), Y = py(0, row, s);
+    c.globalAlpha = 0.5 * t;
+    c.globalCompositeOperation = "lighter";
+    c.drawImage(lights.star, X - s * 3.4, Y - s * 0.5, s * 6.8, s * 1.1);
+    c.globalCompositeOperation = "source-over";
+    c.globalAlpha = 1;
   }
   /** One cell of a fence. The knobs on its posts shine like the lanterns: here one leaps. */
   function fence(x, z, time) {
@@ -728,7 +747,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       tilt = Math.sin(time * 9) * 0.07 * clamp(run.down * 2);
     }
     pose.tilt += (tilt - pose.tilt) * 0.3;
-    pose.squash *= 0.84;
+    pose.squash *= calm ? 0 : 0.84;
     const wide = 1 + pose.squash * 0.24, tall = 1 - pose.squash * 0.26 + (name === "jump" ? 0.04 + clamp(run.rise / LEAP) * 0.12 : 0);
 
     shadow(x, z, s, 0.62 * (1 - clamp(air * 0.26, 0, 0.6)), 0.42 * (1 - clamp(air * 0.26, 0, 0.75)));
@@ -750,7 +769,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     c.rect(0, ground, W, s * 1.1);
     c.clip();
     // As long as nothing can happen to Triken, one sees through it now and then.
-    const seen = run.down > 0 || run.time >= run.safe ? 1 : calm ? 0.6 : 0.68 + 0.32 * Math.cos((run.safe - run.time) * TAU * 4);
+    const seen = run.down > 0 || run.time >= run.safe ? 1 : calm ? 0.6 : 0.78 + 0.22 * Math.cos((run.safe - run.time) * TAU * 4);
     if (air < 1.6) put(-0.8, 0.2 * (1 - air * 0.6) * seen);
     c.restore();
     put(1, seen);
@@ -840,8 +859,9 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
 
   // ---- What flies about ------------------------------------------------------------------------------------------
 
+  const PIECES = { ice: "pieces", gold: "pieces-gold", lump: "lumps" };
   const bits = [];
-  /** kind: snow, ice, lump (of snow), star, spark. */
+  /** kind: snow, ice, gold, lump (of snow), star, spark. */
   function fly(kind, x, y, z, { vx = 0, vy = 0, vz = 0, size = 0.1, life = 0.6, pull = 9, form = Math.floor(Math.random() * 6) }) {
     if (bits.length > 260) bits.shift();
     bits.push({ kind, x, y, z, vx, vy, vz, size, life, full: life, pull, turn: Math.random() * TAU, spin: Math.random() < 0.5 ? -0.6 : 0.6, form });
@@ -863,8 +883,8 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     for (const b of bits) {
       if (b.z > z !== behind || b.z - from < 0.7) continue;
       const s = scaleAt(b.z), X = px(b.x, b.z, s), Y = py(b.y, b.z, s), size = b.size * s, left = b.life / b.full;
-      if (b.kind === "ice" || b.kind === "lump") {
-        const picture = pictures[b.kind === "ice" ? "pieces" : "lumps"], part = picture.height;
+      if (PIECES[b.kind]) {
+        const picture = pictures[PIECES[b.kind]], part = picture.height;
         c.globalAlpha = clamp(left * 2.4);
         c.save();
         c.translate(X, Y);
@@ -895,7 +915,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
   }
 
   /** Stars on their way up to the count. */
-  const flying = [];
+  const flying = [], MANY = 12; // Never more of them at once: they fly over the way ahead.
   let goal = { x: 40, y: 40 };
   function drawFlying(dt) {
     for (let i = flying.length - 1; i >= 0; i--) {
@@ -1015,7 +1035,8 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     view.quick += (clamp((run.speed - 6.4) / 6.6) - view.quick) * soon(2.2);
     view.up += ((run.flight === "air" ? 0.42 : run.flight === "ramp" ? 0.3 : 0.16) * run.y - view.up) * soon(9);
     // Before it ends it flickers.
-    view.rush += ((run.rush > RUSH.fading ? 1 : run.rush > 0 ? (calm ? 0.6 : 0.5 + 0.4 * Math.sin(run.rush * TAU * 4)) : 0) - view.rush) * soon(run.rush > 0 ? 14 : 7);
+    const rest = restOf(run);
+    view.rush += ((rest > RUSH.fading ? 1 : run.rush > 0 ? (calm ? 0.6 : 0.5 + 0.4 * Math.sin(rest * TAU * 4)) : 0) - view.rush) * soon(run.rush > 0 ? 14 : 7);
     if (view.rush < 0.01) view.rush = 0;
     const quick = calm ? 0 : view.quick + view.rush * 0.3;
     if (view.rush > 0.4 && run.rush > 0) churn(run, dt);
@@ -1076,6 +1097,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       if (flag && row === flag + 1) drawFlags(time);
       for (const one of near) if (one.row === row) snowball(one.ball, row, dt);
       if (row >= course.length || row < 0) continue;
+      for (const one of run.gold) if (one.row === row) gold(one, run.time);
       for (const lane of [0, 4, 1, 3, 2]) {
         if (wallAt(run, lane, row)) block(lane - 2, row, !wallAt(run, lane, row - 1), { left: !wallAt(run, lane - 1, row) || lane === 0, right: !wallAt(run, lane + 1, row) || lane === 4, back: !wallAt(run, lane, row + 1) });
         const at = row * LANES + lane;
@@ -1150,9 +1172,11 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     resize, draw, view, pose,
     set fine(points) {
       fine = points;
-      flying.length = 0;
+      this.settle(); // They are on their way over the picture as it was.
       resize();
     },
+    /** All the stars that are on their way are there at once. */
+    settle() { for (const { done } of flying.splice(0)) done?.(); },
     /** Paints less finely; false when it cannot get any coarser. */
     ease() {
       const now = Math.min(devicePixelRatio || 1, fine);
@@ -1252,9 +1276,30 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       Object.assign(view, { zoom: 1.12, flash: 0.45, shake: Math.max(view.shake, 1.2) });
       pose.squash = -1;
     },
+    /** Golden ice begins to grow: it lifts the snow. */
+    grow({ row, last }) {
+      if (calm) return;
+      for (let lane = 0; lane < LANES; lane++) for (let i = 0; i < (last ? 6 : 3); i++)
+        fly("snow", lane - 2 + spread(0.5), 0.1 + Math.random() * 0.4, row + 0.1, { vx: spread(1.6), vy: 2.4 + Math.random() * (last ? 4.4 : 2.4), vz: spread(1), size: 0.12 + Math.random() * 0.14, life: 0.5 + Math.random() * 0.3, pull: 8 });
+    },
     /** What breaks is thrown ahead and aside, and Triken goes on through it. on: a further row of the same block. */
-    smash(run, { what, lane, rows: [row], x, on }) {
+    smash(run, { what, lane, rows: [row], x, on, last }) {
       const fast = paceOf(run);
+      if (what === "gold") {
+        // All of it breaks at once. It flies away from the middle, so that the way behind it is seen at once.
+        for (let at = 0; at < LANES; at++) for (let i = 0; i < (calm ? 1 : last ? 9 : 4); i++) {
+          const large = i < (last ? 4 : 2), side = at === 2 ? Math.sign(spread(1)) : Math.sign(at - 2);
+          fly("gold", at - 2 + spread(0.45), 0.2 + Math.random() * (last ? 1.6 : 0.8), row + 0.4, { vx: side * (1.6 + Math.random() * (last ? 6 : 3.6)), vy: 3 + Math.random() * (last ? 7 : 4.6), vz: fast * (0.5 + Math.random() * 0.7), size: large ? 0.18 + Math.random() * (last ? 0.26 : 0.18) : 0.08 + Math.random() * 0.1, life: 0.55 + Math.random() * 0.4, pull: 15 });
+        }
+        if (calm) return;
+        for (let i = 0; i < (last ? 16 : 6); i++) fly("snow", spread(2.4), 0.6 + Math.random() * 0.7, row + 0.4, { vx: spread(3), vy: 1.6 + Math.random() * 2.4, vz: fast * (0.5 + Math.random() * 0.4), size: 0.12 + Math.random() * 0.12, life: 0.4 + Math.random() * 0.3, pull: 7 });
+        fly("spark", lane - 2, 0.7, row + 0.3, { vz: fast * 0.8, size: last ? 1.4 : 0.6, life: last ? 0.26 : 0.2, pull: 0 });
+        if (last) for (let i = 0; i < 24; i++) fly("spark", spread(2.6), 0.6 + Math.random() * 1.8, row + 0.5, { vx: spread(4), vy: 1.6 + Math.random() * 3.6, vz: fast * 0.7, size: 0.1 + Math.random() * 0.08, life: 0.6 + Math.random() * 0.5, pull: 6 });
+        view.shake = Math.max(view.shake, last ? 2.2 : 0.6);
+        view.zoom = Math.max(view.zoom, last ? 1.1 : 1.025);
+        if (last) view.flash = Math.max(view.flash, 0.14); // One has to see at once what comes behind it.
+        return;
+      }
       if (what === "ball") this.burst(x, row, 14);
       else for (let i = 0; i < (on ? 4 : 10); i++) {
         const large = i < (on ? 2 : 5);
@@ -1270,9 +1315,9 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       for (const one of friends) leaving.push({ one: { ...one, age: 9 }, t: 0 });
     },
     /** So many stars come out of what has broken. done: is told how many have arrived each time. */
-    win({ lane, rows: [row] }, many, done) {
-      if (flying.length > 36) return done(many);
-      const z = row + 0.5, s = scaleAt(Math.max(z, from + 1.5)), few = Math.min(3, many);
+    win({ what, last, lane, rows: [row] }, many, done) {
+      const z = row + 0.5, s = scaleAt(Math.max(z, from + 1.5)), few = Math.min(what === "gold" && !last ? 1 : 3, many, MANY - flying.length);
+      if (few < 1) return done(many);
       for (let i = 0; i < few; i++) {
         const part = Math.floor(many / few) + (i < many % few ? 1 : 0);
         flying.push({ x: px(lane - 2 + (i - (few - 1) / 2) * 0.5, z, s), y: py(0.7, z, s), size: s * 0.7, t: -i * 0.14, to: goal, done: () => done(part) });
@@ -1280,10 +1325,12 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     },
     take(star, done, to = goal) {
       const z = star.row + 0.5, s = scaleAt(z), x = star.lane - 2, y = heightOf(star);
-      flying.push({ x: px(x, z, s), y: py(y, z, s), size: s * 0.8, t: 0, to, done });
+      if (flying.length < MANY) flying.push({ x: px(x, z, s), y: py(y, z, s), size: s * 0.8, t: 0, to, done });
+      else done();
       for (let i = 0; i < 7; i++) fly("spark", x + spread(0.2), y, z + 0.2, { vx: spread(2.4), vy: 0.6 + Math.random() * 2.4, vz: 7 + spread(2), size: 0.09, life: 0.4, pull: 4 });
     },
     get size() { return { W, H, cell }; },
+    get flying() { return flying.length; },
     /** Where the house is in the picture, once it can be seen. */
     get house() { return lit; },
   };

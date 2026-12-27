@@ -75,6 +75,7 @@ button { margin: 0; padding: 0; border: 0; background: none; font: inherit; colo
 #rush { position: relative; display: grid; margin-top: 3px; font-size: clamp(19px, 6.6vmin, 32px); line-height: 1.15; font-style: normal; letter-spacing: .02em; }
 #rush b { grid-area: 1 / 1; font-size: inherit; line-height: inherit; color: #6f96d8; -webkit-text-stroke: 6px #0a2464; }
 #rush b + b { color: #ffd640; -webkit-text-stroke-color: #a8410a; clip-path: inset(-20% calc(101% - var(--full, 0) * 101%) -20% -10%); }
+#hud.shouting #rush { opacity: 0; } /* The name of the game is not to be seen twice, one behind the other. */
 #rush.near { animation: near .32s ease-in-out infinite alternate; }
 #rush.on b + b { color: #fff6c4; -webkit-text-stroke-color: #e2620f; }
 #rush.on { filter: drop-shadow(0 0 6px #ffc94d); animation: mighty .16s linear infinite alternate; }
@@ -90,15 +91,16 @@ button { margin: 0; padding: 0; border: 0; background: none; font: inherit; colo
 @keyframes blink { 100% { opacity: .25; } }
 /* It begins: the name of the game comes at us, stands for a moment and flies on. */
 #shout { position: absolute; left: 50%; top: calc(max(27%, 132px + var(--safe-t)) - min(43vw, 230px) * .327); width: min(86vw, 460px); margin-left: calc(min(86vw, 460px) / -2); opacity: 0; pointer-events: none; filter: drop-shadow(0 0 18px #ffd45e) drop-shadow(0 6px 5px #07134c99); }
-#shout.on { animation: shout 1.15s linear; }
+#shout.on { opacity: 1; transform: scale(1.05); animation: shout .85s linear; }
+#shout.on.off { opacity: 0; animation: shouted .22s ease-in; } /* Not by the clock on the wall: when the game waits, it waits, too. */
 @keyframes shout {
   0% { opacity: 0; transform: scale(3) rotate(-9deg); animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
-  15% { opacity: 1; transform: scale(.88) rotate(2deg); animation-timing-function: ease-out; }
-  24% { transform: scale(1.09) rotate(-1deg); }
-  32% { transform: scale(1) rotate(0); }
-  72% { opacity: 1; transform: scale(1.05); animation-timing-function: ease-in; }
-  100% { opacity: 0; transform: scale(1.9) translateY(-24px); }
+  20% { opacity: 1; transform: scale(.88) rotate(2deg); animation-timing-function: ease-out; }
+  32% { transform: scale(1.09) rotate(-1deg); }
+  43% { transform: scale(1) rotate(0); }
+  100% { transform: scale(1.05); }
 }
+@keyframes shouted { 0% { opacity: 1; transform: scale(1.05); } 100% { opacity: 0; transform: scale(1.9) translateY(-24px); } }
 /* Two hearts. One that is lost breaks in the middle, and the halves fall apart. */
 #lives { position: absolute; left: 0; top: 50px; display: flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 22px; background: #0b2563b8; }
 #lives i { position: relative; width: 36px; height: 36px; background: center / contain no-repeat; }
@@ -119,8 +121,11 @@ button { margin: 0; padding: 0; border: 0; background: none; font: inherit; colo
 [data-screen="start"] #hud, [data-screen="end"] #hud, [data-screen="fin"] #hud { opacity: 0; visibility: hidden; }
 
 #streak { position: absolute; left: 0; right: 0; top: 23%; text-align: center; font-size: clamp(26px, 8vmin, 46px); color: #fff; -webkit-text-stroke: 8px #0f3f94; paint-order: stroke fill; opacity: 0; pointer-events: none; }
-#streak.on { animation: streak .9s; }
-@keyframes streak { 0% { opacity: 0; transform: scale(.5); } 18% { opacity: 1; transform: scale(1.12); } 30% { transform: none; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-16px); } }
+#streak span { display: inline-block; margin: 0 .14em; } /* A line ends only between two parts; the space between them is there, too. */
+#streak.on { opacity: 1; animation: streak .27s; }
+#streak.on.off { opacity: 0; animation: said .22s; }
+@keyframes streak { 0% { opacity: 0; transform: scale(.5); } 60% { opacity: 1; transform: scale(var(--swell, 1.12)); } 100% { opacity: 1; transform: none; } }
+@keyframes said { 0% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-16px); } }
 
 /* The words stand in the sky and the hand where a thumb is: neither hides Triken or the way. */
 #lesson { position: absolute; inset: 0; pointer-events: none; }
@@ -170,14 +175,17 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 #fin.new h2 { color: #d9600f; }
 #metres { font-size: 30px; line-height: 1; }
 #metres b { margin-right: 3px; font-size: 62px; font-variant-numeric: tabular-nums; }
+#past { display: inline-block; margin-left: 10px; white-space: nowrap; font-size: 20px; font-style: normal; font-variant-numeric: tabular-nums; color: #d9600f; }
+#past::before { width: 1em; height: 1em; filter: drop-shadow(0 0 1px #0f2f66) drop-shadow(0 0 1px #0f2f66); }
 #reach { position: relative; width: min(100% - 24px, 270px); height: 12px; margin: 30px 0 4px; border-radius: 6px; background: #b9d5ee; }
 #reach i { position: absolute; inset: 0; border-radius: 6px; background: linear-gradient(#ffd98a, #ee8a2c); transform-origin: 0 50%; transform: scaleX(var(--got)); animation: reach .7s ease-out; }
 @keyframes reach { 0% { transform: scaleX(0); } }
 #reach span { position: absolute; left: calc(var(--flag) * 100%); bottom: 2px; font-size: 27px; line-height: 1; }
+#reach img { position: absolute; right: -13px; bottom: -6px; width: 40px; }
 #reach span::before { margin: 0 0 0 -.2em; vertical-align: bottom; filter: drop-shadow(0 0 1px #0f2f66) drop-shadow(0 0 1px #0f2f66); }
-#fin.first #reach { display: none; }
 #said { font-size: 18px; line-height: 1.35; }
-#said span { display: inline-block; }
+#said span, #here span { display: inline-block; }
+#here { font-size: 15px; line-height: 1.3; color: #47719f; }
 #fin .ways { display: grid; gap: 10px; margin-top: 8px; }
 /* The stars of this go, and what they add to. */
 #grown { width: 100%; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 3px 10px; margin-top: 4px; padding: 8px 14px 9px; border-radius: 20px; background: #cfe6fb; }
@@ -192,13 +200,13 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 #soon { grid-column: 1 / 3; min-height: 1.35em; font-size: 15px; line-height: 1.35; color: #2d5a90; }
 #soon span, #news span, #news b { display: inline-block; }
 #gain { grid-column: 1 / 3; justify-self: center; padding: 1px 8px 2px; border-radius: 12px; background: #fff; font-size: 15px; line-height: 1.4; }
-#gain:empty, #grown.up #gain { display: none; }
+#gain:empty, #grown.up :is(#gain, #soon) { display: none; }
 #gain span { display: inline-block; }
 #news { grid-column: 1 / 3; font-size: 16px; line-height: 1.35; }
 #news:empty { display: none; }
 #news > * { display: block; }
 #news b { font-size: 23px; color: #d9600f; }
-#grown.up { background: linear-gradient(#fff6cf, #ffe08a); box-shadow: 0 0 0 4px #ffc933, 0 0 26px #ffc933; animation: up .55s cubic-bezier(.3, 1.7, .5, 1); }
+#grown.up { background: linear-gradient(#fff6cf, #ffe08a); box-shadow: 0 0 0 3px #ffc933; animation: up .55s cubic-bezier(.3, 1.7, .5, 1); }
 #grown.up #level > i > i { animation-delay: 0s; }
 @keyframes up { 0% { transform: scale(.86); } 45% { transform: scale(1.07); } }
 
@@ -384,11 +392,12 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
   #start .more { grid-template-columns: 1fr 1fr; }
   /* How far it was on the left, what it brought on the right, and the way on below both. */
   #fin .card { padding-inline: 22px; grid-template-columns: auto minmax(0, 1fr); width: min(100%, 600px); gap: 2px 22px; }
-  #fin :is(h2, #metres, #reach, #said) { grid-column: 1; }
-  #fin #reach { width: 200px; }
+  #fin :is(h2, #metres, #reach, #said, #here) { grid-column: 1; }
+  #past { display: block; margin: 1px 0 0; }
+  #fin #reach { width: 188px; margin-inline: 4px 12px; } /* The flag at its end does not touch what stands beside it. */
   #fin #said { max-width: 230px; }
-  #grown { grid-area: 1 / 2 / 5 / 3; align-self: center; margin-top: 0; }
-  #fin .ways { grid-area: 5 / 1 / 6 / 3; display: flex; margin-top: 6px; }
+  #grown { grid-area: 1 / 2 / 6 / 3; align-self: center; margin-top: 0; }
+  #fin .ways { grid-area: 6 / 1 / 7 / 3; display: flex; margin-top: 6px; }
   #start ul { margin-top: 8px; }
 }
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
@@ -396,7 +405,7 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
   :is(#end, #fin) .glad { width: 25vh; }
   :is(#end, #fin) .card { gap: 3px 12px; padding: 8px 12px; }
   #fin .card { padding-inline: 14px; column-gap: 12px; }
-  #fin #reach { width: 150px; margin-top: 26px; }
+  #fin #reach { width: 132px; margin-top: 26px; }
   #fin #said { max-width: 170px; font-size: 16px; }
   #metres b { font-size: 50px; }
   #grown { padding: 6px 10px; }
@@ -429,12 +438,13 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
   #fin .card { padding-block: 8px 12px; gap: 3px; }
   #fin h2 { font-size: 23px; line-height: 1.25; }
   #metres b { font-size: 50px; }
+  #past { margin-left: 5px; font-size: 17px; }
   #reach { margin-top: 24px; }
+  #said { font-size: 16px; }
   #grown { padding-block: 5px 6px; }
   #got { line-height: 26px; }
   #news { font-size: 15px; line-height: 1.3; }
   #news b { font-size: 21px; }
-  #grown.up #soon { display: none; }
   #fin .ways { width: 100%; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); justify-items: center; }
   #fin .btn { min-width: min(100%, 220px); padding-inline: 6px; }
   #fin .btn.ice { min-height: 54px; font-size: 16px; white-space: nowrap; }
@@ -464,15 +474,15 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 /* ---- Calm: nothing moves on its own (settings, or what the device says) ---- */
 
 .run[data-motion="calm"] :is(#room, #room *), .run[data-motion="calm"] #room *::before, .run[data-motion="calm"] #room *::after { animation: none !important; transition: none !important; }
-.run[data-motion="calm"] :is(.glad, .card, .gifts .new > img, #goal span img, #flag, #rush, #rush b, #lives i, #reach i, #level i, #grown, #stars img, #streak.on), .run[data-motion="calm"] #lives i::before, .run[data-motion="calm"] #lives i::after { animation: none !important; }
-.run[data-motion="calm"] #streak.on { animation: hush .9s !important; }
-.run[data-motion="calm"] #shout.on { animation: hush 1.15s; }
+.run[data-motion="calm"] :is(.glad, .card, .gifts .new > img, #goal span img, #flag, #rush, #rush b, #lives i, #reach i, #level i, #grown, #stars img), .run[data-motion="calm"] #lives i::before, .run[data-motion="calm"] #lives i::after { animation: none !important; }
+.run[data-motion="calm"] :is(#streak, #shout).on { transform: none; animation: none !important; }
+.run[data-motion="calm"] :is(#streak, #shout).on.off { animation: hush .22s !important; }
 .run[data-motion="calm"] #lives.hurt, .run[data-motion="calm"] #purse.hurt :is(#stars, em) { animation-name: hurt-calm; }
 .run[data-motion="calm"] #loss.on { animation-name: loss-calm; }
 .run[data-motion="calm"] #gift.open .closed { animation: gone .01s forwards; }
 .run[data-motion="calm"] #gift.open :is(.body, .lid) { animation: none; }
 .run[data-motion="calm"] #gift.open :is(.thing, .box > i, p, .btn, .rays) { animation: show .3s forwards; }
-@keyframes hush { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes hush { 0% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes hurt-calm { 0%, 60% { background: #e2473f; color: #fff; } }
 @keyframes loss-calm { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes gone { 100% { opacity: 0; } }

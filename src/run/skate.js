@@ -17,11 +17,19 @@ const RESPITE = 1.3; // So many seconds after getting up nothing costs a life.
 
 /**
  * 「ズラッシュ！」, on the road without end only: once so many stars are gathered, everything in front breaks and turns into
- * stars. first, more, most: how many stars it takes, and how many more the next time. missed: what a star that is missed
- * takes away again. stars, row: what a thing brings that breaks, and every further row of a long block.
+ * stars. first, more, most: how many stars it takes, and how many more the next time. once: how many the first one ever
+ * takes: those on the way through the three lessons are enough, even if one of them is missed. missed: what a star that is missed takes away again. stars, row: what a thing brings that breaks, and every further row of a long block.
  * faster: how much. fading: so many seconds before its end one is told.
  */
-export const RUSH = { first: 25, more: 15, most: 100, missed: 0.5, stars: 5, row: 1, faster: 1.35, fading: 1 };
+export const RUSH = { once: 18, first: 25, more: 15, most: 100, missed: 0.5, stars: 5, row: 1, faster: 1.35, fading: 1 };
+/**
+ * As long as it lasts golden ice grows out of the way ahead, from one edge to the other, and breaks for everybody. The last
+ * piece is the largest, and 「ズラッシュ！」 ends with it. It is no part of the road: whatever moves knows nothing of it.
+ * first: so many seconds after the beginning one gets to the first piece. every: from one to the next, about; among: that
+ * with friends along, who break enough by themselves. soon, sooner: so many seconds before that it begins to grow, and the
+ * last piece; grow: how long that takes. apart: so many rows at least between two. stars, last: what they bring.
+ */
+export const GOLD = { first: 0.6, every: 0.74, among: 1.15, soon: 1.6, sooner: 2.2, grow: 0.34, apart: 5, stars: 2, last: 5 };
 const FRIEND = { follow: 14, hop: 0.42, high: 1.5 };
 
 /** Snowballs wait beside the road, and roll across it when one comes near. "ahead": so many rows before. */
@@ -51,7 +59,8 @@ export const begin = (course) => ({
   balls: course.balls.map(waiting),
   flight: null, above: 0, // "ramp", "air" or "over"; and how far above the way one still is from a leap
   waits: false, // As long as somebody is still being taught it does not begin.
-  gauge: 0, need: RUSH.first, rush: 0, rushes: 0, won: 0, // rush: so many seconds of it are left.
+  gauge: 0, need: course.rush?.fresh ? RUSH.once : RUSH.first, rush: 0, rushes: 0, won: 0, // rush: so many seconds of it are left.
+  gold: [], due: 0, grown: 0, // What has grown and not been broken yet: { row, nth, last, born }. The how manyth is due next, and how many have grown.
   friends: [], // Who comes along: { who, x, side, y, hop }, from the left to the right.
 });
 
@@ -65,6 +74,14 @@ const beside = (run, lane) => wallAt(run, lane, Math.floor(run.z + NOSE)) || wal
 /** Asks for a slide (-1, 1) or a leap (0). What cannot be done yet waits a moment. */
 export function ask(run, what) {
   run.wish = { what, until: run.time + PATIENCE };
+}
+
+/** By so much one gets quicker, or slower, in this time. */
+function quicker({ course, z, speed, pace, rush }, dt) {
+  const wanted = SLOWEST + BY_ROAD * Math.min(1, z / (course.warm ?? course.ramp ?? course.length)) + BY_STARS * Math.min(1, pace / (course.steady || 1));
+  // Before its end it is as slow as usual again: nobody is let go in the middle of a dash.
+  if (rush > RUSH.fading) return (wanted * RUSH.faster - speed) * Math.min(1, 5 * dt);
+  return (wanted - speed) * Math.min(1, (rush > 0 ? 4 : 2.6) * dt);
 }
 
 /** One tick further. Whatever happens in it is told by name. On a quicker road everything goes on by more in the same time. */
@@ -83,10 +100,7 @@ export function tick(run, tell = () => {}) {
       tell("up");
     }
   } else {
-    const wanted = SLOWEST + BY_ROAD * Math.min(1, run.z / (course.warm ?? course.ramp ?? course.length)) + BY_STARS * Math.min(1, run.pace / (course.steady || 1));
-    // Before its end it is as slow as usual again: nobody is let go in the middle of a dash.
-    if (run.rush > RUSH.fading) run.speed += (wanted * RUSH.faster - run.speed) * Math.min(1, 5 * dt);
-    else run.speed += (wanted - run.speed) * Math.min(1, (run.rush > 0 ? 4 : 2.6) * dt);
+    run.speed += quicker(run, dt);
   }
   const before = run.z;
   run.z += run.speed * dt;
@@ -169,7 +183,7 @@ export function tick(run, tell = () => {}) {
   for (; run.passed < course.stars.length && course.stars[run.passed].row + 0.5 < run.z - 0.6; run.passed++) {
     if (run.taken.has(run.passed)) continue;
     run.streak = 0;
-    run.gauge = Math.max(0, run.gauge - RUSH.missed);
+    if (run.need !== RUSH.once) run.gauge = Math.max(0, run.gauge - RUSH.missed); // Before the first one ever nothing is taken away.
     tell("missed", { star: run.passed });
   }
   for (let i = run.passed; i < course.stars.length && course.stars[i].row < run.z + 0.6; i++) {
@@ -284,12 +298,63 @@ function plough(run, lane, tell, more) {
   smash(run, tell, "wall", lane, row, on ? RUSH.row : RUSH.stars, { on, ...more });
 }
 
+/** So many seconds of it are left, as one sees it: gone in the very moment the largest of the golden ice breaks, even if that stands a little behind the end. */
+export function restOf(run) {
+  const last = run.gold?.at(-1);
+  if (!last?.last) return run.rush;
+  return last.left * Math.min(1, Math.max(0, (last.row - NOSE - run.z) / (last.row - NOSE - last.from)));
+}
+/** The next row one gets to then, if everything goes on as it does now. Every star on the way makes one quicker: whoever leaves some of them out is there a moment later. */
+function foresee({ course, z, speed, pace, rush, passed, taken: { size } }, seconds) {
+  const one = { course, z, speed, pace, rush };
+  let next = passed;
+  for (let time = 0; time < seconds; time += TICK) {
+    const dt = TICK * tempoOf(one);
+    one.speed += quicker(one, dt);
+    one.z += one.speed * dt;
+    one.rush = Math.max(TICK / 2, one.rush - TICK);
+    for (; course.stars[next]?.row < one.z; next++) one.pace = Math.min(++size, course.steady, one.pace + 2);
+  }
+  return Math.ceil(one.z + NOSE);
+}
+/** Whether golden ice can grow in this row: it is laid already, there is no star in it, and nothing else stands near. */
+function free({ course, passed }, row) {
+  if (row > course.rows - 2) return false;
+  for (let at = key(0, row - 1); at < key(0, row + 2); at++) if (course.walls.has(at) || course.fences.has(at)) return false;
+  for (let i = passed; course.stars[i]?.row <= row; i++) if (course.stars[i].row === row) return false;
+  return !course.balls.some((ball) => Math.abs(ball.row - row) < 3);
+}
+/** Where there is no room for a piece it stands a little farther on or a little nearer, or there is none. The last one must be: it waits for the next room there is. */
+const NEAR = [0, 1, -1, 2, -2, 3, -3, 4, 5, 6, 7], NEXT = Array.from({ length: 30 }, (_, i) => i);
+function gild(run, tell) {
+  const { gold, course: { rush: { seconds } } } = run;
+  if (gold.length && run.z + NOSE >= gold[0].row) {
+    const { row, nth, last } = gold.shift();
+    smash(run, tell, "gold", Math.round(run.x), row, last ? GOLD.last : GOLD.stars, { nth, last });
+    if (last) run.rush = 0; // This is the end of it, with nothing behind it.
+  }
+  if (!run.rush) return;
+  const time = seconds - GOLD.first, many = Math.round(time / (run.friends.length ? GOLD.among : GOLD.every)), last = run.due === many;
+  const soon = GOLD.first + (time * run.due) / many - (seconds - run.rush);
+  if (run.due > many || soon > (last ? GOLD.sooner : GOLD.soon)) return;
+  const at = foresee(run, soon), least = Math.max(run.z + 2, (gold.at(-1)?.row ?? -Infinity) + GOLD.apart);
+  const by = (last ? NEXT : NEAR).find((by) => at + by >= least && free(run, at + by));
+  if (by === undefined && last) return; // Farther ahead nothing is laid yet: once more in a moment.
+  run.due++;
+  if (by === undefined) return;
+  gold.push({ row: at + by, nth: ++run.grown, last, born: run.time, from: run.z, left: run.rush });
+  tell("grow", { row: at + by, nth: run.grown, last });
+}
+
 function rush(run, tell, dt) {
   const { rush: power } = run.course;
   if (run.rush > 0) {
-    const before = run.rush;
-    run.rush = Math.max(0, run.rush - TICK);
-    if (before > RUSH.fading && run.rush <= RUSH.fading) tell("fading");
+    gild(run, tell);
+    if (run.rush) run.rush = Math.max(run.gold.length ? TICK / 2 : 0, run.rush - TICK); // Not before the last of the golden ice is broken.
+    if (!run.faded && restOf(run) <= RUSH.fading) {
+      run.faded = true;
+      tell("fading");
+    }
     if (!run.rush) {
       run.safe = run.time + RESPITE; // What stands right behind its end costs nothing.
       const { friends } = run;
@@ -303,6 +368,8 @@ function rush(run, tell, dt) {
     if (early) run.rushes = 1;
     else run.need = Math.min(RUSH.most, RUSH.first + RUSH.more * (++run.rushes - (power.first ? 1 : 0)));
     run.rush = power.seconds;
+    run.due = run.grown = 0;
+    run.faded = false;
     run.friends = company(run, power);
     tell("rush", { friends: run.friends.map(({ who }) => who) });
   }

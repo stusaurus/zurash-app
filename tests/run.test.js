@@ -6,8 +6,8 @@ import { EASY, PIECES, ROADS, STEP, build, endless, grow } from "../src/run/cour
 import { GIFTS, goalOf, needs, reached } from "../src/run/gifts.js";
 import { blank, joined, understood, written } from "../src/run/record.js";
 import { LEVELS, levelOf, powers, progress } from "../src/run/rush.js";
-import { LAMPS, OWN, SIZE, SPOTS, THINGS, TROPHIES, WALLS, above, away, owned, photosWith, pictureFor, put, tidy, touch, unseen, waiting, whereIs } from "../src/run/room.js";
-import { BALL, LANES, LIVES, RUSH, ask, begin, flightAt, starsOf, tempoOf, tick } from "../src/run/skate.js";
+import { LAMPS, OWN, aheadOf, SIZE, SPOTS, THINGS, TROPHIES, WALLS, above, away, owned, photosWith, pictureFor, put, tidy, touch, unseen, waiting, whereIs } from "../src/run/room.js";
+import { BALL, LANES, LIVES, RUSH, GOLD, ask, begin, flightAt, restOf, starsOf, tempoOf, tick } from "../src/run/skate.js";
 import { comfortable, holds, perfect, somebody, through, wander } from "../scripts/run-tune.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -32,7 +32,7 @@ const road = (rows) => {
     if ("*^".includes(sign)) course.stars.push({ lane, row, high: sign === "^" });
     if (sign === "o") course.balls.push({ lane, row, side: lane < 2 ? 1 : -1 });
   }));
-  return Object.assign(course, { length: rows.split(" ").length });
+  return Object.assign(course, { length: rows.split(" ").length, rows: rows.split(" ").length });
 };
 const open = (rows) => Array(rows).fill(".....").join(" ");
 
@@ -407,6 +407,8 @@ const all = (run, seconds = 30, till = () => false) => {
   return told;
 };
 const line = (sign, many) => Array(many).fill(sign).join(" ");
+/** So many stars came out of the golden ice. */
+const golden = (told) => told.reduce((sum, { name, what, won }) => sum + (name === "smash" && what === "gold" ? won : 0), 0);
 
 test("every star fills it, one that is missed takes half a star away, and a bump all of it", () => {
   const run = begin(Object.assign(road(`${open(20)} ===== ${open(6)} ${line("*....", 4)} ${line("..*..", 6)} ${open(4)}`), { lives: LIVES, rush: powers(1) }));
@@ -417,6 +419,10 @@ test("every star fills it, one that is missed takes half a star away, and a bump
   assert.equal(run.gauge, 6 - 4 * RUSH.missed);
   until(run, "bump");
   assert.equal(run.gauge, 0);
+  // Before the first one ever nothing is taken away: with any eighteen of the nineteen stars there it begins.
+  const novice = begin(Object.assign(road(`${open(20)} ===== ${open(6)} ${line("*....", 4)} ${line("..*..", 6)} ${open(4)}`), { lives: LIVES, rush: powers(1, [], true) }));
+  all(novice, 30, () => novice.z > 15.5);
+  assert.deepEqual([novice.gauge, novice.need], [6, RUSH.once]);
   // It never gets below nothing.
   const none = begin(Object.assign(road(`${open(4)} ${line("*....", 9)} ${open(4)}`), { lives: LIVES, rush: powers(1) }));
   all(none);
@@ -430,11 +436,11 @@ test("every star fills it, one that is missed takes half a star away, and a bump
 test("once it is full everything in front breaks at once, brings five stars each and costs nothing", () => {
   for (const [what, rows] of Object.entries({ wall: "#####", fence: "=====", ball: "..o.." })) {
     const run = mighty(`${open(60)} ${rows} ${open(30)} ..*.. ${open(4)}`, { missing: 1 }), told = all(run, 30, () => run.z > 50);
-    const names = told.map(({ name }) => name), smash = told.find(({ name }) => name === "smash");
+    const names = told.map(({ name }) => name), smash = told.find((one) => one.name === "smash" && one.what !== "gold");
     assert.equal(names.filter((name) => name === "rush").length, 1, what);
     assert.ok(!names.includes("bump"), what);
     assert.deepEqual([smash.what, smash.won], [what, RUSH.stars]);
-    assert.deepEqual([run.lives, run.bumps, starsOf(run)], [LIVES, 0, 1 + RUSH.stars], what);
+    assert.deepEqual([run.lives, run.bumps, starsOf(run)], [LIVES, 0, 1 + RUSH.stars + golden(told)], what);
   }
   // Without it the same way costs a life.
   const plain = begin(Object.assign(road(`${open(60)} ##### ${open(14)}`), { lives: LIVES, rush: powers(1) }));
@@ -448,10 +454,30 @@ test("it goes ahead more quickly, for about five seconds, and then everything is
   all(slow, 30, () => { usual = Math.max(usual, slow.speed); return slow.time > 12; });
   assert.ok(most > usual * 1.2, `${most.toFixed(1)} against ${usual.toFixed(1)}`);
   const at = (name) => told.find((one) => one.name === name).time;
-  assert.ok(Math.abs(at("spent") - at("rush") - LEVELS[0].seconds) < 0.02);
-  assert.ok(Math.abs(at("spent") - at("fading") - 1) < 0.02, "no warning");
+  const lasted = at("spent") - at("rush") - LEVELS[0].seconds;
+  assert.ok(lasted > -0.02 && lasted < 0.12, `${lasted}`); // Until the last of the golden ice is broken.
+  const warned = at("spent") - at("fading");
+  assert.ok(warned > 0.97 && warned < 1.12, `warned ${warned} s before the end`);
   assert.ok(Math.abs(quick.speed - slow.speed) < 0.5);
   assert.deepEqual([quick.gauge, quick.need, quick.rush], [0, RUSH.first + RUSH.more, 0]);
+});
+
+test("the very first one takes fewer stars, so that everybody sees one on their first go; all the others are as ever", () => {
+  const run = begin(Object.assign(road(open(4000)), { lives: LIVES, rush: powers(1, [], true) }));
+  assert.equal(run.need, RUSH.once);
+  assert.ok(RUSH.once < RUSH.first);
+  run.gauge = RUSH.once;
+  assert.ok(until(run, "rush"));
+  assert.equal(run.need, RUSH.first + RUSH.more);
+  assert.equal(mighty(open(9)).need, RUSH.first);
+  // Hands that have just been shown the three moves, on a hundred roads: nobody gets by without one, not even the clumsiest.
+  for (const lost of [0.1, 0.15, 0.3]) for (let i = 0; i < 34; i++) {
+    const course = endless(dice(i * 97 + 3), powers(1, [], true)), taught = course.begins[3].row + 9, random = dice(i + 5);
+    let now = null, seen = false;
+    // Time waits for whoever is still learning: until they have come down from their first leap nobody makes a mistake. 0.5 is a steady hand.
+    wander(course, { off: lost * 1.2, lost }, () => (now?.z > taught ? random() : 0.5), (name, run) => { now = run; seen ||= name === "rush"; });
+    assert.ok(seen, `road ${i}, hands ${lost}`);
+  }
 });
 
 test("every time it takes fifteen stars more, up to a hundred", () => {
@@ -476,6 +502,109 @@ test("a slide goes on until something stops it, as ever, and a block beside one 
   ask(run, 1);
   all(run, 9, () => run.z > 22);
   assert.equal(run.lane, 2);
+});
+
+/** One go with everything 「ズラッシュ！」 brings on this level, as clumsy as somebody who does it for the third time. */
+const played = (seed, level, tell) => wander(endless(dice(seed * 97 + 3), powers(level, ["melon", "soda", "grape", "cola"])), { off: 0.12, lost: 0.05 }, dice(seed + 5), tell);
+
+test("as long as it lasts golden ice grows out of the way ahead, breaks for everybody, and the last and largest ends it", () => {
+  const run = mighty(open(400)), told = all(run, 30, () => run.time > 0.1 && run.rush === 0);
+  const began = told.find(({ name }) => name === "rush").time, gold = told.filter(({ name }) => name === "smash"), grown = told.filter(({ name }) => name === "grow");
+  assert.ok(gold.length >= 5 && gold.every(({ what }) => what === "gold"), `${gold.length}`);
+  assert.deepEqual(gold.map(({ rows: [row] }) => row), grown.map(({ row }) => row));
+  assert.ok(gold[0].time - began < 0.8, `the first one after ${(gold[0].time - began).toFixed(2)} s`);
+  gold.slice(1).forEach(({ time }, i) => assert.ok(time - gold[i].time > 0.4 && time - gold[i].time < 1.1, `${(time - gold[i].time).toFixed(2)} s between two`));
+  // One sees it grow before one is there.
+  for (const { row, time } of grown) assert.ok(gold.find(({ rows }) => rows[0] === row).time - time > GOLD.grow);
+  // From one to the next it gets higher, and the last one brings the most.
+  assert.deepEqual(gold.map(({ nth }) => nth), gold.map((_, i) => i + 1));
+  assert.deepEqual(gold.map(({ won }) => won), [...gold.slice(1).map(() => GOLD.stars), GOLD.last]);
+  assert.deepEqual(gold.filter(({ last }) => last), [gold.at(-1)]);
+  const spent = told.find(({ name }) => name === "spent").time;
+  assert.ok(spent - gold.at(-1).time < 0.1, `goes on for ${(spent - gold.at(-1).time).toFixed(2)} s behind the last one`);
+  assert.ok(spent - began >= LEVELS[0].seconds - 0.01 && spent - began < LEVELS[0].seconds + 0.2);
+});
+
+test("golden ice stands alone: never beside other ice or a fence, on a star, in the way of a snowball, or where there is no way yet", () => {
+  for (let i = 0; i < 40; i++) played(i, 1 + (i % 7), (name, { course, z }, { row } = {}) => {
+    if (name !== "grow") return;
+    assert.ok(row < course.rows - 1, `road ${i}: row ${row}, where nothing is laid yet`);
+    assert.ok(row > z + 1, `road ${i}: row ${row} right before us`);
+    for (const by of [-1, 0, 1]) for (let lane = 0; lane < LANES; lane++) assert.ok(!course.walls.has((row + by) * LANES + lane) && !course.fences.has((row + by) * LANES + lane), `road ${i}: row ${row}`);
+    assert.ok(!course.stars.some((star) => star.row === row), `road ${i}: a star in row ${row}`);
+    assert.ok(!course.balls.some((ball) => Math.abs(ball.row - row) < 3), `road ${i}: a snowball near row ${row}`);
+  });
+});
+
+test("golden ice changes nothing else: the same hands get to the same places, and win the same from everything that stands there", () => {
+  let rushes = 0;
+  for (let i = 0; i < 30; i++) {
+    const [one, other] = [true, false].map((grows) => {
+      const course = endless(dice(i * 97 + 3), powers(1 + (i % 6), ["melon"])), hands = dice(i + 9), run = begin(course), told = [];
+      grow(course, 420);
+      if (!grows) course.rows = 0; // Where no way is laid nothing can grow.
+      while (!run.done && run.z < 380 && !told.some(({ name }) => name === "spent")) {
+        if (run.z > 6 + i * 8 && !run.rushes) run.gauge = run.need;
+        if (hands() < 0.012) ask(run, Math.floor(hands() * 3) - 1);
+        tick(run, (name, more = {}) => { if (name !== "grow" && name !== "fading" && more.what !== "gold") told.push({ name, z: run.z, x: run.x, y: run.y, speed: run.speed, ...more }); });
+      }
+      return told;
+    });
+    if (other.some(({ name }) => name === "rush")) rushes++;
+    // Only the end, and what announces it, may come a moment later: with the last of the golden ice.
+    const till = Math.min(...[one, other].map((told) => { const end = told.findIndex(({ name }) => name === "spent"); return end < 0 ? told.length : end; }));
+    assert.ok(till > 5);
+    assert.deepEqual(one.slice(0, till), other.slice(0, till), `road ${i}`);
+  }
+  assert.ok(rushes > 10, `only ${rushes} of them had one`);
+});
+
+test("every 「ズラッシュ！」 has golden ice and ends with the largest, never before its time and never much later", () => {
+  const late = [];
+  for (let i = 0; i < 70; i++) {
+    const level = 1 + (i % 7);
+    let began = null, broken = 0, last = null;
+    const run = played(i, level, (name, { time }, more = {}) => {
+      if (name === "rush") [began, broken, last] = [time, 0, null];
+      if (name === "smash" && more.what === "gold") { broken++; if (more.last) last = time; }
+      if (name !== "spent") return;
+      const lasted = time - began - LEVELS[level - 1].seconds;
+      assert.ok(broken >= 3 && last, `road ${i}: ${broken} broken, the largest: ${last}`);
+      assert.equal(time, last, `road ${i}: goes on behind the largest`);
+      assert.ok(lasted > -0.02 && lasted < 2, `road ${i}: ${lasted.toFixed(2)} s longer than it should`);
+      late.push(lasted);
+    });
+    assert.equal(run.gold.length, 0);
+  }
+  assert.ok(late.length > 60 && late.sort((a, b) => a - b)[Math.floor(late.length / 2)] < 0.3, `${late.map((one) => one.toFixed(1))}`);
+});
+
+test("what is left of it runs out evenly, and is gone in the very moment the largest breaks", () => {
+  for (const level of [1, 3, 6, 7]) for (let seed = 1; seed <= 12; seed++) {
+    const course = endless(dice(seed * 97 + 3), powers(level, ["melon", "soda", "grape", "cola"])), run = begin(course);
+    let before = 0, ends = 0;
+    // One after the other, always straight on.
+    for (let i = 0; i < 120 * 60 && ends < 4; i++) {
+      if (!run.rush) run.gauge = run.need;
+      grow(course, run.z + 80);
+      let warned = false, over = false;
+      tick(run, (name) => { warned ||= name === "fading"; over ||= name === "spent"; });
+      const now = restOf(run), at = `level ${level}, road ${seed}: ${before} → ${now}`;
+      if (over) {
+        ends++;
+        assert.equal(now, 0);
+        assert.ok(before < 0.03, `${at} at the end`);
+      } else if (before) assert.ok(now > 0 && now <= before && before - now < 0.02, at);
+      if (warned) assert.ok(Math.abs(now - RUSH.fading) < 0.02, `warned at ${now}`);
+      before = over ? 0 : now;
+    }
+    assert.equal(ends, 4);
+  }
+});
+
+test("whoever has friends along breaks enough: then less golden ice grows", () => {
+  const many = (level) => all(mighty(open(400), { level, friends: ["melon", "soda"] }), 9).filter(({ name }) => name === "grow").length;
+  assert.ok(many(4) < many(3), `${many(4)} and ${many(3)}`);
 });
 
 test("when it is over nothing costs a life for a moment, wherever that is", () => {
@@ -516,9 +645,9 @@ test("friends come along beside Triken, break what stands in their lanes, and le
   const rows = `${open(40)} ##### ${open(20)} ##### ${open(16)}`;
   const broken = (level, friends) => {
     const run = mighty(rows, { level, friends }), lanes = [];
-    all(run, 30, () => { for (const { x } of run.friends) assert.ok(x >= 0 && x <= LANES - 1); return run.rush === 0 && run.time > 0.1; });
+    const told = all(run, 30, () => { for (const { x } of run.friends) assert.ok(x >= 0 && x <= LANES - 1); return run.rush === 0 && run.time > 0.1; });
     for (let lane = 0; lane < LANES; lane++) if (run.broken.has(16 * LANES + lane)) lanes.push(lane);
-    return { run, lanes, told: run.won / RUSH.stars };
+    return { run, lanes, told };
   };
   assert.deepEqual(broken(3, ["melon"]).lanes, [2]);
   assert.equal(broken(4, ["melon"]).lanes.length, 2);
@@ -679,7 +808,7 @@ test("a room that was kept is looked through: only what one has, only where it c
 // ---- What is remembered ---------------------------------------------------------------------------------------
 
 test("the record comes back as it was written", () => {
-  const record = { ...blank(), best: [140, 0, 77], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow", "photo-all"]), room: { "fire-1": "globe", "frame-3": "photo-all" }, flag: 623, stars: 1284, level: 3, road: 2, learnt: true, ball: true };
+  const record = { ...blank(), best: [140, 0, 77], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow", "photo-all"]), room: { "fire-1": "globe", "frame-3": "photo-all" }, flag: 623, stars: 1284, level: 3, road: 2, learnt: true, ball: true, rushed: true };
   assert.deepEqual(understood(JSON.parse(written(record))), record);
   assert.deepEqual(understood(JSON.parse(written(blank()))), blank());
 });
@@ -694,15 +823,22 @@ test("a trophy that was given for less than it takes now is forgotten, so that i
   assert.deepEqual(unseen({ ...understood({ flag: 1635, known: all }), flag: 2500 }, has), ["cup-star"]);
 });
 
+test("whoever has gathered enough for the second level has seen 「ズラッシュ！」, also if nobody wrote that down then", () => {
+  assert.deepEqual([0, 149, 150, 9000].map((stars) => understood({ stars }).rushed), [false, false, true, true]);
+  assert.equal(understood({ stars: 30, rushed: true }).rushed, true);
+  // Whoever has not seen it yet, for all the stars, has that written down.
+  assert.deepEqual([150, 900].map((stars) => understood({ stars, rushed: false }).rushed), [false, false]);
+});
+
 test("whatever lies there instead of a record does no harm", () => {
   for (const broken of [null, undefined, 7, "x", [], {}, { best: 5, gifts: "globe", known: {}, room: [], flag: "far", road: 9, learnt: 1 }, { best: [-1, 1.5, "7"], gifts: ["moon", null], known: ["moon"], room: { "fire-1": "moon", "hook-1": "globe" }, flag: -3, stars: -9, level: 9, road: -1 }, { best: [1e9], flag: Infinity, stars: 2.5, level: 0, road: 1.5 }])
     assert.deepEqual(understood(broken), blank(), JSON.stringify(broken));
 });
 
 test("two records become one: what was won in either is there, and the room is as it was left last", () => {
-  const one = { ...blank(), best: [100, 90, 0], gifts: new Set(["globe"]), known: new Set(["globe"]), room: { "fire-1": "globe" }, flag: 300, stars: 700, level: 3, road: 1, learnt: true };
+  const one = { ...blank(), best: [100, 90, 0], gifts: new Set(["globe"]), known: new Set(["globe"]), room: { "fire-1": "globe" }, flag: 300, stars: 700, level: 3, road: 1, learnt: true, rushed: true };
   const other = { ...blank(), best: [120, 80, 5], gifts: new Set(["bell"]), known: new Set(["cup-snow"]), room: { "hook-1": "bell" }, flag: 250, stars: 910, level: 2, road: 2, ball: true };
-  const both = { best: [120, 90, 5], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow"]), flag: 300, stars: 910, level: 3, learnt: true, ball: true };
+  const both = { best: [120, 90, 5], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow"]), flag: 300, stars: 910, level: 3, learnt: true, ball: true, rushed: true };
   assert.deepEqual(joined(one, other), { ...both, room: { "hook-1": "bell" }, road: 2 });
   assert.deepEqual(joined(other, one), { ...both, gifts: new Set(["bell", "globe"]), known: new Set(["cup-snow", "globe"]), room: { "fire-1": "globe" }, road: 1 });
 });
@@ -714,4 +850,16 @@ test("the game has a font for all the words of the run, and all its files", () =
   const files = [...(parts + file("run.css")).matchAll(/["(]\.\/(assets\/[\w./-]+)["')]/g)].map(([, name]) => name);
   assert.ok(files.length > 10);
   for (const name of [...files, ...THINGS.map(pictureFor)]) assert.ok(existsSync(new URL(name, root)), name);
+});
+
+test("the next trophy on the endless road is the nearest one that lies beyond one's own farthest place", () => {
+  const next = (metres) => { const one = aheadOf(metres); return one && [one.id, one.far - metres]; };
+  assert.deepEqual(next(0), ["cup-snow", 300]);
+  assert.deepEqual(next(299), ["cup-snow", 1]);
+  assert.deepEqual(next(300), ["cup-ball", 700]);
+  assert.deepEqual(next(999), ["cup-ball", 1]);
+  assert.deepEqual(next(1000), ["cup-star", 1500]);
+  assert.deepEqual(next(2499), ["cup-star", 1]);
+  assert.equal(aheadOf(2500), undefined);
+  assert.equal(aheadOf(12345), undefined);
 });

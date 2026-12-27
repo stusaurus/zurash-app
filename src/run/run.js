@@ -6,11 +6,11 @@ import { TEXT } from "../game/text.js";
 import { ROADS, STEP, build, endless, grow } from "./course.js";
 import { GIFTS, goalOf, needs, pictureOf, reached } from "./gifts.js";
 import { PICTURES as OF_PAGE, layOut, lines } from "./page.js";
-import { owned as had, pictureFor, thingOf, unseen, waiting } from "./room.js";
+import { aheadOf, owned as had, pictureFor, thingOf, unseen, waiting } from "./room.js";
 import { PICTURES as OF_ROOM, createRoom } from "./room-view.js";
 import { LEVELS, levelOf, powers, progress } from "./rush.js";
 import { PICTURES as OF_SCENE, createScene, friendsFrom } from "./scene.js";
-import { FLIGHT, LANES, PULL, RAMP, TICK, ask, begin, starsOf, tick, wallAt } from "./skate.js";
+import { FLIGHT, LANES, PULL, RAMP, TICK, ask, begin, restOf, starsOf, tick, wallAt } from "./skate.js";
 import { createSound } from "./sound.js";
 
 const words = TEXT.run, there = TEXT.room;
@@ -70,6 +70,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
       if (far) hurt();
       if (!calm()) hold = more.what === "wall" ? 0.1 : 0.06;
     } else if (name === "rush") ignite(more.friends);
+    else if (name === "grow") scene.grow(more);
     else if (name === "smash" && run.rush > 0) smash(more);
     else if (name === "fading") {
       sound.play("fading");
@@ -78,7 +79,9 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
       sound.play("spent");
       scene.part(more.friends);
       fill();
-      if (smashed > 2) cheer(words.smashed(smashed), "enough", 1);
+      if (taught) cheer(words.oncemore, "enough", 2, { holds: 2.2, once: true }); // The first one ever: now it can be told how one gets the next.
+      else if (smashed > 2) cheer(words.smashed(smashed), "enough", 2, { holds: 1.1 });
+      taught = false;
     } else if (name === "missed") fill();
     else if (name === "smash") {
       sound.play("crack");
@@ -112,14 +115,45 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     weigh();
     if (far) fill();
   }
-  let shouting = 0; // Until then nothing else is said at all.
-  let loud = 0; // Until then nothing less important is said.
-  function cheer(said, heard = "crystal", weight = 0) {
-    if (clock < shouting || (!weight && clock < loud)) return;
-    loud = clock + weight;
-    $("streak").textContent = said;
-    again($("streak"), "on");
-    if (heard) sound.play(heard);
+  // What is said on the way, from 0, how well it goes, to 4, the last life. For so many seconds only something more important
+  // takes its place. What else comes in that time waits, and is said afterwards if it is not too old by then and still true.
+  const AWAY = 0.22; // So many seconds it takes to go away.
+  let shouting = 0; // Until then the large letters are there, and nothing else is said at all.
+  let now = null, queue = [];
+  /** Something to be said. fits: whether it is true; that is asked again when its turn comes. once: it is never told again, so it has to be read. */
+  function cheer(said, heard = "crystal", weight = 0, { holds = 0.9, fits = () => true, once = false } = {}) {
+    if (far && screen !== "run") return; // It is over.
+    queue.push({ said, heard, weight, holds, fits, once, old: clock + (weight > 1 ? 2.8 : weight ? 1.7 : 0.1) });
+  }
+  /** Again, because it could not be read to its end; it has been heard already. */
+  const anew = (one) => ({ ...one, heard: one.until ? null : one.heard, until: 0, old: clock + 2.8 });
+  /** With every picture: what is there goes when its time is over, and of all that waits the most important comes. */
+  function speak() {
+    const loud = clock < shouting || (far && lesson);
+    if (shouting && clock >= shouting - AWAY) $("shout").classList.add("off");
+    $("hud").classList.toggle("shouting", clock < shouting);
+    if (now && clock >= now.until - AWAY) $("streak").classList.add("off");
+    if (now && clock >= now.until) now = null;
+    if (!queue.length) return;
+    queue = queue.filter(({ old, fits }) => clock < old && fits()).sort((a, b) => b.weight - a.weight);
+    if (!loud && queue.length && queue[0].weight > (now?.weight || -1)) {
+      const one = queue.shift();
+      if (now?.once && now.until - clock > now.holds / 2) queue.push(anew(now));
+      now = { ...one, until: clock + one.holds };
+      $("streak").innerHTML = lines(one.said);
+      $("streak").style.setProperty("--swell", one.said.replaceAll("|", "").length > 11 ? 1.03 : 1.12); // Long words have no room to swell.
+      $("streak").classList.remove("off");
+      again($("streak"), "on");
+      if (one.heard) sound.play(one.heard);
+    }
+    queue = queue.filter(({ weight }) => weight);
+  }
+  function hush() {
+    $("streak").classList.remove("on");
+    $("hud").classList.remove("shouting");
+    shouting = 0;
+    now = null;
+    queue = [];
   }
   function lose(many) {
     shown -= many;
@@ -169,18 +203,18 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     fill();
     rush.style.setProperty("--was", before);
     if (before > 0) again(rush, "spilt");
-    if (run.lives === 1) cheer(words.lastLife, null, 1.2);
+    if (run.lives === 1) cheer(words.lastLife, null, 4, { holds: 1.3 });
   }
   // ---- 「ズラッシュ！」 --------------------------------------------------------------------------------------------
 
-  let smashed = 0, crumbled = 0, greet = null;
+  let smashed = 0, crumbled = 0;
   /** Where the letters that are filled already end: there the stars fly to. */
   let letters = { x: 0, y: 0, wide: 0 };
   const tip = () => ({ x: letters.x + letters.wide * share(), y: letters.y });
-  const share = () => (run.rush > 0 ? run.rush / run.course.rush.seconds : Math.min(1, run.gauge / run.need));
+  const share = () => (run.rush > 0 ? restOf(run) / run.course.rush.seconds : Math.min(1, run.gauge / run.need));
   function fill() {
     const rush = $("rush"), now = share();
-    rush.style.setProperty("--full", now.toFixed(3));
+    rush.style.setProperty("--full", (run.rush > 0 ? Math.max(0.1, now) : now).toFixed(3)); // As long as it lasts a little of it is lit.
     rush.classList.toggle("on", run.rush > 0);
     if (!(run.rush > 0)) rush.classList.remove("fading");
     rush.classList.toggle("near", !(run.rush > 0) && now >= 0.8);
@@ -190,13 +224,19 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     scene.ignite(run);
     smashed = 0;
     if (!calm()) { hold = 0.16; slow = 0.3; }
-    $("streak").classList.remove("on");
+    const kept = [now, ...queue].filter((one) => one?.weight > 2).map(anew); // A new record in that very moment is said afterwards.
+    hush();
+    queue = kept;
+    $("shout").classList.remove("off");
     again($("shout"), "on");
     shouting = clock + 1.1;
     // Whoever does it for the first time is told that nothing has to be avoided now.
-    const said = friends.length ? words.came(friends.map((color) => TEXT.names[rivalOf(color).id])) : novice ? words.dare : null;
-    greet = said && { at: clock + 1.15, said };
-    novice = false;
+    const fits = () => run.rush > 0;
+    if (friends.length) cheer(words.came(friends.map((color) => TEXT.names[rivalOf(color).id])), "friend", 2, { holds: 1.2, fits });
+    else if (novice) cheer(words.dare, "enough", 2, { holds: 1.5, fits, once: true });
+    if (novice) change(() => ({ rushed: true }));
+    taught = novice;
+    hint = novice = false;
     fill();
   }
   function smash(more) {
@@ -207,23 +247,23 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
       sound.play("smash", smashed, !!more.on);
     }
     scene.smash(run, more);
+    if (more.last) {
+      sound.play("shatter");
+      if (!calm()) hold = 0.08;
+    }
     scene.win(more, more.won, (many) => { if (course === run.course) count(many); });
   }
   /** Goes on with it, picture by picture. */
   function rushing() {
     if (run.rush > 0) fill();
-    if (greet && clock >= greet.at) {
-      cheer(greet.said, run.friends.length ? "friend" : "enough", 1);
-      greet = null;
-    }
     // Whoever has never seen it is told what the letters wait for.
     if (hint && run.z > 4 && !run.rush && !lesson && !lessons.length) {
       hint = false;
-      cheer(words.fill, null, 1.6);
+      cheer(words.fill, null, 1, { holds: 1.8, fits: () => !run.rush });
       $("rush").classList.add("near");
     }
   }
-  let hint = false, novice = false;
+  let hint = false, novice = false, taught = false; // Whether somebody has never seen it, and whether this is the first time.
   /** Who can come along: as soon as their pictures are there. */
   function mates(level) {
     const there = [];
@@ -247,16 +287,16 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     const before = told, left = flag - now, passed = (place) => before < place && now >= place;
     told = now;
     $("far").querySelector("b").textContent = now;
-    $("flag").textContent = !flag ? "" : left >= 0 ? words.flag(left) : words.record;
+    $("flag").textContent = !flag ? "" : left >= 0 ? words.flag(left) : words.beyond(-left);
     $("flag").classList.toggle("near", left >= 0 && left <= SOON && !!flag);
     $("flag").classList.toggle("new", left < 0 && !!flag);
-    if (before < 0) return;
+    if (before < 0 || screen !== "run") return;
     const step = Math.floor(now / STEP) * STEP;
-    if (step && passed(step)) cheer(words.faster, "enough", 0.9);
+    if (step && passed(step)) cheer(words.faster, "enough", 1);
     if (!flag) return;
-    if (flag > SOON * 2 && passed(flag - SOON)) cheer(words.nearFlag, "crystal", 0.7);
+    if (flag > SOON * 2 && passed(flag - SOON)) cheer(words.nearFlag, "crystal", 1, { fits: () => metres() < flag });
     if (passed(flag + 1)) {
-      cheer(words.record, "trophy", 1.2);
+      cheer(words.record, "trophy", 3, { holds: 1.3 });
       scene.cheer(run);
     }
   }
@@ -267,8 +307,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     lesson = null;
     show(false);
     if (!calm()) hold = 0.22;
-    $("streak").classList.remove("on");
-    greet = null;
+    hush();
     sound.play("over");
     const got = metres(), best = save.run.flag;
     change((record) => ({ flag: Math.max(record.flag, got) }));
@@ -280,15 +319,23 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     });
   }
   function finish(got, best, trophy) {
-    const fresh = got > best, all = Math.max(got, best, 1), left = best - got, fin = $("fin");
+    bank(); // Also what was taken in the very moment of the last bump.
+    // One thing to be reached next: the flag, or, for whoever has got beyond it, the next trophy.
+    const fresh = got > best, left = best - got, fin = $("fin"), cup = fresh ? aheadOf(got) : null, all = cup?.far ?? Math.max(got, best, 1);
     fin.classList.toggle("new", fresh);
     fin.classList.toggle("first", !best);
     fin.querySelector(".glad").src = `./assets/run/${fresh ? "win" : "lose"}.webp`;
     fin.querySelector("h2").textContent = fresh && best ? words.record : words.over;
     $("metres").querySelector("b").textContent = got;
     $("reach").style.setProperty("--got", got / all);
-    $("reach").style.setProperty("--flag", best / all);
-    $("said").innerHTML = lines(!best ? words.first : fresh ? words.farther(-left) : !left ? words.same : words.short(left, left <= Math.max(SOON, best * 0.15)));
+    $("reach").style.setProperty("--flag", (cup ? got : best) / all);
+    $("here").hidden = !!best || !cup;
+    $("here").innerHTML = lines(words.first);
+    $("aim").hidden = !cup;
+    if (cup) $("aim").src = pictureFor(cup);
+    $("past").hidden = !cup || !best;
+    $("past").textContent = $("past").hidden ? "" : words.beyond(-left);
+    $("said").innerHTML = lines(cup ? words.cup(cup.name, cup.far - got) : fresh ? (best ? words.farther(-left) : words.first) : !left ? words.same : words.short(left, left <= Math.max(SOON, best * 0.15)));
     $("cups").hidden = !trophy;
     grown();
     fin.hidden = false;
@@ -326,10 +373,11 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     later(calm() ? 0 : 1.15, () => {
       change((record) => ({ level: Math.max(record.level, level) }));
       say(level);
+      $("soon").innerHTML = $("gain").innerHTML = ""; // One thing at a time: now it is what has been won.
       bar(0, progress(stars).share);
-      const brought = LEVELS.slice(known, level).map(({ brings }) => words.now[brings]);
-      if (LEVELS[level - 1].many && !facts().mates.length) brought.push(words.invite);
-      $("news").innerHTML = `<b>${lines(words.levelUp(level))}</b>${brought.map((one) => `<span>${lines(one)}</span>`).join("")}`;
+      // Where somebody is still missing it does not say that they come, but how to find them.
+      const brought = new Set(LEVELS.slice(known, level).map(({ brings, many = 0 }) => (brings.startsWith("friend") && facts().mates.length < many ? words.invite : words.now[brings])));
+      $("news").innerHTML = `<b>${lines(words.levelUp(level))}</b>${[...brought].map((one) => `<span>${lines(one)}</span>`).join("")}`;
       $("grown").classList.add("up");
       $("fin").querySelector(".glad").src = "./assets/run/win.webp"; // Whoever was sad is glad now.
       sound.play("trophy");
@@ -366,6 +414,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
       $("lesson").lastElementChild.textContent = (mouse.matches ? words.byKey : words.lesson)[first.what ? first.way : "over"];
       show(true);
       $("streak").classList.remove("on");
+      now = null;
     }
     if (lesson && (lesson.left -= dt) <= 0) learnt();
     slow += ((lesson ? 0.05 : soaring() ? 0.6 : 1) - slow) * Math.min(1, dt * (lesson ? 14 : 8));
@@ -433,6 +482,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   view.addEventListener("contextmenu", (event) => event.preventDefault());
   /** The result is about to open: then there is nothing to wait for any more. */
   function wait() {
+    if (far) scene.settle(); // One sees as many as are kept.
     bank();
     if (free()) pause();
   }
@@ -448,14 +498,14 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     view.dataset.mode = far ? "far" : "home";
     if (!far) road = which % ROADS.length;
     const level = levelOf(save.run.stars);
-    run = begin(far ? endless(Math.random, powers(level, mates(level))) : roadOf(road));
-    shown = holding = loud = shouting = banked = smashed = 0;
-    greet = null;
-    hint = novice = far && !save.run.stars;
+    run = begin(far ? endless(Math.random, powers(level, mates(level), !save.run.rushed)) : roadOf(road));
+    shown = holding = banked = smashed = 0;
+    hush();
+    hint = novice = far && !save.run.rushed;
+    taught = false;
     $("shout").classList.remove("on");
     fill();
     $("stars").lastElementChild.textContent = 0;
-    $("streak").classList.remove("on");
     flag = far ? save.run.flag : 0;
     scene.flag = flag;
     told = -1;
@@ -655,7 +705,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
       teach(dt);
       gentle = Math.min(1, gentle + dt);
       owing += dt * slow * gentle;
-      while (owing >= TICK && screen === "run") {
+      while (owing >= TICK && screen === "run" && !hold) {
         owing -= TICK;
         tick(run, tell);
       }
@@ -673,6 +723,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     } else idle(dt);
     scene.mark(run);
     if (seen && !room.shown) scene.draw(run, clock, dt * (screen === "run" ? Math.max(slow * gentle, 0.15) : 1));
+    speak(); // Stars that have just arrived can be a reason, too.
   }
   /** Where the pictures come too slowly for a while, they are painted less finely: but only if that helps. */
   let pace = 1 / 60, seen = 0, coarser = null;

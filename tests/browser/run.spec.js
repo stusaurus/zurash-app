@@ -386,7 +386,7 @@ const crash = (page, again = false) => page.evaluate((again) => {
 const lose = (page) => page.evaluate(() => { window.run.state.lives = 1; });
 const hud = (page) => page.evaluate(() => ({
   far: q("#far b").textContent, flag: q("#flag").textContent, lives: qq("#lives i.on").length,
-  words: q("#streak").textContent,
+  words: q("#streak").textContent.replaceAll("\u200b", ""),
 }));
 
 test("on the road without end one has two lives, sees at once that one is gone, and goes on again at once after the other", async ({ page }) => {
@@ -446,16 +446,20 @@ test("where one got farthest a flag stands, one is told how near it is, and pass
   await page.waitForTimeout(400);
   await page.keyboard.press("Enter");
   await skateTo(page, 122);
-  expect(await hud(page)).toMatchObject({ words: "新記録！", flag: "新記録！" });
+  expect(await hud(page)).toMatchObject({ words: "新記録！", flag: "+2m" });
+  await expect(page.locator("#flag")).toHaveClass(/new/);
   // Every step of speed is announced.
   await skateTo(page, 250.5);
-  expect((await hud(page)).words).toBe("はやくなるよ！");
+  expect(await hud(page)).toMatchObject({ words: "はやくなるよ！", flag: "+130m" });
   await lose(page);
   await crash(page);
   await expect(page.locator("#fin h2")).toHaveText("新記録！");
   const far = Number(await page.locator("#metres b").innerText());
   expect(far).toBeGreaterThan(250);
-  await expect(page.locator("#said")).toHaveText(`いままでより${far - 120}m遠い！`);
+  // How much farther that is, and the one thing to be reached next.
+  await expect(page.locator("#past")).toHaveText(`+${far - 120}m`);
+  await expect(page.locator("#said")).toHaveText(`雪のトロフィーまであと${300 - far}m`);
+  await expect(page.locator("#aim")).toHaveAttribute("src", /cup-snow/);
   // Back to the beginning, where the record can be read too, also the next time.
   await page.locator('#fin [data-open="start"]').click();
   await expect(page.locator("#start")).toBeVisible();
@@ -500,6 +504,257 @@ test("whoever begins with the road without end is taught there, the snowball too
   await expect(page.locator("#way")).toBeVisible();
   await expect(page.locator("#lives")).toBeHidden();
   await expect(page.locator("#far")).toBeHidden();
+});
+
+/** The end of a go that got so far, with the flag there. */
+const endedAt = async (page, metres, flag) => {
+  await openRun(page, skated({ flag, known: ["cup-snow", "cup-ball", "cup-star"].filter((_, i) => flag >= [300, 1000, 2500][i]) }));
+  await still(page);
+  await page.locator("#endless").click();
+  await page.evaluate((metres) => {
+    const { run } = window, { state } = run, row = metres + 1;
+    state.course.walls.clear();
+    state.course.fences.clear();
+    state.course.balls.length = state.balls.length = 0;
+    for (let lane = 0; lane < 5; lane++) state.course.walls.add(row * 5 + lane);
+    Object.assign(state, { z: metres + 0.4, lives: 1, dir: 0, y: 0, down: 0 });
+    for (let i = 0; i < 90; i++) run.step(1 / 60, false);
+  }, metres);
+  while (await page.locator("#gift").isVisible()) await thank(page);
+  await expect(page.locator("#fin")).toBeVisible();
+  return page.evaluate(() => ({
+    here: q("#here").hidden ? null : q("#here").textContent.replaceAll("\u200b", ""),
+    got: Number(q("#metres b").textContent), said: q("#said").textContent.replaceAll("\u200b", ""), beyond: q("#past").hidden ? null : q("#past").textContent,
+    aim: q("#aim").hidden ? null : q("#aim").getAttribute("src").match(/run\/([\w-]+)/)[1], flag: q("#reach span").hidden ? null : Number(q("#reach").style.getPropertyValue("--flag")).toFixed(2), full: Number(q("#reach").style.getPropertyValue("--got")).toFixed(2),
+  }));
+};
+for (const [what, metres, flag, there] of [
+  ["the first go ever", 166, 0, { got: 166, said: "雪のトロフィーまであと134m", here: "ここに旗を立てたよ", beyond: null, aim: "cup-snow", flag: "0.55", full: "0.55" }],
+  ["a little short of the flag", 890, 900, { said: "おしい！ 旗まであと10m", beyond: null, aim: null, flag: "1.00" }],
+  ["right at the flag", 900, 900, { said: "旗とおなじところ！", beyond: null, aim: null }],
+  ["one metre beyond it", 901, 900, { said: "雪玉のトロフィーまであと99m", beyond: "+1m", aim: "cup-ball", full: "0.90" }],
+  ["one metre before a trophy", 999, 900, { said: "雪玉のトロフィーまであと1m", beyond: "+99m", aim: "cup-ball" }],
+  ["with that trophy", 1000, 900, { said: "星のトロフィーまであと1500m", beyond: "+100m", aim: "cup-star", full: "0.40" }],
+  ["beyond all of them the first time", 2600, 0, { said: "ここに旗を立てたよ", here: null, beyond: null, aim: null, full: "1.00" }],
+  ["beyond all of them", 2600, 2550, { said: "いままでより50m遠い！", beyond: null, aim: null, full: "1.00" }],
+]) test(`the end names one thing to be reached next: ${what}`, async ({ page }) => {
+  expect(await endedAt(page, metres, flag)).toMatchObject(there);
+});
+
+test("nothing takes the place of something more important as long as one has to read that, and what had to wait is said afterwards", async ({ page }) => {
+  await openFar(page, { rushed: true, flag: 400 });
+  await skateTo(page, 200);
+  await ignite(page);
+  /** One goes on to there from one picture to the next. */
+  const to = (z) => page.evaluate((z) => { window.run.state.z = z; window.run.step(1 / 60, false); }, z);
+  const wait = (seconds) => page.evaluate((seconds) => { for (let i = 0; i < seconds * 60; i++) window.run.step(1 / 60, false); }, seconds);
+  await page.evaluate(() => { const { run } = window, { state } = run; for (let i = 0; i < 900 && state.rush; i++) run.step(1 / 60, false); run.scene.clear(); state.course.walls.clear(); state.course.fences.clear(); state.course.balls.length = state.balls.length = 0; });
+  expect((await hud(page)).words).toMatch(/^\d+こ こわした！$/);
+  // It becomes quicker right then: that waits for a moment.
+  await to(500.2);
+  expect((await hud(page)).words).toBe("新記録！");
+  await page.evaluate(() => { window.run.state.lives = 2; });
+  await wait(0.5);
+  expect((await hud(page)).words).toBe("新記録！");
+  await wait(1);
+  expect((await hud(page)).words).toBe("はやくなるよ！");
+});
+
+test("a new record in the very moment a 「ズラッシュ！」 begins is not lost", async ({ page }) => {
+  await openFar(page, { rushed: true, flag: 90 });
+  await skateTo(page, 89.5);
+  await ignite(page);
+  await page.evaluate(() => { for (let i = 0; i < 0.7 * 60; i++) window.run.step(1 / 60, false); });
+  expect(await page.evaluate(() => window.run.state.z)).toBeGreaterThan(91);
+  await page.evaluate(() => { for (let i = 0; i < 0.9 * 60; i++) window.run.step(1 / 60, false); });
+  expect((await hud(page)).words).toBe("新記録！");
+});
+
+test("never more than twelve stars fly to the counter at once, and all of them are counted", async ({ page }) => {
+  await openRun(page, { ...wins("soda", "grape"), ...skated({ stars: 5600, level: 6, rushed: true }) });
+  await still(page);
+  await page.locator("#endless").click();
+  await page.waitForFunction(() => window.run.state.course.rush.friends.length === 2);
+  await skateTo(page, 20);
+  await ignite(page);
+  const most = await page.evaluate(() => {
+    const { run } = window, { state } = run;
+    let most = 0;
+    for (let i = 0; i < 6 * 60; i++) {
+      const row = Math.floor(state.z) + 6;
+      if (row % 3 === 0) for (let lane = 0; lane < 5; lane++) state.course.walls.add(row * 5 + lane);
+      run.step(1 / 60);
+      most = Math.max(most, run.scene.flying);
+    }
+    return most;
+  });
+  expect(most).toBeGreaterThan(8);
+  expect(most).toBeLessThanOrEqual(12);
+  await page.evaluate(() => { const { state } = window.run; state.course.stars.length = state.passed; }); // No more come now, and all are to arrive.
+  await goOn(page, 4); // The largest piece of ice, too, is broken by then.
+  expect(await page.evaluate(() => [window.run.state.rush, window.run.scene.flying])).toEqual([0, 0]);
+  await expect(page.locator("#stars b")).toHaveText(String(await page.evaluate(() => window.run.state.won + window.run.state.taken.size)));
+});
+
+test("the last life is said at once, and what is no more important waits until one has read it", async ({ page }) => {
+  await openFar(page, { rushed: true, flag: 200 });
+  await skateTo(page, 199.4);
+  await crash(page);
+  expect((await hud(page)).words).toBe("ライフ あと1つ！");
+  await page.evaluate(() => { const { run } = window; Object.assign(run.state, { z: 202.2, down: 0 }); for (let i = 0; i < 24; i++) run.step(1 / 60, false); });
+  expect((await hud(page)).words).toBe("ライフ あと1つ！");
+  await page.evaluate(() => { for (let i = 0; i < 66; i++) window.run.step(1 / 60, false); });
+  expect((await hud(page)).words).toBe("新記録！");
+});
+
+/** Time goes on in the game, with nothing in the way. */
+const pause = (page, seconds) => page.evaluate((seconds) => {
+  const { run } = window, { state } = run;
+  for (let i = 0; i < Math.round(seconds * 60); i++) {
+    state.course.walls.clear();
+    state.course.fences.clear();
+    state.course.balls.length = state.balls.length = 0;
+    run.step(1 / 60, false);
+  }
+}, seconds);
+const light = (page, one) => page.evaluate((one) => Number(getComputedStyle(q(one)).opacity), one);
+test("what is said on the way waits with the game, and so do the large letters", async ({ page }) => {
+  await openFar(page, { rushed: true });
+  await skateTo(page, 20);
+  await crash(page);
+  await pause(page, 0.2);
+  await page.waitForTimeout(1900); // Longer than one may read it on the way.
+  expect(await light(page, "#streak")).toBe(1);
+  await pause(page, 0.8);
+  expect(await light(page, "#streak")).toBe(1);
+  await pause(page, 0.4);
+  await expect.poll(() => light(page, "#streak")).toBe(0);
+  await skateTo(page, 60);
+  await ignite(page);
+  await page.waitForTimeout(1500);
+  expect(await light(page, "#shout")).toBe(1);
+  expect(await light(page, "#rush")).toBe(0);
+  await pause(page, 1.2);
+  await expect.poll(() => light(page, "#shout")).toBe(0);
+  expect(await light(page, "#rush")).toBe(1);
+});
+
+test("what is no longer true when its turn comes is not said", async ({ page }) => {
+  await openFar(page, { rushed: true, flag: 200 });
+  await skateTo(page, 168.5);
+  await crash(page);
+  const said = await page.evaluate(() => {
+    const { run } = window, { state } = run, all = new Set();
+    for (let i = 0; i < 100; i++) {
+      Object.assign(state, { z: i < 30 ? 172 : 200.2, down: 0 }); // The flag comes near, and then one stands right at it.
+      run.step(1 / 60, false);
+      all.add(q("#streak").textContent.replaceAll("\u200b", ""));
+    }
+    return [...all];
+  });
+  expect(said).toEqual(["ライフ あと1つ！"]);
+});
+
+test("a new record that still waits when a 「ズラッシュ！」 begins is said afterwards", async ({ page }) => {
+  await openFar(page, { rushed: true, flag: 200 });
+  await skateTo(page, 199.4);
+  await crash(page);
+  await page.evaluate(() => { Object.assign(window.run.state, { z: 202.2, down: 0, safe: 0 }); });
+  await pause(page, 0.2); // For a moment everything stood still.
+  await ignite(page);
+  await pause(page, 1.3);
+  expect((await hud(page)).words).toBe("ライフ あと1つ！");
+  await pause(page, 1.3);
+  expect((await hud(page)).words).toBe("新記録！");
+});
+
+test("of what happens at the same time the most important is said first, and only that is heard", async ({ page }) => {
+  await openFar(page, { rushed: true, flag: 249 });
+  await page.evaluate(() => { const { sound } = window.run, play = sound.play; window.played = []; sound.play = (name, ...more) => { played.push(name); play(name, ...more); }; });
+  await skateTo(page, 247);
+  await page.evaluate(() => { const { run } = window; played.length = 0; run.state.z = 250.2; run.step(1 / 60, false); });
+  expect((await hud(page)).words).toBe("新記録！");
+  expect(await page.evaluate(() => played.filter((name) => ["trophy", "enough"].includes(name)))).toEqual(["trophy"]);
+  await pause(page, 1.4);
+  expect((await hud(page)).words).toBe("はやくなるよ！");
+});
+
+test("what has waited comes before something less important that happens right when its turn comes", async ({ page }) => {
+  await openFar(page, { rushed: true, flag: 245 });
+  await skateTo(page, 243);
+  await crash(page);
+  await page.evaluate(() => {
+    const { run } = window, { state } = run, to = (z, dt) => { Object.assign(state, { z, down: 0 }); run.step(dt, false); };
+    to(246.5, 1 / 60);
+    for (let i = 0; i < 70; i++) to(246.5, 1 / 60);
+    to(250.2, 0.4); // The time of what is there ends, and it becomes quicker.
+  });
+  expect((await hud(page)).words).toBe("新記録！");
+});
+
+test("with the last bump nothing more is said", async ({ page }) => {
+  await openFar(page, { rushed: true, flag: 200 });
+  await skateTo(page, 200.2);
+  await page.evaluate(() => {
+    const { run } = window, { state } = run;
+    for (let lane = 0; lane < 5; lane++) state.course.walls.add(202 * 5 + lane);
+    Object.assign(state, { lives: 1, down: 0, safe: 0, dir: 0, y: 0, z: 200.9 });
+    run.step(1 / 60, false);
+    run.step(0.4, false);
+  });
+  expect(await page.evaluate(() => [window.run.screen, window.run.state.z >= 201])).toEqual(["over", true]);
+  await expect(page.locator("#far span b")).toHaveText("201");
+  await expect(page.locator("#streak")).not.toHaveClass(/on/);
+});
+
+test("what one is told only once is said again when something more important broke into it", async ({ page }) => {
+  await openFar(page, { flag: 400 });
+  await skateTo(page, 100);
+  await ignite(page);
+  await page.evaluate(() => {
+    const { run } = window, { state } = run;
+    for (let i = 0; i < 900 && state.rush; i++) run.step(1 / 60, false);
+    run.step(1 / 60, false);
+  });
+  expect((await hud(page)).words).toBe("星を ためると また できるよ！");
+  await page.evaluate(() => { window.run.state.z = 402; window.run.step(1 / 60, false); });
+  expect((await hud(page)).words).toBe("新記録！");
+  await pause(page, 1.4);
+  expect((await hud(page)).words).toBe("星を ためると また できるよ！");
+});
+
+test("the menu shows as many stars as are kept, also those that were still on their way", async ({ page }) => {
+  await openFar(page, { rushed: true });
+  await skateTo(page, 20);
+  await page.evaluate(() => {
+    const { run } = window, { state } = run;
+    state.course.stars.splice(state.passed, 0, { row: Math.floor(state.z) + 2, lane: state.lane });
+    for (let i = 0; i < 30 && !run.scene.flying; i++) run.step(1 / 60);
+  });
+  expect(await page.evaluate(() => window.run.scene.flying)).toBeGreaterThan(0);
+  await page.locator("#menu").click();
+  const { stars } = await savedRun(page);
+  expect(stars).toBeGreaterThan(0);
+  await expect(page.locator("#stars b")).toHaveText(String(stars));
+});
+
+test("stars on their way are counted, too, when the pictures get coarser in that moment, but not those of the go before", async ({ page }) => {
+  await openFar(page, { rushed: true });
+  await skateTo(page, 20);
+  const fly = () => page.evaluate(() => {
+    const { run } = window, { state } = run;
+    state.course.stars.splice(state.passed, 0, { row: Math.floor(state.z) + 2, lane: state.lane });
+    for (let i = 0; i < 30 && !run.scene.flying; i++) run.step(1 / 60);
+    return [run.scene.flying, state.taken.size - Number(q("#stars b").textContent), state.taken.size];
+  });
+  const [there, missing, taken] = await fly();
+  expect(there).toBeGreaterThan(0);
+  expect(missing).toBe(there);
+  await page.evaluate(() => { window.run.scene.fine = 1; });
+  expect(await page.evaluate(() => [window.run.scene.flying, Number(q("#stars b").textContent)])).toEqual([0, taken]);
+  expect((await fly())[0]).toBeGreaterThan(0);
+  await page.evaluate(() => { window.run.start("far"); window.run.scene.fine = 2; });
+  await expect(page.locator("#stars b")).toHaveText("0");
 });
 
 test("nothing is taught any more once the road without end has come to its end", async ({ page }) => {
@@ -584,7 +839,7 @@ const goOn = (page, seconds, walls = false) => page.evaluate(([seconds, walls]) 
 }, [seconds, walls]);
 
 test("every star lights the word 「ズラッシュ！」, a bump spills all of it, and it is not there on the roads home", async ({ page }) => {
-  await openFar(page);
+  await openFar(page, { rushed: true });
   expect(await word(page)).toEqual({ full: 0, look: "", seen: true });
   await gather(page, 10);
   expect(await word(page)).toEqual({ full: 0.4, look: "", seen: true });
@@ -598,7 +853,7 @@ test("every star lights the word 「ズラッシュ！」, a bump spills all of 
 });
 
 test("when it is full it begins by itself: everything breaks and becomes stars, and in the end one may be sure of the ground", async ({ page }) => {
-  await openFar(page);
+  await openFar(page, { rushed: true });
   await page.evaluate(() => { const { sound } = window.run, play = sound.play; window.played = []; sound.play = (name, ...more) => { played.push(name); play(name, ...more); }; });
   await skateTo(page, 20);
   await ignite(page);
@@ -646,6 +901,123 @@ test("whoever has gathered some before is told nothing", async ({ page }) => {
   expect((await hud(page)).words).toBe("");
 });
 
+test("the first one ever comes with fewer stars, and stays the first until it has been seen", async ({ page }) => {
+  await openFar(page);
+  expect(await page.evaluate(() => window.run.state.need)).toBe(18);
+  // Whoever gives up before that is still somebody who has never seen it.
+  await page.evaluate(() => { for (let i = 0; i < 15; i++) window.run.state.taken.add(1e6 + i); window.run.start("far"); });
+  expect(await savedRun(page)).toMatchObject({ stars: 15, rushed: false });
+  expect(await page.evaluate(() => window.run.state.need)).toBe(18);
+  await skateTo(page, 6);
+  expect((await hud(page)).words).toBe("星を ためよう！");
+  await ignite(page);
+  expect(await savedRun(page)).toMatchObject({ rushed: true });
+  await goOn(page, 1.6);
+  expect((await hud(page)).words).toBe("ぜんぶ こわせるよ！");
+  // Now one knows what it is: this is how one gets the next.
+  await page.evaluate(() => { const { run } = window; for (let i = 0; i < 600 && run.state.rush; i++) run.step(1 / 60, false); });
+  expect(await page.evaluate(() => [window.run.state.rush, window.run.state.need])).toEqual([0, 40]);
+  expect((await hud(page)).words).toBe("星を ためると また できるよ！");
+  await page.evaluate(() => window.run.start("far"));
+  expect(await page.evaluate(() => window.run.state.need)).toBe(25);
+  await skateTo(page, 6);
+  await expect(page.locator("#streak")).not.toHaveClass(/on/);
+});
+
+test("a star that is taken in the very moment of the last bump is kept, too", async ({ page }) => {
+  await openFar(page, { stars: 100 });
+  await skateTo(page, 20);
+  await page.evaluate(() => {
+    const { run } = window, { state } = run, { course } = state, row = Math.floor(state.z);
+    // A star, and a snowball that is upon us in the same moment.
+    state.passed = 0;
+    state.taken.clear();
+    Object.assign(course.stars[0], { lane: state.lane, row, high: false });
+    course.stars.length = 1;
+    course.balls = [{ lane: state.lane, row, side: 1 }];
+    state.balls = [{ x: state.lane, speed: 0.001, gone: false }];
+    Object.assign(state, { z: row + 0.4, x: state.lane, dir: 0, y: 0, down: 0, lives: 1, safe: 0, rush: 0 });
+    run.step(1 / 60, false);
+  });
+  expect(await page.evaluate(() => [window.run.state.over, window.run.state.taken.size])).toEqual([true, 1]);
+  await page.evaluate(() => { for (let i = 0; i < 90; i++) window.run.step(1 / 60, false); });
+  await expect(page.locator("#got b")).toHaveText("1");
+  expect((await savedRun(page)).stars).toBe(101);
+});
+
+test("golden ice grows out of the way from one edge to the other, and breaks into golden pieces", async ({ page }) => {
+  await openFar(page, { stars: 200, level: 2 });
+  await resize(page, [390, 844]);
+  await skateTo(page, 20);
+  /** How much of the picture has the colour of golden ice, in percent; none: without it. */
+  const gold = (none = false) => page.evaluate((none) => {
+    const { run } = window, { state } = run, ice = q("#ice"), kept = state.gold;
+    if (none) state.gold = [];
+    run.scene.draw(state, 100, 0);
+    state.gold = kept;
+    const { data } = ice.getContext("2d").getImageData(0, Math.floor(ice.height * 0.4), ice.width, Math.floor(ice.height * 0.4));
+    let many = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] > 190 && data[i + 1] > 110 && data[i + 1] < 225 && data[i + 2] < 120) many++;
+    return (many * 400) / data.length;
+  }, none);
+  await ignite(page);
+  await page.evaluate(() => { window.run.scene.clear(); window.run.state.course.walls.clear(); });
+  const row = await page.evaluate(() => { for (let i = 0; i < 90 && !window.run.state.gold.length; i++) window.run.step(1 / 60); return window.run.state.gold[0].row; });
+  expect(row).toBeGreaterThan(20);
+  await page.evaluate(() => { const { run } = window; while (run.state.z < run.state.gold[0].row - 3) run.step(1 / 60); });
+  expect(await gold() - await gold(true)).toBeGreaterThan(4);
+  // Through it, and what flies about then is golden, too.
+  await page.evaluate((row) => { const { run } = window; while (run.state.z < row + 0.2) run.step(1 / 60); }, row);
+  expect(await page.evaluate((row) => window.run.state.gold.some((one) => one.row === row), row)).toBe(false);
+  expect(await gold(true)).toBeGreaterThan(0.4);
+  // The last one is by far the largest.
+  await page.evaluate(() => { const { run } = window; while (!run.state.gold[0]?.last) run.step(1 / 60); while (run.state.z < run.state.gold[0].row - 3) run.step(1 / 60); });
+  expect(await gold() - await gold(true)).toBeGreaterThan(9);
+});
+
+test("with the largest of the golden ice everything stands still for a moment, right where it breaks, also where the pictures come slowly", async ({ page }) => {
+  await openFar(page, { stars: 200, level: 2 });
+  await skateTo(page, 20);
+  await ignite(page);
+  const [behind, then] = await page.evaluate(() => {
+    const { run } = window, { state } = run;
+    let row = 0;
+    for (let i = 0; i < 400 && state.rush; i++) {
+      row = state.gold.find((one) => one.last)?.row ?? row;
+      run.step(1 / 20, false);
+    }
+    const { z } = state;
+    run.step(1 / 20, false);
+    return [z + 0.34 - row, state.z - z];
+  });
+  expect(behind).toBeGreaterThanOrEqual(0);
+  expect(behind).toBeLessThan(0.16); // One tick, not all of those that belong to this picture.
+  expect(then).toBe(0);
+});
+
+test("what is said on the way breaks only between its parts, in every window", async ({ page }) => {
+  await openFar(page);
+  const { words, names } = await page.evaluate(async () => {
+    const { TEXT } = await import("/src/game/text.js"), { run } = TEXT, names = ["melon", "soda", "grape", "cola"].map((id) => TEXT.names[id]);
+    const pairs = names.flatMap((one) => names.filter((other) => other !== one).map((other) => run.came([one, other])));
+    return { names: names.length, words: [...pairs, ...names.map((one) => run.came([one])), run.row(140), run.lastLife, run.record, run.faster, run.nearFlag, run.fill, run.dare, run.oncemore, run.smashed(128)] };
+  });
+  expect(names).toBeGreaterThan(3);
+  expect(words.join(), "all of them have a name").not.toContain("undefined");
+  for (const size of SIZES) {
+    await resize(page, size);
+    const broken = await page.evaluate(async (words) => {
+      const { lines } = await import("/src/run/page.js"), streak = q("#streak");
+      return words.filter((said) => {
+        streak.innerHTML = lines(said);
+        const line = parseFloat(getComputedStyle(streak).fontSize) * 1.9;
+        return [...streak.children].some((part) => { const { left, right, height } = part.getBoundingClientRect(); return left < 4 || right > innerWidth - 4 || height > line; }) || streak.getBoundingClientRect().height > line * 2;
+      });
+    }, words);
+    expect(broken, `at ${size}`).toEqual([]);
+  }
+});
+
 const wins = (...ids) => ({ "zurash-game-progress-v1": JSON.stringify({ wins: ids.map((id) => `${id}-0`), practiced: true, crowned: false }) });
 /** The pictures of friends that are fetched from now on. */
 const friendsAsked = (page) => {
@@ -667,6 +1039,27 @@ test("from the fourth level on a beaten rival comes along, and is greeted by nam
   expect((await hud(page)).words).toBe("ソーダが 来た！");
   await goOn(page, 5);
   expect(await page.evaluate(() => window.run.state.friends.length)).toBe(0);
+});
+
+test("the names of two who come along stay within the picture also while the words swell", async ({ page }) => {
+  await openRun(page, { ...wins("soda", "cola"), ...skated({ stars: 5600, level: 6, rushed: true }) });
+  await still(page);
+  await page.locator("#endless").click();
+  await page.waitForFunction(() => window.run.state.course.rush.friends.length === 2);
+  await skateTo(page, 20);
+  await ignite(page);
+  await pause(page, 1.2);
+  expect((await hud(page)).words).toMatch(/^(ソーダと コーラ|コーラと ソーダ)が 来た！$/);
+  for (const size of [[320, 568], [390, 844], [568, 320]]) {
+    await resize(page, size);
+    expect(await page.evaluate(() => {
+      const [swelling] = q("#streak").getAnimations().length ? q("#streak").getAnimations() : (() => { const streak = q("#streak"); streak.classList.remove("on"); void streak.offsetWidth; streak.classList.add("on"); return streak.getAnimations(); })();
+      swelling.pause();
+      swelling.currentTime = 0.6 * swelling.effect.getTiming().duration; // Right then it is largest.
+      const boxes = [...q("#streak").children].map((one) => one.getBoundingClientRect()), edge = parseFloat(getComputedStyle(q("#streak")).webkitTextStrokeWidth) / 2;
+      return Math.min(...boxes.map(({ left }) => left)) >= edge && Math.max(...boxes.map(({ right }) => right)) <= innerWidth - edge;
+    }), `at ${size}`).toBe(true);
+  }
 });
 
 test("below the fourth level nobody comes along, and nothing is fetched for it", async ({ page }) => {
@@ -704,7 +1097,7 @@ test("the end tells how many stars there were and how many the next level asks f
   await endWith(page, 100);
   expect(await grown(page)).toMatchObject({ got: "100", level: "レベル1", to: "1.00", up: false, glad: false });
   await page.evaluate(() => { for (let i = 0; i < 75; i++) window.run.step(1 / 60, false); });
-  expect(await grown(page)).toMatchObject({ level: "レベル2", soon: "つぎのレベルまであと410こ", news: ["レベル2になった！", "「ズラッシュ！」が長くなった！"], to: "0.09", up: true, glad: true });
+  expect(await grown(page)).toMatchObject({ level: "レベル2", soon: "", gain: "", news: ["レベル2になった！", "「ズラッシュ！」が長くなった！"], to: "0.09", up: true, glad: true });
   expect(await savedRun(page)).toMatchObject({ stars: 190, level: 2 });
   expect(await page.evaluate(() => { window.run.start("far"); return window.run.state.course.rush.seconds; })).toBe(6);
   // Told once.
@@ -715,11 +1108,23 @@ test("the end tells how many stars there were and how many the next level asks f
   await page.evaluate(() => window.run.start("far"));
   await endWith(page, 1400);
   await page.evaluate(() => { for (let i = 0; i < 75; i++) window.run.step(1 / 60, false); });
-  expect(await grown(page)).toMatchObject({ level: "レベル4", news: ["レベル4になった！", "まわりの星をすいよせるよ！", "なかまがいっしょに滑るよ！", "対戦で勝つとなかまが来るよ"] });
+  expect(await grown(page)).toMatchObject({ level: "レベル4", news: ["レベル4になった！", "まわりの星をすいよせるよ！", "対戦で勝つとなかまが来るよ"] });
   // At the beginning one can read it too.
   await page.locator('#fin [data-open="start"]').click();
   await expect(page.locator("#endless")).toContainText("レベル4");
 });
+
+for (const [who, said] of [[["soda"], "対戦で勝つとなかまが来るよ"], [["soda", "cola"], "なかまが2人来るよ！"]])
+  test(`a new level promises only as many who come along as there are: ${who.length}`, async ({ page }) => {
+    await openRun(page, { ...wins(...who), ...skated({ stars: 5400, level: 5 }) });
+    await still(page);
+    await page.locator("#endless").click();
+    await endWith(page, 150);
+    await page.evaluate(() => { for (let i = 0; i < 75; i++) window.run.step(1 / 60, false); });
+    expect((await grown(page)).news).toEqual(["レベル6になった！", said]);
+    // What is there no longer leaves no hole.
+    expect(await page.evaluate(() => q("#soon").getClientRects().length)).toBe(0);
+  });
 
 test("the stars of a go that is given up are kept, each of them once", async ({ page }) => {
   await openFar(page, { stars: 100 });
@@ -734,6 +1139,54 @@ test("the stars of a go that is given up are kept, each of them once", async ({ 
   expect((await savedRun(page)).stars).toBe(110); // Those of the roads home have gifts of their own.
 });
 
+const onCard = ["#fin h2", "#metres", "#reach", "#said", "#got", "#level > b", "#level > i", "#soon", "#more"];
+test("the end of the first go ever fits into every window", async ({ page }) => {
+  await openRun(page, { ...calmly, ...skated({ stars: 100 }) });
+  await still(page);
+  await page.locator("#endless").click();
+  await skateTo(page, 166);
+  await ending(page, 20);
+  await expect(page.locator("#here")).toBeVisible();
+  await look(page, ["#fin .card", "#fin > button"]);
+  await look(page, [...onCard, "#here"]);
+});
+test("a new record with a level that brings three things fits into every window", async ({ page }) => {
+  await openRun(page, { ...calmly, ...skated({ stars: 1400, level: 1, flag: 1204, known: ["cup-snow", "cup-ball"] }) });
+  await still(page);
+  await page.locator("#endless").click();
+  await page.evaluate(() => { window.run.state.z = 1267; });
+  await ending(page, 453);
+  await page.evaluate(() => { for (let i = 0; i < 75; i++) window.run.step(1 / 60, false); });
+  await expect(page.locator("#past")).toHaveText(/^\+[67]\dm$/);
+  await look(page, ["#fin .card", "#fin > button"]);
+  await look(page, [...onCard, "#news"]);
+  for (const size of SIZES) { // The flag and what stands behind it stay together.
+    await resize(page, size);
+    expect(await page.evaluate(() => q("#past").getBoundingClientRect().height / parseFloat(getComputedStyle(q("#past")).fontSize)), `at ${size}`).toBeLessThan(1.9);
+  }
+});
+
+test("while the large letters are there the small ones step back, and those stay lit until the last golden ice breaks", async ({ page }) => {
+  await openFar(page, { rushed: true });
+  await skateTo(page, 20);
+  await ignite(page);
+  const small = () => page.evaluate(() => Number(getComputedStyle(q("#rush")).opacity));
+  expect(await small()).toBe(0);
+  await page.evaluate(() => { for (let i = 0; i < 90; i++) window.run.step(1 / 60, false); });
+  expect(await small()).toBe(1);
+  const least = await page.evaluate(() => {
+    const { run } = window, { state } = run;
+    let least = 1;
+    for (let i = 0; i < 900 && state.rush; i++) {
+      run.step(1 / 60, false);
+      if (state.rush) least = Math.min(least, Number(q("#rush").style.getPropertyValue("--full")));
+    }
+    return least;
+  });
+  expect(least).toBeGreaterThanOrEqual(0.08);
+  expect((await word(page)).full).toBeLessThan(0.08);
+});
+
 test("a new level and a new trophy fit into every window together, and in calm nothing moves", async ({ page }) => {
   await openRun(page, { ...calmly, ...skated({ stars: 1400, level: 1, flag: 2499, known: ["cup-snow", "cup-ball"] }) });
   await still(page);
@@ -742,6 +1195,8 @@ test("a new level and a new trophy fit into every window together, and in calm n
   await ignite(page);
   expect(await moving(page, ["#hud *", "#shout", "#streak"])).toEqual([]);
   await look(page, ["#stars", "#lives", "#far span b", "#flag", "#rush", "#menu"]);
+  // Triken does not swing either.
+  expect(Math.abs(await page.evaluate(() => window.run.scene.pose.squash))).toBe(0);
   await goOn(page, 7);
   await page.evaluate(() => { Object.assign(window.run.state, { z: 2502, rush: 0, safe: 0 }); });
   await ending(page, 1234);

@@ -157,6 +157,18 @@ def pieces():
     keep(sheet, "pieces", 88)
 
 
+def golden():
+    """Ice that is made to be broken: the painted ice and its pieces, with the colours of the stars in place of its blues, from dark to light."""
+    steps = np.array([(0, 0xB2, 0x50, 0x0C), (.28, 0xF6, 0x9C, 0x16), (.5, 0xFF, 0xC8, 0x2E), (.7, 0xFF, 0xE6, 0x78), (.9, 0xFF, 0xFA, 0xD6), (1, 0xFF, 0xFF, 0xFF)], np.float32)
+    for name, file in (("block-ice", "block-gold"), ("pieces", "pieces-gold")):
+        picture = np.array(Image.open(OUT / f"{name}.webp").convert("RGBA")).astype(np.float32)
+        light = picture[..., :3] @ np.array((.3, .59, .11), np.float32)
+        dark, bright = np.percentile(light[picture[..., 3] > 40], (2, 98))
+        light = np.clip((light - dark) / (bright - dark), 0, 1)
+        colours = np.dstack([np.interp(light, steps[:, 0], steps[:, i]) for i in (1, 2, 3)])
+        keep(Image.fromarray(np.dstack([colours, picture[..., 3]]).clip(0, 255).astype(np.uint8)), file, 88)
+
+
 def ramp():
     """The ramp as one sees it from behind: ice with arrows of snow, knitted borders like the gate, a roll of snow at its upper edge."""
     wide, high, border = 900, 460, 46
@@ -270,6 +282,7 @@ if __name__ == "__main__":
     home()
     things()
     pieces()
+    golden()
     ramp()
     far()
     others()

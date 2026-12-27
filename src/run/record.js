@@ -7,9 +7,9 @@ import { LEVELS } from "./rush.js";
  * best: the most stars of each road. gifts: those that are won. known: whatever has been put somewhere or been shown once.
  * room: { place: thing }. flag: the farthest metres of the endless road.
  * stars: all that were gathered there, on every go together. level: the one of 「ズラッシュ！」 that has been announced. road: the one to go on with.
- * learnt, ball: how to slide and leap, and what a snowball does.
+ * learnt, ball: how to slide and leap, and what a snowball does. rushed: whether 「ズラッシュ！」 has ever been seen.
  */
-export const blank = () => ({ best: GIFTS.map(() => 0), gifts: new Set(), known: new Set(), room: {}, flag: 0, stars: 0, level: 1, road: 0, learnt: false, ball: false });
+export const blank = () => ({ best: GIFTS.map(() => 0), gifts: new Set(), known: new Set(), room: {}, flag: 0, stars: 0, level: 1, road: 0, learnt: false, ball: false, rushed: false });
 
 const MOST = 1e6;
 const count = (one, most = MOST) => (Number.isInteger(one) && one >= 0 && one <= most ? one : 0);
@@ -17,7 +17,7 @@ const idsIn = (list, all) => new Set((Array.isArray(list) ? list : []).filter((i
 
 /** A record as it was written down, or whatever lies there instead, without anything that cannot be. */
 export function understood(data) {
-  const { best, gifts, known, room, flag, stars, level, road, learnt, ball } = data ?? {};
+  const { best, gifts, known, room, flag, stars, level, road, learnt, ball, rushed } = data ?? {};
   // A trophy that took fewer metres when it was shown has not been seen: it is given, and celebrated, once more.
   const short = TROPHIES.filter(({ far }) => far > count(flag)).map(({ id }) => id);
   return {
@@ -31,6 +31,7 @@ export function understood(data) {
     road: count(road, GIFTS.length - 1),
     learnt: learnt === true,
     ball: ball === true,
+    rushed: rushed === true || (rushed === undefined && count(stars) >= LEVELS[1].stars), // Before this was written down nobody got there without it.
   };
 }
 export const written = (record) => JSON.stringify({ ...record, gifts: [...record.gifts], known: [...record.known] });
@@ -47,4 +48,5 @@ export const joined = (one, later) => ({
   road: later.road,
   learnt: one.learnt || later.learnt,
   ball: one.ball || later.ball,
+  rushed: one.rushed || later.rushed,
 });

@@ -216,7 +216,7 @@ export function wander(course, { off, lost = 0 }, random, tell = () => {}) {
       astray = 0;
       ask(run, Math.sign(there - run.lane));
     }
-    tick(run, (name) => tell(name, run));
+    tick(run, (name, more) => tell(name, run, more));
   }
   return run;
 }
