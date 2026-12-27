@@ -1,6 +1,6 @@
 // What the browser tests need on the way home and in Triken's room: records of what somebody has won, and hands for a
 // screen that has a tree of its own. In the page, q() and qq() find things in there.
-import { open } from "./game-page.js";
+import { expect, open } from "./game-page.js";
 
 export const RUN = "zurash-game-run-v1";
 /** The record of somebody who knows how to slide, with whatever else is said here. */
@@ -28,6 +28,19 @@ export async function openRoom(page, storage = {}) {
   await title(page, storage);
   await page.locator("#roomButton").click();
   await page.locator("#room").waitFor();
+}
+/**
+ * Says thank you for what has just been unwrapped. In the first moment a tap is taken for one that was still meant for the screen
+ * before, and in WebKit the button can be there in full from the first picture on: like a person, one taps again if nothing happens.
+ */
+export async function thank(page, tap = () => page.locator("#thanks").click()) {
+  const shown = () => page.evaluate(() => (q("#gift").hidden ? null : q("#gift b").textContent)), name = await shown();
+  expect(name).toBeTruthy();
+  await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
+  await expect(async () => {
+    if ((await shown()) === name) await tap();
+    expect(await shown()).not.toBe(name);
+  }).toPass({ timeout: 10000 });
 }
 /** From now on nothing is painted, and time only passes when a test says so. */
 export const still = (page) => page.evaluate(() => {

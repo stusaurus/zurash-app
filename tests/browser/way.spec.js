@@ -4,7 +4,7 @@ import { EVERY_SIZE, expect, farAway, fits, resize, test, titleShown } from "./g
 import { TEXT } from "../../src/game/text.js";
 import { SETS } from "../../src/game/company.js";
 import { together, visit } from "./friends-page.js";
-import { MORE_SIZES, lies, openRoom, openRun, savedRun, skated, still, title } from "./run-page.js";
+import { MORE_SIZES, lies, openRoom, openRun, savedRun, skated, still, thank, title } from "./run-page.js";
 import { calmly, finished, record } from "./stage-page.js";
 
 const plain = (words) => words.replace(/[|\u200b]/g, "");
@@ -204,8 +204,7 @@ test("trophies that are won are shown one after the other, then they stand on th
   for (const [name, why] of [["雪のトロフィー", ROOM.done.far(300)], ["雪玉のトロフィー", ROOM.done.far(1000)], ["ライバルのトロフィー", ROOM.done.rivals]]) {
     await expect(page.locator("#gift b")).toHaveText(name);
     await expect(page.locator("#gift small")).toHaveText(why);
-    await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
-    await page.locator("#thanks").click();
+    await thank(page);
   }
   await expect(page.locator("#gift")).toBeHidden();
   await wall(page, 1);
@@ -246,8 +245,7 @@ test("whoever gets far enough on the endless road is given the trophy there", as
   });
   await expect(page.locator("#gift b")).toHaveText("雪のトロフィー");
   await expect(page.locator("#fin")).toBeHidden();
-  await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
-  await page.locator("#thanks").click();
+  await thank(page);
   await expect(page.locator("#fin")).toBeVisible();
   await page.locator("#cups").click();
   await wall(page, 1);
@@ -452,8 +450,7 @@ test("the prize-giving and the finished house lead to their trophies, and from t
   await page.locator("#playButton").click();
   await page.locator("#endingRoom").click();
   await expect(page.locator("#gift b")).toHaveText("ライバルのトロフィー");
-  await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
-  await page.locator("#thanks").click();
+  await thank(page);
   await wall(page, 1);
   await page.locator("#back").click();
   await titleShown(page);
@@ -484,9 +481,8 @@ test("both walls, a large photo and the menu fit every window", async ({ page })
   await openRoom(page, { ...calmly, ...together(4, all), ...record(finished()), ...skated({
     gifts: ["wreath", "globe", "music"], flag: 9999, known: ["cup-snow", "cup-ball", "cup-skates", "cup-friends", "cup-house", ...SETS.map((set) => `photo-${set}`)], room: { "frame-3": "photo-all", "frame-1": "photo-blue" },
   }) });
-  await expect(page.locator("#thanks")).toBeVisible();
-  await page.waitForTimeout(300); // A tap that comes sooner is taken for one that was still meant for the way.
-  await page.locator("#thanks").click();
+  await expect(page.locator("#gift")).toBeVisible();
+  await thank(page);
   await expect(page.locator("#gift")).toBeHidden();
   const parts = ["#room h2", "#room header p", "#back", "#room .say p", "#room .say button", "#room .turn", ".wall .spot", ".wall .own", ".box button"];
   for (const nth of [1, 0]) {

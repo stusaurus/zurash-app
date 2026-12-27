@@ -1,7 +1,7 @@
 // The way home on skates: what happens on the ice, what is won there, and Triken's room with the fire, where it is put up.
 // How the rest of the game leads there and back is in way.spec.js.
 import { EVERY_SIZE, expect, resize, test, titleShown } from "./game-page.js";
-import { MORE_SIZES, lies, openRoom as roomShown, openRun, savedRun, skated, still } from "./run-page.js";
+import { MORE_SIZES, lies, openRoom as roomShown, openRun, savedRun, skated, still, thank } from "./run-page.js";
 import { calmly } from "./stage-page.js";
 
 const SIZES = [...EVERY_SIZE, ...MORE_SIZES, [568, 320]];
@@ -126,9 +126,8 @@ test("a gift is unwrapped once and is there for good; without enough stars there
   for (const name of ["けいとのリース", "ゆきのランタン"]) {
     await expect(page.locator("#gift b")).toHaveText(name);
     await expect.poll(() => page.locator("#gift .thing").evaluate((picture) => picture.complete && picture.naturalWidth)).toBe(320);
-    await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
     await expect(page.locator("#end")).toBeHidden();
-    await page.locator("#thanks").click();
+    await thank(page);
   }
   await expect(page.locator("#gift")).toBeHidden();
   expect(await page.evaluate(() => window.early)).toBe(2);
@@ -152,8 +151,7 @@ test("a gift is unwrapped once and is there for good; without enough stars there
   await expect(page.locator("#gift")).toBeHidden();
   await comeHome(page, 0, 126);
   await expect(page.locator("#gift b")).toHaveText("スノードーム");
-  await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
-  await page.keyboard.press("Enter");
+  await thank(page, () => page.keyboard.press("Enter"));
   await expect(page.locator("#told")).toHaveText("ぜんぶ取れた！");
   // From the card into the room, and back to it.
   await page.locator("#show").click();
@@ -328,7 +326,7 @@ test("the gift and the card fit into every window, and nothing jumps where less 
   await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
   await look(page, ["#gift .box", "#gift p", "#gift button"]);
   expect(await moving(page, ["#gift", "#gift *"])).toEqual([]);
-  await page.locator("#thanks").click();
+  await thank(page);
   await expect(page.locator("#end")).toBeVisible();
   await look(page, ["#end .card", "#end > button"]);
   await look(page, ["#end .gifts li", "#told", "#end button"]);
@@ -747,8 +745,8 @@ test("a new level and a new trophy fit into every window together, and in calm n
   await goOn(page, 7);
   await page.evaluate(() => { Object.assign(window.run.state, { z: 2502, rush: 0, safe: 0 }); });
   await ending(page, 1234);
-  await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
-  await page.locator("#thanks").click();
+  await expect(page.locator("#gift")).toBeVisible();
+  await thank(page);
   await expect(page.locator("#fin")).toBeVisible();
   await page.evaluate(() => { for (let i = 0; i < 75; i++) window.run.step(1 / 60, false); });
   await expect(page.locator("#cups")).toBeVisible();
