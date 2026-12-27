@@ -350,13 +350,14 @@ const openFar = async (page, more = {}) => {
   await still(page);
   await page.locator("#endless").click();
 };
-/** Triken skates on to this place, with nothing in the way. */
+/** Triken skates on to this place, with nothing in the way. Where the stars lie is chance: enough of them would begin a rush, which breaks what a test puts there. */
 const skateTo = (page, z) => page.evaluate((z) => {
   const { run } = window, { state } = run;
   for (let i = 0; i < 4000 && state.z < z; i++) {
     state.course.walls.clear();
     state.course.fences.clear();
     state.course.balls.length = state.balls.length = 0;
+    state.gauge = 0;
     run.step(1 / 60, false);
   }
 }, z);
