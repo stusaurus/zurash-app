@@ -584,14 +584,14 @@ test("there are nine gifts, six trophies and five photos, all of them different"
 test("each trophy is won in its own way: by the metres of the endless road, by all rivals, all photos, the whole house", () => {
   const has = (more) => [...owned(won(more))];
   assert.deepEqual(has(), []);
-  assert.deepEqual([299, 300, 699, 700, 1499, 1500].map((flag) => has({ flag }).join()), ["", "cup-snow", "cup-snow", "cup-snow,cup-ball", "cup-snow,cup-ball", "cup-snow,cup-ball,cup-star"]);
+  assert.deepEqual([299, 300, 999, 1000, 2499, 2500].map((flag) => has({ flag }).join()), ["", "cup-snow", "cup-snow", "cup-snow,cup-ball", "cup-snow,cup-ball", "cup-snow,cup-ball,cup-star"]);
   assert.deepEqual(has({ rivals: true }), ["cup-skates"]);
   assert.deepEqual(has({ house: true }), ["cup-house"]);
   assert.deepEqual(has({ photos: ["orange", "all"] }), ["photo-orange", "photo-all"]);
   assert.deepEqual(has({ photos: ["orange", "blue", "purple", "black", "all"] }), ["cup-friends", "photo-orange", "photo-blue", "photo-purple", "photo-black", "photo-all"]);
   // All three gifts of a road bring no trophy any more.
   assert.deepEqual(has({ gifts: new Set(["wreath", "lantern", "globe"]) }), ["wreath", "lantern", "globe"]);
-  assert.equal(owned(won({ flag: 1500, rivals: true, house: true, photos: ["orange", "blue", "purple", "black", "all"], gifts: new Set(GIFTS.flat().map(({ id }) => id)) })).size, 20);
+  assert.equal(owned(won({ flag: 2500, rivals: true, house: true, photos: ["orange", "blue", "purple", "black", "all"], gifts: new Set(GIFTS.flat().map(({ id }) => id)) })).size, 20);
 });
 
 test("only the photos that are won are fetched; before all others there is ice", () => {
@@ -603,7 +603,7 @@ test("only the photos that are won are fetched; before all others there is ice",
 });
 
 test("what has been won waits until it has been put somewhere once; a trophy waits only to be shown", () => {
-  const has = owned(won({ gifts: new Set(["globe", "bell"]), flag: 700, photos: ["blue"] }));
+  const has = owned(won({ gifts: new Set(["globe", "bell"]), flag: 1000, photos: ["blue"] }));
   assert.deepEqual(waiting(blank(), has), ["globe", "bell", "photo-blue"]);
   assert.deepEqual(unseen(blank(), has), ["cup-snow", "cup-ball"]);
   const record = { ...blank(), known: new Set(["globe", "cup-snow"]), room: { "hook-1": "bell" } };
@@ -682,6 +682,16 @@ test("the record comes back as it was written", () => {
   const record = { ...blank(), best: [140, 0, 77], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow", "photo-all"]), room: { "fire-1": "globe", "frame-3": "photo-all" }, flag: 623, stars: 1284, level: 3, road: 2, learnt: true, ball: true };
   assert.deepEqual(understood(JSON.parse(written(record))), record);
   assert.deepEqual(understood(JSON.parse(written(blank()))), blank());
+});
+
+test("a trophy that was given for less than it takes now is forgotten, so that it is given anew", () => {
+  const all = ["globe", "cup-snow", "cup-ball", "cup-star", "cup-skates", "photo-all"], seen = (flag) => [...understood({ flag, known: all }).known];
+  assert.deepEqual(seen(1635), all.filter((id) => id !== "cup-star"));
+  assert.deepEqual(seen(2500), all);
+  assert.deepEqual(seen(0), ["globe", "cup-skates", "photo-all"]);
+  // Farther than ever before, and there it is again.
+  const has = owned(won({ flag: 2500 }));
+  assert.deepEqual(unseen({ ...understood({ flag: 1635, known: all }), flag: 2500 }, has), ["cup-star"]);
 });
 
 test("whatever lies there instead of a record does no harm", () => {

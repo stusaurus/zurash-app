@@ -198,10 +198,10 @@ test("what is erased is gone on the way home and in the room, too", async ({ pag
 // ---- Trophies -----------------------------------------------------------------------------------------------------------
 
 test("trophies that are won are shown one after the other, then they stand on their shelf", async ({ page }) => {
-  await title(page, { ...crowned(), ...skated({ flag: 720 }) });
+  await title(page, { ...crowned(), ...skated({ flag: 1020 }) });
   await expect(page.locator("#roomButton")).toHaveClass(/\bnews\b/);
   await page.locator("#roomButton").click();
-  for (const [name, why] of [["雪のトロフィー", ROOM.done.far(300)], ["雪玉のトロフィー", ROOM.done.far(700)], ["ライバルのトロフィー", ROOM.done.rivals]]) {
+  for (const [name, why] of [["雪のトロフィー", ROOM.done.far(300)], ["雪玉のトロフィー", ROOM.done.far(1000)], ["ライバルのトロフィー", ROOM.done.rivals]]) {
     await expect(page.locator("#gift b")).toHaveText(name);
     await expect(page.locator("#gift small")).toHaveText(why);
     await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
@@ -219,6 +219,17 @@ test("trophies that are won are shown one after the other, then they stand on th
   await expect(page.locator("#room")).toBeVisible();
   await expect(page.locator("#gift")).toBeHidden();
   await expect(own(page, "cup-snow")).toHaveAttribute("aria-label", /雪のトロフィー/);
+});
+
+test("whoever has the star from the time when it took less sees it as not won yet, and keeps the others", async ({ page }) => {
+  await openRoom(page, skated({ flag: 1635, known: ["cup-snow", "cup-ball", "cup-star"], room: { "fire-1": "cup-star" } }));
+  await expect(page.locator("#gift")).toBeHidden();
+  await expect(page.locator('.wall[data-wall="0"] .spot .thing')).toHaveCount(0);
+  await page.locator('.wall[data-wall="0"] .turn').click();
+  await wall(page, 1);
+  await expect(page.locator(".own .thing:not(.not)")).toHaveCount(2);
+  await own(page, "cup-star").click();
+  await expect(say(page)).toHaveText(plain(ROOM.how.far(2500, 1635)));
 });
 
 test("whoever gets far enough on the endless road is given the trophy there", async ({ page }) => {
@@ -251,7 +262,7 @@ test("what is not won yet stands there as a shadow, says how it is won, and lead
   await page.locator('.wall[data-wall="0"] .turn').click();
   await wall(page, 1);
   await expect(page.locator(".own .thing.not")).toHaveCount(6);
-  await expect(page.locator(".own b")).toHaveText(["300m", "700m", "1500m", "全員に勝つ", "写真5枚", "家の完成"]);
+  await expect(page.locator(".own b")).toHaveText(["300m", "1000m", "2500m", "全員に勝つ", "写真5枚", "家の完成"]);
   // What a photo shows stays a surprise, as with the friends: there is ice before it.
   const seen = () => page.evaluate(() => qq("#room .box .photo img").map((picture) => picture.getAttribute("src").split("/").pop()));
   expect(await seen()).toEqual(["photo-orange.webp", ...Array(4).fill("photo-ice.webp")]);
@@ -270,7 +281,7 @@ test("what is not won yet stands there as a shadow, says how it is won, and lead
     await page.locator('.wall[data-wall="0"] .turn').click();
   }
   await own(page, "cup-ball").click();
-  await expect(say(page)).toHaveText(plain(ROOM.how.far(700, 120)));
+  await expect(say(page)).toHaveText(plain(ROOM.how.far(1000, 120)));
   await go.click();
   expect(await page.evaluate(() => [window.run.screen, Number.isFinite(window.run.state.course.length)])).toEqual(["run", false]);
 });

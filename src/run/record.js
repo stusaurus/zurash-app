@@ -1,6 +1,6 @@
 // What is remembered of the run and of Triken's room: what is kept of it, and how two tabs that both know something of it agree.
 import { GIFTS } from "./gifts.js";
-import { THINGS, tidy } from "./room.js";
+import { THINGS, TROPHIES, tidy } from "./room.js";
 import { LEVELS } from "./rush.js";
 
 /**
@@ -18,10 +18,12 @@ const idsIn = (list, all) => new Set((Array.isArray(list) ? list : []).filter((i
 /** A record as it was written down, or whatever lies there instead, without anything that cannot be. */
 export function understood(data) {
   const { best, gifts, known, room, flag, stars, level, road, learnt, ball } = data ?? {};
+  // A trophy that took fewer metres when it was shown has not been seen: it is given, and celebrated, once more.
+  const short = TROPHIES.filter(({ far }) => far > count(flag)).map(({ id }) => id);
   return {
     best: GIFTS.map((_, i) => count(best?.[i])),
     gifts: idsIn(gifts, GIFTS.flat()),
-    known: idsIn(known, THINGS),
+    known: idsIn(known, THINGS.filter(({ id }) => !short.includes(id))),
     room: tidy(room, new Set(THINGS.map(({ id }) => id))),
     flag: count(flag),
     stars: count(stars),

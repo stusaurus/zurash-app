@@ -737,7 +737,7 @@ test("the stars of a go that is given up are kept, each of them once", async ({ 
 });
 
 test("a new level and a new trophy fit into every window together, and in calm nothing moves", async ({ page }) => {
-  await openRun(page, { ...calmly, ...skated({ stars: 1400, level: 1, flag: 1499, known: ["cup-snow", "cup-ball"] }) });
+  await openRun(page, { ...calmly, ...skated({ stars: 1400, level: 1, flag: 2499, known: ["cup-snow", "cup-ball"] }) });
   await still(page);
   await page.locator("#endless").click();
   await skateTo(page, 20);
@@ -745,7 +745,7 @@ test("a new level and a new trophy fit into every window together, and in calm n
   expect(await moving(page, ["#hud *", "#shout", "#streak"])).toEqual([]);
   await look(page, ["#stars", "#lives", "#far span b", "#flag", "#rush", "#menu"]);
   await goOn(page, 7);
-  await page.evaluate(() => { Object.assign(window.run.state, { z: 1502, rush: 0, safe: 0 }); });
+  await page.evaluate(() => { Object.assign(window.run.state, { z: 2502, rush: 0, safe: 0 }); });
   await ending(page, 1234);
   await expect(page.locator("#thanks")).toHaveCSS("opacity", "1");
   await page.locator("#thanks").click();

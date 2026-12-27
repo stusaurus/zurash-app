@@ -27,8 +27,8 @@ const FEET = {
 /** far: so many metres on the endless road. from: what else brings it. What one must have done there is said in text.js. */
 export const TROPHIES = [
   { id: "cup-snow", name: "雪のトロフィー", far: 300 },
-  { id: "cup-ball", name: "雪玉のトロフィー", far: 700 },
-  { id: "cup-star", name: "星のトロフィー", far: 1500 },
+  { id: "cup-ball", name: "雪玉のトロフィー", far: 1000 },
+  { id: "cup-star", name: "星のトロフィー", far: 2500 },
   { id: "cup-skates", name: "ライバルのトロフィー", from: "rivals" },
   { id: "cup-friends", name: "なかまのトロフィー", from: "friends" },
   { id: "cup-house", name: "家のトロフィー", from: "house" },
