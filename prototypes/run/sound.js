@@ -84,6 +84,29 @@ export const RECIPES = {
     // The pieces come down one after the other.
     [0.16, 0.25, 0.31, 0.42, 0.5].forEach((d, i) => bell(c, out, t + d, 2100 + ((i * 737) % 1500), 0.1 - i * 0.014, 0.14));
   },
+  /** Something is picked up. */
+  pick(c, out, t) {
+    tone(c, out, t, { from: 420, to: 640, glide: 0.06, type: "triangle", peak: 0.42, attack: 0.004, hold: 0.02, fall: 0.1 });
+    bell(c, out, t + 0.02, hertz(24), 0.1, 0.18);
+  },
+  /** Put down on wood. */
+  put(c, out, t) {
+    tone(c, out, t, { from: 260, to: 118, glide: 0.05, type: "triangle", peak: 0.6, attack: 0.002, fall: 0.12 });
+    tone(c, out, t, { from: 840, to: 520, glide: 0.03, peak: 0.16, attack: 0.001, fall: 0.05 });
+    hiss(c, out, t, { filter: "lowpass", sweep: [1500, 500], peak: 0.24, attack: 0.002, fall: 0.06 });
+    [7, 12, 19].forEach((note, i) => bell(c, out, t + 0.1 + i * 0.07, hertz(note + 12), 0.1, 0.5));
+  },
+  /** On a hook: a little metal, and it swings. */
+  hang(c, out, t) {
+    [2350, 3140].forEach((hz, i) => bell(c, out, t + i * 0.045, hz, 0.1, 0.12));
+    hiss(c, out, t + 0.04, { sweep: [900, 1700, 800], q: 0.9, attack: 0.05, fall: 0.2, peak: 0.12 });
+    [7, 12, 19].forEach((note, i) => bell(c, out, t + 0.14 + i * 0.07, hertz(note + 12), 0.1, 0.5));
+  },
+  /** All three of a road: the trophy. */
+  trophy(c, out, t) {
+    [[0, 0], [0.13, 4], [0.26, 7], [0.42, 12]].forEach(([d, note], i) => [0, 7].forEach((more) => tone(c, out, t + d, { from: hertz(note + more), type: "triangle", peak: 0.2, attack: 0.012, hold: i === 3 ? 0.4 : 0.06, fall: i === 3 ? 0.7 : 0.12 })));
+    [12, 16, 19, 24, 28].forEach((note, i) => bell(c, out, t + 0.46 + i * 0.075, hertz(note + 12), 0.13, 0.7));
+  },
   /** Stars hop away over the ice. */
   scatter(c, out, t) {
     [19, 16, 12, 14, 9, 7, 4, 2, 0].forEach((note, i) => bell(c, out, t + 0.03 + i * 0.062 + (i % 3) * 0.012, hertz(note + 12), 0.2 - i * 0.017, 0.24));

@@ -1,6 +1,8 @@
 // The way home: a try. Nothing of the finished game leads here, and nothing here changes it.
 import { ROADS, build } from "./course.js";
 import { GIFTS, goalOf, needs, pictureOf, reached } from "./gifts.js";
+import { createRoom } from "./room-view.js";
+import { THINGS, owned as had, pictureFor } from "./room.js";
 import { createScene, openPictures } from "./scene.js";
 import { FLIGHT, PULL, RAMP, TICK, ask, begin, starsOf, tick, wallAt } from "./skate.js";
 import { createSound } from "./sound.js";
@@ -8,7 +10,8 @@ import { createSound } from "./sound.js";
 const $ = (id) => document.getElementById(id);
 const KEEP = "zurash-run-try-v1";
 const kept = (() => { try { return JSON.parse(localStorage.getItem(KEEP)) ?? {}; } catch { return {}; } })();
-const state = { road: 0, best: {}, gifts: {}, sound: true, learnt: false, ball: false, ...kept };
+const state = { road: 0, best: {}, gifts: {}, sound: true, learnt: false, ball: false, room: {}, ...kept };
+state.waiting ??= [...had(state.gifts)].filter((id) => !Object.values(state.room).includes(id)); // Won, and not put anywhere yet.
 const keep = () => { try { localStorage.setItem(KEEP, JSON.stringify(state)); } catch { /* A try can do without. */ } };
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -209,7 +212,8 @@ function set(road) {
 function start(road = state.road) {
   set(road);
   clearTimeout(soon);
-  $("start").hidden = $("end").hidden = $("shelf").hidden = $("gift").hidden = true;
+  $("start").hidden = $("end").hidden = $("gift").hidden = true;
+  room.close();
   fingers.clear();
   go("run");
   document.activeElement?.blur();
@@ -225,17 +229,21 @@ function arrive() {
   state.best[state.road] = Math.max(best, got);
   const fresh = giftsOf(state.road).filter((_, i) => i < reached(got, all) && !before[i]);
   for (const { id } of fresh) state.gifts[id] = true;
+  const trophies = fresh.length && owned(state.road).every(Boolean) ? THINGS.filter((one) => one.trophy && one.road === state.road) : [];
+  state.waiting.push(...[...fresh, ...trophies].map(({ id }) => id));
   keep();
-  soon = setTimeout(() => { go("end"); present(fresh, () => tally(got, all, best, fresh)); }, 1500);
+  soon = setTimeout(() => { go("end"); present([...fresh, ...trophies], () => tally(got, all, best, fresh)); }, 1500);
 }
-/** One after the other the new gifts are unwrapped. */
+/** One after the other the new gifts are unwrapped. A trophy comes without a box. */
 function present([gift, ...more], done) {
   if (!gift) { $("gift").hidden = true; return done(); }
   $("gift").hidden = false;
-  $("gift").querySelector(".thing").src = pictureOf(gift);
+  $("gift").classList.toggle("trophy", !!gift.trophy);
+  $("gift").querySelector("small").textContent = gift.trophy ? "3つ そろった！" : "おみやげを もらった！";
+  $("gift").querySelector(".thing").src = pictureFor(gift);
   $("gift").querySelector("b").textContent = gift.name;
   again($("gift"), "open");
-  sound.play("gift");
+  sound.play(gift.trophy ? "trophy" : "gift");
   const since = performance.now();
   $("thanks").onclick = () => {
     if (performance.now() - since < (calm ? 250 : 900)) return; // A tap that was still meant for the way.
@@ -244,9 +252,9 @@ function present([gift, ...more], done) {
   };
   $("thanks").focus({ preventScroll: true });
 }
-const slot = (gift, need, has, extra = "") => `<li class="${has ? "has" : "not"} ${extra}"><img src="${pictureOf(gift)}" alt="${gift.name}${has ? "" : "（まだ）"}">${
+const slot = (gift, need, has, extra) => `<li class="${has ? "has" : "not"} ${extra}"><img src="${pictureOf(gift)}" alt="${gift.name}${has ? "" : "（まだ）"}">${
   has ? "<b>✓</b>" : `<b><img src="./art/star.webp" alt="ほし">${need}</b>`}</li>`;
-const shelfOf = (road, extra = () => "") => {
+const giftsHere = (road, extra) => {
   const has = owned(road), all = needs(roadOf(road).stars.length);
   return giftsOf(road).map((gift, i) => slot(gift, all[i], has[i], extra(gift))).join("");
 };
@@ -254,36 +262,36 @@ function tally(got, all, best, fresh) {
   const goal = goalOf(got, all, owned(state.road)), name = goal && giftsOf(state.road)[goal.nth].name;
   $("count").querySelector("b").textContent = got;
   $("count").querySelector("small").textContent = `／${all}`;
-  $("won").innerHTML = shelfOf(state.road, (gift) => (fresh.includes(gift) ? "new" : ""));
+  $("won").innerHTML = giftsHere(state.road, (gift) => (fresh.includes(gift) ? "new" : ""));
   $("told").textContent = !goal ? (got === all ? "ぜんぶ取れた！" : got > best ? "新記録！" : `いちばんは ${best}こ`)
     : goal.left <= 15 ? `おしい！ あと${goal.left}こで|${name}` : `あと${goal.left}こで|${name}`;
   $("told").innerHTML = $("told").textContent.split("|").map((part) => `<span>${part}</span>`).join(" ");
-  // What there is still to win here comes first.
-  $("again").classList.toggle("ice", !goal);
-  $("next").classList.toggle("ice", !!goal);
-  $("end").classList.toggle("more", !!goal);
+  offer(!!goal);
   $("end").hidden = false;
 }
-
-// ---- The shelf --------------------------------------------------------------------------------------------------
-
-let under = "start";
-function openShelf() {
-  under = $("end").hidden ? "start" : "end";
-  const all = GIFTS.flat();
-  $("shelf").querySelector("header p").textContent = `${all.filter(({ id }) => state.gifts[id]).length}／${all.length}`;
-  $("shelf").querySelector("ol").innerHTML = GIFTS.map((_, road) =>
-    `<li><h3>${road + 1}本目の道</h3><ul class="gifts">${shelfOf(road)}</ul><button class="btn ice" data-road="${road}" type="button" aria-label="${road + 1}本目の道を すべる">すべる</button></li>`).join("");
-  $("start").hidden = $("end").hidden = true;
-  $("shelf").hidden = false;
-  sound.play("button");
+/** What was won comes first, then what there is still to win here. */
+function offer(goal = $("end").classList.contains("more")) {
+  const won = state.waiting.length > 0;
+  $("show").classList.toggle("ice", !won);
+  $("show").textContent = won ? "へやに かざる" : "トリケンのへや";
+  $("again").classList.toggle("ice", won || !goal);
+  $("next").classList.toggle("ice", won || goal);
+  $("end").classList.toggle("more", goal);
+  $("end").classList.toggle("won", won);
 }
-for (const button of document.querySelectorAll('[data-open="shelf"]')) button.onclick = openShelf;
-$("back").onclick = () => { $("shelf").hidden = true; $(under).hidden = false; sound.play("button"); };
-$("shelf").addEventListener("click", (event) => {
-  const road = event.target.closest("[data-road]")?.dataset.road;
-  if (road) start(Number(road));
-});
+
+// ---- Triken's room -----------------------------------------------------------------------------------------------
+
+const room = createRoom({ root: $("room"), state, keep, sound, calm, starsOf: (road) => roadOf(road).stars.length, start: (road) => start(road) });
+for (const button of document.querySelectorAll('[data-open="room"]')) button.onclick = () => {
+  const from = $("end").hidden ? "start" : "end";
+  $(from).hidden = true;
+  sound.play("button");
+  room.open(() => {
+    if (from === "end") offer();
+    $(from).hidden = false;
+  });
+};
 $("go").onclick = () => start();
 $("again").onclick = () => start();
 $("next").onclick = () => start(state.road + 1);
@@ -353,7 +361,7 @@ function step(dt, seen = true) {
     $("way").style.setProperty("--done", Math.min(1, run.z / run.course.length).toFixed(4));
   } else idle(dt);
   scene.mark(run);
-  if (seen) scene.draw(run, clock, dt * (screen === "run" ? Math.max(slow, 0.15) : 1));
+  if (seen && $("room").hidden) scene.draw(run, clock, dt * (screen === "run" ? Math.max(slow, 0.15) : 1));
 }
 /** Where the pictures come too slowly for a while, they are painted less finely: but only if that helps. */
 let pace = 1 / 60, seen = 0, coarser = null;

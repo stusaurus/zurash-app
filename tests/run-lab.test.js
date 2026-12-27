@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { ROADS, build } from "../prototypes/run/course.js";
 import { GIFTS, goalOf, needs, reached, pictureOf } from "../prototypes/run/gifts.js";
+import { SAFE, SIZE, SPOTS, THINGS, away, owned, pictureFor, put, tidy, whereIs } from "../prototypes/run/room.js";
 import { BALL, LANES, ask, begin, flightAt, starsOf, tick } from "../prototypes/run/skate.js";
 import { comfortable, holds, perfect, somebody } from "../prototypes/run/tune.mjs";
 
@@ -266,14 +267,66 @@ test("every road is quicker than the one before, and the harder ones have snowba
   }
 });
 
+test("a trophy is there for whoever has all three gifts of a road, also for gifts won long ago", () => {
+  assert.equal(THINGS.length, GIFTS.flat().length + 3);
+  assert.equal(new Set(THINGS.map(({ id }) => id)).size, THINGS.length);
+  const [first, second, third] = GIFTS[1].map(({ id }) => id), { id: trophy } = THINGS.find((one) => one.trophy && one.road === 1);
+  assert.deepEqual([...owned({ [first]: true, [second]: true })], [first, second]);
+  assert.deepEqual([...owned({ [first]: true, [second]: true, [third]: true })], [first, second, third, trophy]);
+  assert.deepEqual([...owned({})], []);
+});
+
+test("in the room there is a place for everything, large enough for a finger, and in sight in every window", () => {
+  for (const kind of ["hang", "stand"]) assert.ok(SPOTS.filter((spot) => spot.kind === kind).length >= THINGS.filter((thing) => thing.kind === kind).length, kind);
+  const finger = (44 / 320) * SIZE.wide; // On the narrowest screen.
+  SPOTS.forEach((one, i) => {
+    const top = one.kind === "hang" ? one.y : one.y - one.size;
+    assert.ok(one.size >= finger, one.id);
+    assert.ok(top >= SAFE.top && top + one.size <= SAFE.top + SAFE.side, `${one.id} up and down`);
+    assert.ok(one.x - one.size / 2 >= 0 && one.x + one.size / 2 <= SIZE.wide, `${one.id} to the sides`);
+    for (const other of SPOTS.slice(i + 1)) {
+      const theirs = other.kind === "hang" ? other.y : other.y - other.size;
+      const over = [Math.min(one.x + one.size / 2, other.x + other.size / 2) - Math.max(one.x - one.size / 2, other.x - other.size / 2),
+        Math.min(top + one.size, theirs + other.size) - Math.max(top, theirs)];
+      assert.ok(Math.min(...over) <= 0, `${one.id} and ${other.id} are in each other's way`);
+    }
+  });
+});
+
+test("what is put somewhere stays there, hangs or stands as it should, and two can change places", () => {
+  const hooks = SPOTS.filter(({ kind }) => kind === "hang").map(({ id }) => id), boards = SPOTS.filter(({ kind }) => kind === "stand").map(({ id }) => id);
+  let room = put({}, "globe", boards[0]);
+  assert.deepEqual(room, { [boards[0]]: "globe" });
+  assert.equal(whereIs(room, "globe"), boards[0]);
+  assert.equal(whereIs(room, "music"), null);
+  // A bell does not stand, and a globe does not hang.
+  assert.equal(put(room, "bell", boards[1]), room);
+  assert.equal(put(room, "globe", hooks[0]), room);
+  room = put(put(room, "bell", hooks[1]), "music", boards[1]);
+  // Onto a place that is taken: the two change places.
+  assert.deepEqual(put(room, "music", boards[0]), { [boards[0]]: "music", [boards[1]]: "globe", [hooks[1]]: "bell" });
+  // From the box onto a place that is taken: the other one goes into the box.
+  assert.deepEqual(put(room, "tree", boards[0]), { [boards[0]]: "tree", [boards[1]]: "music", [hooks[1]]: "bell" });
+  assert.deepEqual(away(room, "bell"), { [boards[0]]: "globe", [boards[1]]: "music" });
+  assert.equal(put(room, "globe", boards[0]), room);
+});
+
+test("a room that was kept is looked through: only what one has, only where it can be, and nothing twice", () => {
+  const [hook] = SPOTS.filter(({ kind }) => kind === "hang"), [board, next, more] = SPOTS.filter(({ kind }) => kind === "stand");
+  const kept = { [board.id]: "globe", [next.id]: "globe", [hook.id]: "music", nowhere: "music", [more.id]: "statue" };
+  assert.deepEqual(tidy(kept, new Set(["globe", "music"])), { [board.id]: "globe" });
+  for (const broken of [null, undefined, 7, "x", []]) assert.deepEqual(tidy(broken, new Set(["globe"])), {});
+});
+
 test("the page has a font for all its words, all its files, and stays out of the game and of what is published", () => {
   const more = [...file("prototypes/run/run.css").match(/unicode-range: ([^;]+)/)[1].matchAll(/U\+(\w+)/g)].map(([, code]) => String.fromCodePoint(parseInt(code, 16)));
   const font = new Set([...file("assets/game/zurash-rounded-characters.txt"), ...more]);
-  const words = file("prototypes/run/index.html").replace(/<!--.*?-->|<[^>]+>/gs, "") + [...(file("prototypes/run/main.js") + file("prototypes/run/gifts.js")).matchAll(/"[^"\n]*"|`[^`\n]*`/g)].join("");
+  const words = file("prototypes/run/index.html").replace(/<!--.*?-->|<[^>]+>/gs, "") + [...(["main", "gifts", "room", "room-view"].map((name) => file(`prototypes/run/${name}.js`)).join("")).matchAll(/"[^"\n]*"|`[^`\n]*`/g)].join("");
   assert.deepEqual([...new Set(words)].filter((one) => one > "\u3000" && !font.has(one)), []);
   for (const [, name] of (file("prototypes/run/index.html") + file("prototypes/run/run.css")).matchAll(/["(]\.\/([\w./-]+)/g))
     assert.ok(existsSync(new URL(`prototypes/run/${name.replace(/^art\/\.\.\//, "")}`, root)), name);
   for (const gift of GIFTS.flat()) assert.ok(existsSync(new URL(`prototypes/run/${pictureOf(gift)}`, root)), gift.name);
+  for (const thing of THINGS) assert.ok(existsSync(new URL(`prototypes/run/${pictureFor(thing)}`, root)), thing.name);
   assert.doesNotMatch(file("index.html") + readdirSync(new URL("src/game/", root)).map((name) => file(`src/game/${name}`)).join(""), /prototypes/);
   assert.doesNotMatch(file("scripts/build-public-site.js"), /prototypes/);
 });

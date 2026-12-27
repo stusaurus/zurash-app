@@ -26,7 +26,7 @@
   <h1>かえりみち</h1>
   <p class="lead">家まで、すべってかえろう</p>
   <button id="go" class="btn" type="button">はじめる</button>
-  <button class="btn ice" data-open="shelf" type="button">おみやげの たな</button>
+  <button class="btn ice" data-open="room" type="button">トリケンのへや</button>
   <ul>
     <li><kbd>←→</kbd>当たるまで、すべりつづける</li>
     <li><kbd>↑</kbd>とびこえる</li>
@@ -35,7 +35,7 @@
 <section id="gift" hidden aria-live="polite">
   <i class="rays"></i>
   <div class="box"><img class="closed" src="./art/box-closed.webp" alt=""><img class="body" src="./art/box-body.webp" alt=""><i></i><img class="thing" alt=""><img class="lid" src="./art/box-lid.webp" alt=""></div>
-  <p><small>おみやげを もらった！</small><b></b></p>
+  <p><small></small><b></b></p>
   <button id="thanks" class="btn" type="button">やった！</button>
 </section>
 <section id="end" hidden>
@@ -50,13 +50,15 @@
     <div class="ways">
       <button id="next" class="btn" type="button">つぎの道</button>
       <button id="again" class="btn ice" type="button">もう一度</button>
-      <button class="link" data-open="shelf" type="button">おみやげの たな</button>
+      <button id="show" class="btn ice" data-open="room" type="button">トリケンのへや</button>
     </div>
   </div>
 </section>
-<section id="shelf" hidden>
-  <header><h2>おみやげの たな</h2><p></p><button id="back" class="btn ice" type="button">もどる</button></header>
-  <ol></ol>
+<section id="room" hidden>
+  <header><h2>トリケンのへや</h2><p></p><button id="back" class="btn ice" type="button">もどる</button></header>
+  <div class="view"><div class="scene"><img alt="" draggable="false"></div></div>
+  <div class="say"><p aria-live="polite"></p><button class="btn ice" type="button" hidden></button></div>
+  <div class="box"></div>
 </section>
 <script type="module" src="./main.js"></script>
 </body>
