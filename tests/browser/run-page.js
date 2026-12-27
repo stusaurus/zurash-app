@@ -67,3 +67,50 @@ export const lies = (page, list, least = 44) => page.evaluate(([list, least]) =>
   }));
   return told;
 }, [list, least]);
+
+// On the road without end.
+export const openFar = async (page, more = {}) => {
+  await openRun(page, skated(more));
+  await still(page);
+  await page.locator("#endless").click();
+};
+/** Triken skates on to this place, with nothing in the way. Where the stars lie is chance: enough of them would begin a rush, which breaks what a test puts there. */
+export const skateTo = (page, z) => page.evaluate((z) => {
+  const { run } = window, { state } = run;
+  for (let i = 0; i < 4000 && state.z < z; i++) {
+    state.course.walls.clear();
+    state.course.fences.clear();
+    state.course.balls.length = state.balls.length = 0;
+    state.gauge = 0;
+    run.step(1 / 60, false);
+  }
+}, z);
+/** Something stands right before Triken. Resolves when it has happened; again: taps on the button until it goes on, and tells how long that took. */
+export const crash = (page, again = false) => page.evaluate((again) => {
+  const { run } = window, { state } = run, { bumps } = state, since = performance.now();
+  Object.assign(state, { dir: 0, y: 0, rise: 0, down: 0, wish: null, x: state.lane });
+  state.course.walls.add((Math.floor(state.z) + 2) * 5 + state.lane);
+  for (let i = 0; i < 200 && state.bumps === bumps; i++) run.step(1 / 60, false);
+  if (!again) {
+    for (let i = 0; i < 70 && state.over; i++) run.step(1 / 60, false); // Until one is told how far it was.
+    return null;
+  }
+  return new Promise((done) => {
+    let now = performance.now();
+    const timer = setInterval(() => {
+      const last = now;
+      now = performance.now();
+      run.step((now - last) / 1000, false);
+      if (!q("#fin").hidden) q("#more").click();
+      if (run.screen !== "run") return;
+      clearInterval(timer);
+      done(performance.now() - since);
+    }, 20);
+  });
+}, again);
+/** One life is left. */
+export const lose = (page) => page.evaluate(() => { window.run.state.lives = 1; });
+export const hud = (page) => page.evaluate(() => ({
+  far: q("#far b").textContent, flag: q("#flag").textContent, lives: qq("#lives i.on").length,
+  words: q("#streak").textContent.replaceAll("\u200b", ""),
+}));

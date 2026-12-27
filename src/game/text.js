@@ -337,6 +337,8 @@ export const TEXT = breakable({
     cup: (name, n) => `${name}まで|あと${n}m`,
     faster: "はやくなるよ！",
     nearFlag: "あと少しで |旗だ！",
+    /** Through a gate, into the next hour. */
+    hours: { dawn: "朝日だ！", day: "いい天気！", dusk: "夕やけだ！", moon: "お月さまだ！", night: "オーロラだ！" },
     /** What happens when enough stars are gathered there. */
     rush: "ズラッシュ！",
     fill: "星を |ためよう！",

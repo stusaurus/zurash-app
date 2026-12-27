@@ -1,6 +1,7 @@
 // The picture of the way home: one canvas, seen from behind Triken.
 // Places are given in cells: x from the middle of the road, y up from the ice, z along the road.
 import { imageOf } from "../game/pictures.js";
+import { LIGHT, SOFT, blend, gateAt, hourOf, standsAt, throughBy } from "./scenery.js";
 import { BALL, FLIGHT, GOLD, LANES, LEAP, RAMP, RUSH, flightAt, restOf, tempoOf, wallAt } from "./skate.js";
 
 const HALF = LANES / 2;
@@ -13,7 +14,7 @@ const mix = (a, b, t) => a + (b - a) * t;
 /** The same number for the same place every time. */
 const dice = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 
-const NAMES = ["glide", "lean", "jump", "sit", "rise", "soar", "touch", "glad", "fir-cold", "fir-warm", "sky", "peaks", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman", "pieces", "ramp", "ball", "ball-shade", "lumps", "block-gold", "pieces-gold"];
+const NAMES = ["glide", "lean", "jump", "sit", "rise", "soar", "touch", "glad", "fir-cold", "fir-warm", "house", "star", "win", "block-ice", "block-snow", "fence", "arch", "snowman", "pieces", "ramp", "ball", "ball-shade", "lumps", "block-gold", "pieces-gold", ...Object.values(LIGHT).flatMap(({ sky, peaks }) => [sky, peaks])];
 const fileOf = (name) => `./assets/run/${name}.webp`;
 /** Everything that is painted on the canvas. It has to be there before the scene is made. */
 export const PICTURES = NAMES.map(fileOf);
@@ -21,11 +22,15 @@ export const PICTURES = NAMES.map(fileOf);
 const friendly = (pose, color) => fileOf(`${pose}-${color}`);
 export const friendsFrom = (colors) => colors.flatMap((color) => ["glide", "lean", "jump"].map((pose) => friendly(pose, color)));
 
-function paper(width, height, draw) {
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil(width);
-  canvas.height = Math.ceil(height);
-  draw(canvas.getContext("2d"), canvas.width, canvas.height);
+/** old: a paper that is no longer needed. If it has the right size it is used once more. solid: nothing can be seen through it, so it is quicker to lay down. */
+function paper(width, height, draw, old, solid = false) {
+  const canvas = old ?? document.createElement("canvas"), c = canvas.getContext("2d", { alpha: !solid });
+  const w = Math.ceil(width), h = Math.ceil(height);
+  if (canvas.width === w && canvas.height === h) c.clearRect(0, 0, w, h);
+  else Object.assign(canvas, { width: w, height: h });
+  c.save();
+  draw(c, w, h);
+  c.restore();
   return canvas;
 }
 /** A soft light. */
@@ -81,19 +86,41 @@ const turning = (ball, shade, size = 200) => Array.from({ length: TURNS }, (_, i
   c.globalCompositeOperation = "source-atop";
   c.drawImage(shade, 0, 0, size, size);
 }));
-/** Farther away everything takes on the colour of the night. */
-const HAZE = "39,86,158";
-const VEILS = [0, 0.22, 0.42, 0.6, 0.78];
-const veiled = (image, height, veils = VEILS) => veils.map((veil) => {
+/** In the light of an hour: colours are laid on a picture one after the other, and nothing beside it. */
+const tint = (c, w, h, washes) => { for (const [how, color] of washes) { c.globalCompositeOperation = how; c.fillStyle = color; c.fillRect(0, 0, w, h); } };
+const washed = (image, washes) => (!washes.length ? image : paper(image.width, image.height, (c, w, h) => {
+  c.drawImage(image, 0, 0);
+  tint(c, w, h, washes);
+  c.globalCompositeOperation = "destination-in";
+  c.drawImage(image, 0, 0);
+}));
+/** The same for one colour. */
+const inLight = (color, washes) => {
+  if (!washes.length) return color;
+  const [r, g, b] = paper(1, 1, (c) => { c.fillStyle = color; c.fillRect(0, 0, 1, 1); tint(c, 1, 1, washes); }).getContext("2d").getImageData(0, 0, 1, 1).data;
+  return `rgb(${r},${g},${b})`;
+};
+/** Farther away everything takes on the colour of the air. */
+const TREE_VEILS = [0, 0.22, 0.42, 0.6, 0.78], THING_VEILS = Array.from({ length: 12 }, (_, i) => i * 0.062);
+const veiled = (image, height, veil, haze, old) => {
   const scale = Math.min(1.5, height * (1 - veil * 0.75) / image.height);
   return paper(image.width * scale, image.height * scale, (c, w, h) => {
     c.imageSmoothingQuality = "high";
     c.drawImage(image, 0, 0, w, h);
     c.globalCompositeOperation = "source-atop";
-    c.fillStyle = `rgba(${HAZE},${veil})`;
+    c.fillStyle = `rgba(${haze},${veil})`;
     c.fillRect(0, 0, w, h);
-  });
-});
+  }, old);
+};
+/** Colours as numbers, and something between two of them. */
+const known = new Map();
+function numbers(color) {
+  if (typeof color !== "string") return color;
+  if (!known.has(color)) known.set(color, color[0] === "#" ? [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) : color.match(/[\d.]+/g).map(Number));
+  return known.get(color);
+}
+const between = (a, b, t) => (t <= 0 ? a : t >= 1 ? b : numbers(a).map((v, i) => mix(v, numbers(b)[i], t)));
+const inWords = (color) => (typeof color === "string" ? color : `rgb(${color.map(Math.round)})`);
 
 /** isCalm: tells whether less movement is wanted; that can change on the way. */
 export function createScene(canvas, { isCalm = () => false } = {}) {
@@ -105,10 +132,10 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
   const balls = turning(pictures.ball, pictures["ball-shade"]);
   /** How fast it goes by the clock on the wall: on a quicker road more happens in the same time. */
   const paceOf = (run) => run.speed * tempoOf(run);
-  let trees = [], things = {};
-  let W = 0, H = 0, unit = 1, backdrop = null;
+  let W = 0, H = 0, unit = 1;
   let fine = 2; // At most so many points of the picture for one of the page: fewer where it would stutter.
   let cell, focus, camera, horizon, eye; // How large a cell is where Triken is, and where we look from.
+  let vault = 0; // How high the picture of the sky is: the same for every hour, however fast one was when it was painted.
 
   function resize() {
     const box = canvas.getBoundingClientRect();
@@ -120,10 +147,10 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     canvas.height = H;
     cell = Math.min((W * 0.93) / LANES, H * 0.118);
     aim(0, 0);
-    trees = firs.map((fir) => veiled(fir, Math.min(720, cell * 5.4)));
-    const steps = Array.from({ length: 12 }, (_, i) => i * 0.062);
-    things = Object.fromEntries([["block-ice", 2.2], ["block-gold", 2.6], ["block-snow", 1], ["fence", 1.1], ["snowman", 3.2], ["arch", 5]].map(([name, high]) => [name, veiled(pictures[name], cell * high, steps)]));
-    backdrop = paintBackdrop();
+    vault = Math.ceil(horizon * 1.5);
+    for (const book of books) book.hour = null;
+    work = scape.hour = null;
+    here = then = page = bookOf(here?.last ?? "night");
   }
   /**
    * Where one looks from. The faster, the lower and the closer, so that the ice rushes by; Triken stays as large as before.
@@ -136,50 +163,225 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     camera = (H * 0.8 - horizon) / cell + up; // So high that Triken's feet stand at four fifths of the picture.
   }
   /** A thing as it looks from so far away. */
-  const thing = (name, away) => things[name][Math.min(11, Math.floor(clamp((away - 9) / 40) * 12))];
+  const thing = (name, away) => page.things[name][Math.min(11, Math.floor(clamp((away - 9) / 40) * 12))];
 
-  /** What never comes nearer: the sky with its lights, hills and woods. */
-  function paintBackdrop() {
-    const wide = W * 1.5, high = horizon * 1.5;
-    return paper(wide, high, (b, w, h) => {
-      b.fillStyle = "#01156a"; // The colour of the sky at its upper edge.
-      b.fillRect(0, 0, w, h);
-      b.imageSmoothingQuality = "high";
-      /** The same picture again and again, every second one turned round: so they join. */
-      const along = (image, y, wide, high) => {
-        for (let i = -Math.ceil(w / wide / 2); i <= w / wide / 2 + 0.5; i++) {
-          b.save();
-          b.translate(w / 2 + i * wide, y);
-          if (i % 2) b.scale(-1, 1);
-          b.drawImage(image, -wide / 2 - 0.5, 0, wide + 1, high);
-          b.restore();
-        }
-      };
-      const { sky, peaks } = pictures;
-      const across = Math.min(w, h * 2.4), tall = Math.min(h * 0.94, across * 0.66), foot = h * 0.94;
-      along(sky, foot - tall, across, tall);
-      const night = b.createLinearGradient(0, foot - tall, 0, foot - tall * 0.8);
-      night.addColorStop(0, "#01156a");
-      night.addColorStop(1, "rgba(1,21,106,0)");
-      b.fillStyle = night;
-      b.fillRect(0, foot - tall - 1, w, tall * 0.2 + 1);
-      const range = h * 0.2;
-      along(peaks, h * 0.74, (range * peaks.width) / peaks.height, range);
-      // Towards the ground the night gets lighter.
-      const mist = b.createLinearGradient(0, h * 0.8, 0, h);
-      mist.addColorStop(0, "rgba(63,120,214,0)");
-      mist.addColorStop(0.5, "rgba(96,156,230,.8)");
-      mist.addColorStop(1, "rgba(140,190,240,1)");
-      b.fillStyle = mist;
-      b.fillRect(0, h * 0.8, w, h * 0.2);
-      for (let i = 0; i < w / (h * 0.028); i++) {
-        const [tree] = [trees[i % 2][dice(i) > 0.5 ? 4 : 3]];
-        const size = h * (0.055 + dice(i + 5) * 0.07), x = dice(i + 77) * w;
-        b.globalAlpha = 0.85;
-        b.drawImage(tree, x, h * (0.89 + dice(i + 9) * 0.04) - size, (size * tree.width) / tree.height, size);
+  // ---- The hours of the day --------------------------------------------------------------------------------------------
+
+  // Everything that has the colours of one hour is painted beforehand and kept in a book. There are two: one for the hour it is,
+  // the other for what comes behind the next gate. Only a book that is finished, for this window, tells its hour.
+  const THINGS = [["block-ice", 2.2], ["block-gold", 2.6], ["block-snow", 1], ["fence", 1.1], ["snowman", 3.2], ["arch", 5]];
+  const books = [{ hour: null }, { hour: null }];
+  let work = null, painted = 0, beat = 0;
+  /** here: the book for the way up to the gate; then: for what lies behind it; page: for the row that is being drawn. */
+  let here = null, then = null, page = null;
+  function* painting(book, hour) {
+    const light = LIGHT[hour];
+    Object.assign(book, { hour: null, light });
+    const keep = (name, i, make) => { const list = (book[name] ??= []); list[i] = make(list[i]); painted++; };
+    book.things ??= {};
+    for (const [nth, fir] of firs.entries()) {
+      const image = washed(fir, light.trees);
+      for (const [i, veil] of TREE_VEILS.entries()) { keep(`fir${nth}`, i, (old) => veiled(image, Math.min(720, cell * 5.4), veil, light.haze, old)); yield; }
+    }
+    for (const [name, high] of THINGS) {
+      const image = washed(pictures[name], name === "block-gold" ? [] : light.things); // Gold shines at every hour.
+      for (const [i, veil] of THING_VEILS.entries()) { keep(name, i, (old) => veiled(image, cell * high, veil, light.air, old)); yield; }
+      book.things[name] = book[name];
+    }
+    book.trees = [book.fir0, book.fir1];
+    book.lid = inLight("#dbe5f5", light.things); // The snow on a block, where its picture does not reach.
+    book.veil = numbers(inLight("#d6e3f4", light.things)).join();
+    // The sun is between the sky and the mountains: then these have a paper of their own.
+    if (light.body) { keep("land", 0, (old) => paintLand(light, book.trees, old)); yield; }
+    keep("sky", 0, (old) => paintSky(light, book.trees, light.body && book.land[0], old));
+    Object.assign(book, { hour, last: hour });
+  }
+  /** Begins to paint this hour, in the book that is not needed. */
+  const take = (hour, needed) => { const book = work?.book ?? books.find((one) => one !== needed); work = { hour, book, steps: painting(book, hour) }; };
+  /** The book of this hour, finished. */
+  function bookOf(hour, needed = null) {
+    const there = books.find((book) => book.hour === hour);
+    if (there) return there;
+    if (work?.hour !== hour) take(hour, needed);
+    const { book, steps } = work;
+    while (!steps.next().done);
+    work = null;
+    return book;
+  }
+  let days = false; // Whether time goes by at all.
+  let gate = null, sky = 0, body = null, falling = false, counted = "", nth = 0;
+  /** What hour it is, and what comes. That depends only on where one is. */
+  function tellTime(run) {
+    if (!days) {
+      gate = null;
+      sky = 0;
+      here = then = bookOf("night");
+      return;
+    }
+    // Only where the last of the old ground has gone by the gate has been left behind.
+    const { course } = run, place = Math.floor(from - SOFT), now = `${place} ${course.balls.length} ${flag}`;
+    if (now !== counted || !gate) {
+      counted = now;
+      nth = throughBy(place, course, flag);
+      gate = standsAt(nth, course, flag);
+    }
+    sky = blend(run.z, gate);
+    here = bookOf(hourOf(nth), here);
+    if (sky || gate - SOFT < from + eye + FAR + 1) { then = bookOf(hourOf(nth + 1), here); return; }
+    then = here;
+    // The next pictures are painted long before they are seen, one of them now and then. After the end it is the night that comes next.
+    const next = run.over ? "night" : hourOf(nth + 1);
+    if (books.some((book) => book.hour === next)) return;
+    if (work?.hour !== next) take(next, here);
+    if ((run.over || ++beat % 3 === 0) && work.steps.next().done) work = null;
+  }
+  /** Something of the light that is the same in the whole picture, and changes with the sky. */
+  const mixed = (name) => inWords(between(here.light[name], then.light[name], sky));
+
+  /** The same picture again and again, every second one turned round: so they join. */
+  function along(b, w, image, y, wide, high) {
+    for (let i = -Math.ceil(w / wide / 2); i <= w / wide / 2 + 0.5; i++) {
+      b.save();
+      b.translate(w / 2 + i * wide, y);
+      if (i % 2) b.scale(-1, 1);
+      b.drawImage(image, -wide / 2 - 0.5, 0, wide + 1, high);
+      b.restore();
+    }
+  }
+  /** What never comes nearer: the sky with its lights, and before it hills and woods. */
+  const paintSky = (light, trees, land, old) => paper(W * 1.5, vault, (b, w, h) => {
+    b.fillStyle = light.top;
+    b.fillRect(0, 0, w, h);
+    b.imageSmoothingQuality = "high";
+    const across = Math.min(w, h * 2.4), tall = Math.min(h * 0.94, across * 0.66), foot = h * 0.94, [red, green, blue] = numbers(light.top);
+    along(b, w, pictures[light.sky], foot - tall, across, tall);
+    const edge = b.createLinearGradient(0, foot - tall, 0, foot - tall * 0.8);
+    edge.addColorStop(0, light.top);
+    edge.addColorStop(1, `rgba(${red},${green},${blue},0)`);
+    b.fillStyle = edge;
+    b.fillRect(0, foot - tall - 1, w, tall * 0.2 + 1);
+    if (land) b.drawImage(land, 0, h - land.height);
+    else lookOut(b, w, h, light, trees);
+  }, old, true);
+  /** The lower part of that alone. */
+  const paintLand = (light, trees, old) => paper(W * 1.5, vault * 0.27, (b, w, low) => {
+    const h = vault;
+    b.translate(0, low - h);
+    b.imageSmoothingQuality = "high";
+    lookOut(b, w, h, light, trees);
+  }, old);
+  function lookOut(b, w, h, light, trees) {
+    const range = h * 0.2, peaks = pictures[light.peaks];
+    along(b, w, peaks, h * 0.74, (range * peaks.width) / peaks.height, range);
+    // Towards the ground it gets lighter.
+    const mist = b.createLinearGradient(0, h * 0.8, 0, h);
+    light.mist.forEach((color, i) => mist.addColorStop(i / 2, color));
+    b.fillStyle = mist;
+    b.fillRect(0, h * 0.8, w, h * 0.2);
+    for (let i = 0; i < w / (h * 0.028); i++) {
+      const [tree] = [trees[i % 2][dice(i) > 0.5 ? 4 : 3]];
+      const size = h * (0.055 + dice(i + 5) * 0.07), x = dice(i + 77) * w;
+      b.globalAlpha = 0.85;
+      b.drawImage(tree, x, h * (0.89 + dice(i + 9) * 0.04) - size, (size * tree.width) / tree.height, size);
+    }
+    b.globalAlpha = 1;
+  }
+
+  /** The sun and the moon, painted once: what shines around them, and the disc. */
+  const bodies = Object.fromEntries(Object.entries(LIGHT).filter(([, { body }]) => body).map(([hour, { body: { core, halo, wide } }]) => [hour, {
+    halo: paper(256, 256, (b, w) => {
+      const shine = b.createRadialGradient(w / 2, w / 2, (w / 2 / wide) * 0.8, w / 2, w / 2, w / 2);
+      for (const [at, strength] of [[0, 0.75], [0.25, 0.3], [0.6, 0.08], [1, 0]]) shine.addColorStop(at, `rgba(${halo},${strength})`);
+      b.fillStyle = shine;
+      b.fillRect(0, 0, w, w);
+    }),
+    disc: paper(256, 256, (b, w) => {
+      const round = b.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+      for (const [at, color] of core) round.addColorStop(at, color);
+      b.fillStyle = round;
+      b.fillRect(0, 0, w, w);
+      if (hour === "moon") for (const [x, y, r] of [[0.36, 0.34, 0.13], [0.62, 0.52, 0.17], [0.34, 0.66, 0.09], [0.55, 0.24, 0.06], [0.7, 0.78, 0.07]]) {
+        const spot = b.createRadialGradient(x * w, y * w, 0, x * w, y * w, r * w);
+        spot.addColorStop(0, "rgba(168,176,206,.42)");
+        spot.addColorStop(0.7, "rgba(168,176,206,.3)");
+        spot.addColorStop(1, "rgba(168,176,206,0)");
+        b.fillStyle = spot;
+        b.fillRect(0, 0, w, w);
       }
-      b.globalAlpha = 1;
-    });
+    }),
+  }]));
+  const SWAY = 0.14; // So far the sky goes to either side in the bends, of the width.
+  let letters = { right: 0, bottom: 0, deep: 0 }, suns = [], drift = 0; // drift: so far it has gone.
+  const since = (through) => (through ? gateAt(through - 1) : 0);
+  /** Where in its sky the sun or the moon of an hour stands. through: how much of this hour has gone by. */
+  function standing({ light: { body: one } }, through) {
+    if (!one) return null;
+    const h = vault, [side, down, shown] = one.at(clamp(through)), r = one.size * h, middle = (W * 1.5) / 2;
+    // Nothing shines behind the letters: it stays below them, and where there is no room for that, beside them, however the road winds.
+    const foot = h * 0.94, over = h * 0.95 - h / 1.5, beside = letters.right * unit - W / 2 + r * 1.3 + SWAY * W;
+    let X = middle + side * h, limit = letters.bottom * unit + over + r * 1.2;
+    if (foot - limit < r * 1.6 && W / 2 + beside + r < W) {
+      X = middle + Math.max(side * h, beside);
+      limit = letters.deep * unit + over + r * 1.2;
+    }
+    const top = one.high * h, Y = down * h;
+    return { X, Y: limit > top ? foot - ((foot - Y) * Math.max(0, foot - limit)) / (foot - top) : Y, r, shown };
+  }
+  /**
+   * The sky of a book with the sun or the moon in it, the mountains before that, and over it as much of the next sky as there is of it: one picture.
+   * It is painted anew only where something has changed, and only then: so there is never more than one sky to be laid down.
+   */
+  let scape = { hour: null };
+  function scapeOf(book, place, share) {
+    const { hour, light, sky: [picture] } = book, { width, height } = picture, was = scape.place, part = Math.round(share * 50) / 50;
+    if (!place && !part) return picture;
+    const same = scape.hour === hour && scape.part === part, stays = !place || (was && Math.hypot(place.X - was.X, place.Y - was.Y) < unit && Math.abs(place.shown - was.shown) < 0.02);
+    if (same && stays) return scape.paper;
+    const far = place && place.r * light.body.wide;
+    const all = (b) => {
+      b.drawImage(picture, 0, 0);
+      if (place) {
+        const { X, Y, r, shown } = place, { halo, disc } = bodies[hour];
+        if (shown > 0) {
+          b.globalAlpha = shown;
+          b.globalCompositeOperation = light.body.glow ?? "lighter";
+          b.drawImage(halo, X - far, Y - far, far * 2, far * 2);
+          b.globalCompositeOperation = "source-over";
+          b.drawImage(disc, X - r, Y - r, r * 2, r * 2);
+        }
+        b.globalAlpha = 1;
+        b.drawImage(book.land[0], 0, height - book.land[0].height);
+      }
+      if (part) { b.globalAlpha = part; b.drawImage(then.sky[0], 0, 0); }
+    };
+    if (!same || !was) scape.paper = paper(width, height, all, scape.paper, true);
+    else {
+      const b = scape.paper.getContext("2d"), left = Math.floor(Math.min(place.X, was.X) - far), top = Math.floor(Math.min(place.Y, was.Y) - far);
+      b.save();
+      b.beginPath();
+      b.rect(left, top, Math.ceil(Math.max(place.X, was.X) + far) - left, Math.ceil(Math.max(place.Y, was.Y) + far) - top);
+      b.clip();
+      all(b);
+      b.restore();
+    }
+    Object.assign(scape, { hour, place, part });
+    return scape.paper;
+  }
+  /** Now and then one falls. Where and when is no chance: the same moment always looks the same. */
+  function shootingStar(x, y, h, time) {
+    const turn = Math.floor(time / 5), t = (time / 5 - turn) * 6;
+    if (t > 1) return;
+    falling = true;
+    const side = dice(turn) > 0.5 ? 1 : -1, long = h * 0.24, X = x + (dice(turn + 3) - 0.5) * Math.min(W, h * 1.4) - side * t * h * 0.4, Y = y + h * (0.32 + dice(turn + 7) * 0.2 + t * 0.2);
+    const tail = c.createLinearGradient(X, Y, X + side * long, Y - long * 0.5), strength = Math.sin(t * Math.PI);
+    tail.addColorStop(0, `rgba(255,255,255,${strength})`);
+    tail.addColorStop(0.15, `rgba(205,225,255,${strength * 0.6})`);
+    tail.addColorStop(1, "rgba(160,190,255,0)");
+    c.fillStyle = tail;
+    c.beginPath();
+    c.arc(X, Y, h * 0.006, 0, TAU);
+    c.lineTo(X + side * long, Y - long * 0.5);
+    c.fill();
   }
 
   // ---- From the road to the picture ----------------------------------------------------------------
@@ -238,15 +440,37 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       rows.push({ z, s, y: py(0, at, s), x: px(0, at, s) });
     }
   }
+  /** Where in the picture the light of the next hour begins: how far down, and how much of it is there. */
+  let seam = null;
+  function sew(top) {
+    if (then === here) { seam = null; return; }
+    seam = [];
+    for (let i = 2; i >= -2; i--) {
+      const z = gate + (SOFT * i) / 2, share = (i + 2) / 4;
+      if (z - from > 0.5) seam.push([(py(0, z, scaleAt(z)) - top) / (H - top), share * share * (3 - 2 * share)]);
+    }
+    for (let i = 1; i < seam.length; i++) seam[i][0] = Math.max(seam[i][0], seam[i - 1][0] + 1e-4);
+  }
+  /** So much of the next hour lies on the ground so far down in the picture. */
+  function later(at) {
+    if (!seam.length || at >= seam.at(-1)[0]) return seam.at(-1)?.[1] ?? 1;
+    const i = seam.findIndex(([place]) => place > at);
+    return i ? mix(seam[i - 1][1], seam[i][1], (at - seam[i - 1][0]) / (seam[i][0] - seam[i - 1][0])) : 1;
+  }
+  const colourAt = (list, places, at) => { const i = Math.max(1, places.findIndex((place) => place >= at)); return between(list[i - 1], list[i], (at - places[i - 1]) / (places[i] - places[i - 1])); };
+  /** A colour of the ground, from the horizon at top to the lower edge. Behind the gate it is that of the next hour. */
+  function ground(top, places, one, two) {
+    const fill = c.createLinearGradient(0, top, 0, H);
+    if (!seam) one.forEach((color, i) => fill.addColorStop(places[i], color));
+    else for (const at of [...places, ...seam.map(([place]) => place).filter((place) => place > 0 && place < 1)].sort((a, b) => a - b))
+      fill.addColorStop(at, inWords(between(colourAt(one, places, at), colourAt(two, places, at), later(at))));
+    return fill;
+  }
   function drawRoad(run, time) {
-    const last = rows.at(-1), first = rows[0];
+    const last = rows.at(-1), first = rows[0], ends = [0, 1];
+    sew(last.y);
     // Snow on both sides, up to where the woods begin.
-    const snow = c.createLinearGradient(0, last.y, 0, H);
-    snow.addColorStop(0, "#7fb4e4");
-    snow.addColorStop(0.12, "#9cc6ee");
-    snow.addColorStop(0.5, "#b9d6f6");
-    snow.addColorStop(1, "#8fb3e2");
-    c.fillStyle = snow;
+    c.fillStyle = ground(last.y, [0, 0.12, 0.5, 1], here.light.snow, then.light.snow);
     c.fillRect(0, last.y - 1, W, H - last.y + 2);
     for (let i = rows.length - 2; i >= 0; i--) {
       const a = rows[i], b = rows[i + 1];
@@ -254,32 +478,28 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       const shade = 0.05 + dice(a.z) * 0.1;
       for (const side of [-1, 1]) {
         const reach = HALF + 0.9 + dice(a.z + side) * 5;
-        c.fillStyle = dice(a.z * 3 + side) > 0.5 ? `rgba(255,255,255,${shade * 1.7})` : `rgba(64,104,178,${shade})`;
+        c.fillStyle = dice(a.z * 3 + side) > 0.5 ? `rgba(255,255,255,${shade * 1.7})` : `rgba(${(a.z >= gate && seam ? then : here).light.drift},${shade})`;
         c.beginPath();
         c.ellipse(a.x + side * reach * a.s, a.y, a.s * (0.8 + dice(a.z + 5)), Math.max(1, (a.y - b.y) * 0.8), 0, 0, TAU);
         c.fill();
       }
     }
     // The ice.
-    const ice = c.createLinearGradient(0, last.y, 0, H);
-    ice.addColorStop(0, "#9fd4f6");
-    ice.addColorStop(0.1, "#5cb2ee");
-    ice.addColorStop(0.42, "#2d82d2");
-    ice.addColorStop(1, "#165ab2");
-    c.fillStyle = ice;
+    c.fillStyle = ground(last.y, [0, 0.1, 0.42, 1], here.light.ice, then.light.ice);
     c.beginPath();
     rows.forEach((r, i) => c[i ? "lineTo" : "moveTo"](r.x - HALF * r.s, r.y));
     for (let i = rows.length - 1; i >= 0; i--) c.lineTo(rows[i].x + HALF * rows[i].s, rows[i].y);
     c.fill();
-    // The green of the sky lies on it.
+    // The light of the sky lies on it.
     c.save();
     c.clip();
     c.globalCompositeOperation = "lighter";
-    for (const [at, wide, color] of [[0.3, 0.13, "40,190,150"], [0.72, 0.09, "60,150,220"]]) {
-      const x = W * (at + 0.05 * Math.sin(time * 0.4 + at * 9)) - (sideways * cell) / 3;
+    const shining = sky < 0.5 ? here : then, share = Math.abs(1 - 2 * sky); // First that of the old sky goes, then that of the new one comes.
+    for (const [at, wide, color] of share ? shining.light.sheens : []) {
+      const x = at === null ? suns[sky < 0.5 ? 0 : 1].X - W / 4 + drift : W * (at + 0.05 * Math.sin(time * 0.4 + at * 9)) - (sideways * cell) / 3;
       const sheen = c.createLinearGradient(x - W * wide, 0, x + W * wide, 0);
       sheen.addColorStop(0, `rgba(${color},0)`);
-      sheen.addColorStop(0.5, `rgba(${color},.2)`);
+      sheen.addColorStop(0.5, `rgba(${color},${0.2 * share})`);
       sheen.addColorStop(1, `rgba(${color},0)`);
       c.fillStyle = sheen;
       c.fillRect(x - W * wide, last.y, W * wide * 2, H);
@@ -330,6 +550,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     }
     c.restore();
     // Its rim, on which one glides to a stop.
+    const rim = here.light.rim.map((now, i) => (seam ? ground(last.y, ends, [now, now], [then.light.rim[i], then.light.rim[i]]) : now));
     for (const side of [-1, 1]) {
       const inner = side * HALF, outer = side * (HALF + 0.3), top = 0.24;
       const edge = (x, y) => (r) => [r.x + x * r.s, r.y - y * r.s];
@@ -340,10 +561,10 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
         for (let i = rows.length - 1; i >= 0; i--) c.lineTo(...two(rows[i]));
         c.fill();
       };
-      band(edge(inner, 0), edge(inner, top), "#1689b8");
-      band(edge(inner, top), edge(outer, top), "#62e0f2");
-      band(edge(inner + side * 0.05, top), edge(inner + side * 0.13, top), "#dffcff");
-      band(edge(outer, top), edge(outer + side * 0.35, 0), "#cfe4fa");
+      band(edge(inner, 0), edge(inner, top), rim[0]);
+      band(edge(inner, top), edge(outer, top), rim[1]);
+      band(edge(inner + side * 0.05, top), edge(inner + side * 0.13, top), rim[2]);
+      band(edge(outer, top), edge(outer + side * 0.35, 0), rim[3]);
     }
     void first;
     void run;
@@ -417,7 +638,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       };
       if (lb < l && open.left) quad([l, y0, l, y1, lb, y1b, lb, y0b], fading(l, 0, lb, 0, "70,164,224"));
       if (rb > r && open.right) quad([r, y0, r, y1, rb, y1b, rb, y0b], fading(r, 0, rb, 0, "70,164,224"));
-      if (!open.back) quad([l, y1, r, y1, rb, y1b, lb, y1b], fading(0, y1, 0, y1b, "214,227,244"));
+      if (!open.back) quad([l, y1, r, y1, rb, y1b, lb, y1b], fading(0, y1, 0, y1b, page.veil));
       c.globalAlpha = (here + there) / 2;
       lay(y1, 0.72);
       c.globalAlpha = 1;
@@ -431,7 +652,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     }
     if (front) c.drawImage(ice, l, y1, r - l, y0 - y1);
     // Snow lies on it without a gap, whatever stands behind.
-    quad([l, y1, r, y1, mix(r, rb, back), mix(y1, y1b, back), mix(l, lb, back), mix(y1, y1b, back)], "#dbe5f5");
+    quad([l, y1, r, y1, mix(r, rb, back), mix(y1, y1b, back), mix(l, lb, back), mix(y1, y1b, back)], page.lid);
     // It reaches from its far edge over the near one.
     lay(y1 + a * (front ? 0.2 : 0.09), 1);
   }
@@ -491,7 +712,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       c.drawImage(image, 0, from * image.height, image.width, (low - from) * image.height, (a.x + b.x) / 2 - wide / 2, top, wide, a.y - top + 1.5);
     }
     const veil = clamp((near - from - 14) / 34) * 0.8;
-    if (veil) { c.fillStyle = `rgba(${HAZE},${veil})`; c.fillRect(0, last.y - last.s, W, H); }
+    if (veil) { c.fillStyle = `rgba(${here.light.haze},${veil})`; c.fillRect(0, last.y - last.s, W, H); }
     c.restore();
     // Lights run up along both sides: here one flies.
     for (let i = 0; i <= 4; i++) {
@@ -501,15 +722,21 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       for (const side of [-1, 1]) light("lamp", px(side * (HALF - 0.12), z, s), py(flightAt(course, z) + 0.12, z, s), s * (0.7 + 0.5 * on), 0.95 * on);
     }
   }
-  /** The gate before the house. */
-  function arch(z) {
+  /** The gate before the house. Those from one hour to the next are wider: their legs stand beside the road, and all the rest is above what one sees of it. */
+  const GATE = LANES + 1.5, WIDE = LANES + 4.4;
+  function arch(z, across = GATE) {
     const away = z - from;
     if (away < 1.2) return;
-    const s = scaleAt(z), image = thing("arch", away), wide = s * (LANES + 1.5), high = (wide * image.height) / image.width;
-    const X = px(0, z, s), Y = py(0, z, s);
-    c.globalAlpha = clamp((away - 1.6) / 2.2);
-    light("lamp", X, Y - high * 0.5, wide * 1.5, 0.2 * c.globalAlpha);
-    c.globalAlpha = clamp((away - 1.6) / 2.2);
+    const s = scaleAt(z), image = thing("arch", away), wide = s * across, high = (wide * image.height) / image.width;
+    const X = px(0, z, s), Y = py(0, z, s), shown = clamp((away - 1.6) / 2.2) * (across > GATE ? clamp((FAR + 4 - away) / 8) : 1);
+    if (across === GATE) light("lamp", X, Y - high * 0.5, wide * 1.5, 0.2 * shown);
+    else for (const side of [-0.44, 0.44]) {
+      c.fillStyle = `rgba(40,58,130,${0.26 * shown})`;
+      c.beginPath();
+      c.ellipse(X + side * wide, Y - s * 0.02, s * 0.85, s * 0.2, 0, 0, TAU);
+      c.fill();
+    }
+    c.globalAlpha = shown;
     c.drawImage(image, X - wide / 2, Y - high, wide, high);
     c.globalAlpha = 1;
   }
@@ -651,8 +878,8 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
   }
 
   /** Lanterns and firs on both sides. */
-  function drawBeside(row, z, time) {
-    const s = scaleAt(z), away = z - from;
+  function drawBeside(row, z, time, { light, trees }) {
+    const s = scaleAt(z), away = z - from, [one, left, right] = light.snowmen;
     const level = Math.min(4, Math.floor(clamp(away / 48) * 5));
     for (const side of [-1, 1]) {
       const spread = W / s / 2 + 2;
@@ -660,8 +887,9 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       for (let k = few; k >= 1; k--) {
         const n = row * 11 + k * 5 + side * 2;
         if (k < 3 && bare.has(row)) continue;
-        if (k === 1 && row % 23 === (side > 0 ? 9 : 20)) { snowman(side * (HALF + 1.9), z, 1.9); continue; }
-        if (dice(n) > (k === 1 ? 0.34 : 0.5)) continue;
+        if (k === 1 && gate && row > gate - 4 && row < gate + 2) continue; // There the gate has its legs.
+        if (k === 1 && row % one === (side > 0 ? right : left)) { snowman(side * (HALF + 1.9), z, 1.9); continue; }
+        if (dice(n) > (k === 1 ? 0.34 : 0.5) * light.woods) continue;
         const x = side * (HALF + 0.9 + (k - 1) * 3 + dice(n + 1) * 2.6);
         const tall = 2.6 + dice(n + 2) * 2.6 + k * 0.5;
         const tree = trees[dice(n + 3) > 0.55 ? 1 : 0][level];
@@ -676,10 +904,10 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
         c.drawImage(tree, X - (wide * s) / 2, Y - tall * s, wide * s, tall * s);
         c.globalAlpha = 1;
       }
-      if (row % 9 === 4) lantern(side * (HALF + 0.42), z, s, time, away);
+      if (row % 9 === 4 || (row % light.lanterns === 1 && !bare.has(row))) lantern(side * (HALF + 0.42), z, s, time, away, light.lamps);
     }
   }
-  function lantern(x, z, s, time, away) {
+  function lantern(x, z, s, time, away, strong) {
     const X = px(x, z, s), Y = py(0, z, s), high = s * 1.25;
     c.globalAlpha = clamp((away - 1) / 1.2);
     c.fillStyle = "#5a3416";
@@ -694,8 +922,8 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     c.ellipse(X, Y - high - s * 0.37, s * 0.23, s * 0.11, 0, 0, TAU);
     c.fill();
     c.globalAlpha = 1;
-    light("lamp", X, Y - high - s * 0.18, s * 2.3 * flicker, 0.62 * clamp((away - 1) / 1.2));
-    light("lamp", px(x * 0.72, z, s), Y, s * 1.7, 0.26);
+    light("lamp", X, Y - high - s * 0.18, s * 2.3 * flicker, 0.62 * strong * clamp((away - 1) / 1.2));
+    light("lamp", px(x * 0.72, z, s), Y, s * 1.7, 0.26 * strong);
   }
 
   // ---- Triken ------------------------------------------------------------------------------------------------
@@ -1051,6 +1279,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     straight = run.course.length + HOME - FAR - 2; // From where the house can be seen, all of the way to it is straight.
     look(run.z, view.x);
     layOut();
+    tellTime(run);
     moveBits(dt);
 
     c.setTransform(1, 0, 0, 1, 0, 0);
@@ -1062,10 +1291,18 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     c.translate(-W / 2 + Math.sin(time * 91) * shake * cell * 0.1, -H * 0.6 + Math.cos(time * 77) * shake * cell * 0.1);
 
     const last = rows.at(-1);
-    const drift = clamp(-bendB * 0.24 - view.x * 0.008, -0.14, 0.14) * W;
-    c.fillStyle = "#07134c";
+    drift = clamp(-bendB * 0.24 - view.x * 0.008, -SWAY, SWAY) * W;
+    c.fillStyle = mixed("lid");
     c.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 0.4);
-    c.drawImage(backdrop, (W - backdrop.width) / 2 + drift, last.y - backdrop.height * 0.95);
+    const { width, height } = here.sky[0], whole = days ? Math.round : Number; // On whole points of the picture two skies cost no more than one between them.
+    const skyX = whole((W - width) / 2 + drift), skyY = whole(last.y - height * 0.95);
+    body = null;
+    falling = false;
+    suns = [here, then].map((book, i) => standing(book, (run.z - since(nth + i)) / (gateAt(nth + i) - since(nth + i))));
+    const now = sky >= 1 ? 1 : 0, book = now ? then : here, sun = suns[now];
+    c.drawImage(scapeOf(book, sun, now ? 0 : sky), skyX, skyY);
+    if (book.hour === "moon" && !sky && !calm) shootingStar(skyX + width / 2, skyY, height, time);
+    if (sun?.shown) body = { x: (skyX + sun.X) / unit, y: (skyY + sun.Y) / unit, r: sun.r / unit, shown: sun.shown };
     drawRoad(run, time);
     lit = null;
 
@@ -1092,8 +1329,10 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
         triken = true;
       }
       const z = row + 0.5;
-      if (z - from > 0.8 && !(row > course.length + 3 && row < course.length + 9)) drawBeside(row, z, time);
+      page = row >= gate && then !== here ? then : here;
+      if (z - from > 0.8 && !(row > course.length + 3 && row < course.length + 9)) drawBeside(row, z, time, page);
       if (row === course.gate) arch(z);
+      if (row === gate) arch(z, WIDE);
       if (flag && row === flag + 1) drawFlags(time);
       for (const one of near) if (one.row === row) snowball(one.ball, row, dt);
       if (row >= course.length || row < 0) continue;
@@ -1148,14 +1387,15 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
   }
   let edge = null;
   function dim() {
-    if (!edge || edge.w !== W || edge.h !== H) {
-      const fill = c.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.45, W / 2, H * 0.55, Math.hypot(W, H) * 0.62);
-      fill.addColorStop(0, "rgba(4,14,60,0)");
-      fill.addColorStop(1, "rgba(4,14,60,.5)");
+    const [[one, weak], [two, strong]] = [here.light.edge, then.light.edge], key = `${W} ${H} ${one} ${two} ${sky}`;
+    if (edge?.key !== key) {
+      const fill = c.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.45, W / 2, H * 0.55, Math.hypot(W, H) * 0.62), color = numbers(one).map((v, i) => Math.round(mix(v, numbers(two)[i], sky)));
+      fill.addColorStop(0, `rgba(${color},0)`);
+      fill.addColorStop(1, `rgba(${color},${mix(weak, strong, sky)})`);
       const bright = c.createRadialGradient(W / 2, H * 0.6, Math.min(W, H) * 0.45, W / 2, H * 0.6, Math.hypot(W, H) * 0.6);
       bright.addColorStop(0, "rgba(90,210,255,0)");
       bright.addColorStop(1, "rgba(90,210,255,.5)");
-      edge = { w: W, h: H, fill, bright };
+      edge = { key, fill, bright };
     }
     c.fillStyle = edge.fill;
     c.fillRect(0, 0, W, H);
@@ -1185,11 +1425,26 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       return true;
     },
     set goal(place) { goal = place; },
+    /** Where the letters in the middle of the sky end, to the right and below; deep: down to where the button in the corner beside them goes. */
+    set letters(place) { letters = place; },
     /** After so many rows the flag stands; none for 0. */
     set flag(row) { flag = row; whose = null; },
     get flag() { return flag; },
+    /** Whether time goes by on the way: only where the road has no end. */
+    set days(on) { days = on; gate = null; },
+    /** The hour it is here, the next one if something of it can be seen already, where its gate stands, and how much of it is in the sky. */
+    get hours() { return { here: here.hour, then: then === here ? null : then.hour, gate, sky }; },
+    /** The sun or the moon, as it stands on the screen; none for null. falling: whether a star falls. */
+    get body() { return body; },
+    get falling() { return falling; },
+    /** So many pictures have been painted beforehand by now; papers: for so many hours there are some, and how large all of them are together. */
+    get painted() { return painted; },
+    get papers() {
+      const all = books.map((book) => Object.values(book).filter((list) => Array.isArray(list) && list[0]?.getContext).flat());
+      return [all.filter(({ length }) => length).length, all.flat().reduce((sum, { width, height }) => sum + width * height, 0)];
+    },
     /** Forgets what lies on the ice from the last time. */
-    clear() { lit = null; Object.assign(view, { shake: 0, flash: 0, zoom: 1, quick: 0, up: 0, rush: 0 }); bits.length = track.length = flying.length = leaving.length = 0; },
+    clear() { lit = null; gate = null; Object.assign(view, { shake: 0, flash: 0, zoom: 1, quick: 0, up: 0, rush: 0 }); bits.length = track.length = flying.length = leaving.length = 0; },
     mark(run) {
       track.push({ x: run.x - 2, z: run.z, on: run.y === 0 && run.down <= 0, mighty: run.rush > 0 ? view.rush : 0 });
       while (track.length > 60 || (track.length && track[0].z < from)) track.shift();

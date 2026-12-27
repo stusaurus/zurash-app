@@ -7,6 +7,7 @@ import { GIFTS, goalOf, needs, reached } from "../src/run/gifts.js";
 import { blank, joined, understood, written } from "../src/run/record.js";
 import { LEVELS, levelOf, powers, progress } from "../src/run/rush.js";
 import { LAMPS, OWN, aheadOf, SIZE, SPOTS, THINGS, TROPHIES, WALLS, above, away, owned, photosWith, pictureFor, put, tidy, touch, unseen, waiting, whereIs } from "../src/run/room.js";
+import { HOURS, LIGHT, SOFT, blend, gateAt, hourOf, standsAt, throughBy } from "../src/run/scenery.js";
 import { BALL, LANES, LIVES, RUSH, GOLD, ask, begin, flightAt, restOf, starsOf, tempoOf, tick } from "../src/run/skate.js";
 import { comfortable, holds, perfect, somebody, through, wander } from "../scripts/run-tune.mjs";
 
@@ -850,6 +851,70 @@ test("the game has a font for all the words of the run, and all its files", () =
   const files = [...(parts + file("run.css")).matchAll(/["(]\.\/(assets\/[\w./-]+)["')]/g)].map(([, name]) => name);
   assert.ok(files.length > 10);
   for (const name of [...files, ...THINGS.map(pictureFor)]) assert.ok(existsSync(new URL(name, root)), name);
+});
+
+test("one day goes by on the road without end: night, dawn, day, dusk, the moon, and then the lights of the night again", () => {
+  assert.deepEqual([0, 1, 2, 3, 4].map(gateAt), [200, 600, 1100, 1600, 2350]);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(hourOf), ["night", "dawn", "day", "dusk", "moon", "night", "dawn"]);
+  assert.deepEqual([5, 6, 7].map(gateAt), [3100, 3850, 4600]);
+  // Whoever goes on for ever sees the same day again and again, and a gate never comes right after it has grown quicker.
+  for (let nth = 0; nth < 60; nth++) {
+    const after = gateAt(nth) % STEP;
+    assert.ok(after >= 50 && after <= STEP - 50, `${gateAt(nth)} m`);
+    assert.ok(gateAt(nth + 1) - gateAt(nth) >= 400, `${gateAt(nth)} m`);
+  }
+});
+
+test("a gate stands where it hides no snowball and no flag, never far from its place, and the road stays as it is", () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 60; seed++) {
+    const course = far(seed * 97 + 3, 3300);
+    const before = JSON.stringify([[...course.walls], [...course.fences], course.stars, course.balls]);
+    for (let nth = 0; nth < 6; nth++) for (const flag of [0, gateAt(nth) - 6, gateAt(nth), gateAt(nth) + 9]) {
+      const row = standsAt(nth, course, flag);
+      seen.add(row - gateAt(nth));
+      assert.ok(row >= gateAt(nth) && row <= gateAt(nth) + 24, `${row}`);
+      for (const ball of course.balls) assert.ok(ball.row < row - 2 || ball.row > row + 5, `${row}: a snowball in ${ball.row}`);
+      if (flag) assert.ok(row <= flag + 1 - 8 || row >= flag + 1 + 4, `${row}: the flag in ${flag + 1}`);
+    }
+    assert.equal(JSON.stringify([[...course.walls], [...course.fences], course.stars, course.balls]), before);
+  }
+  assert.ok(seen.has(0) && seen.size > 4);
+});
+
+test("where one is tells how many gates one has gone through, also after a jump or a few steps back", () => {
+  const course = far(3, 5000);
+  const place = (nth) => standsAt(nth, course);
+  assert.equal(throughBy(0, course), 0);
+  for (let nth = 0; nth < 7; nth++) {
+    assert.equal(throughBy(place(nth) - 0.01, course), nth);
+    assert.equal(throughBy(place(nth), course), nth + 1);
+  }
+  assert.equal(throughBy(2349, course), 4);
+});
+
+test("the sky turns from one hour to the next around the gate, evenly and never at once", () => {
+  for (let nth = 0; nth < 8; nth++) {
+    const gate = gateAt(nth), at = (z) => blend(z, gate);
+    assert.equal(at(gate - 120), 0);
+    assert.equal(at(gate + SOFT), 1); // When the last of the old ground has gone by the sky is ready, too.
+    let before = 0;
+    for (let z = gate - 120; z <= gate + SOFT; z += 0.25) {
+      assert.ok(at(z) >= before && at(z) - before < 0.012, `${z}`);
+      before = at(z);
+    }
+  }
+});
+
+test("every hour has a light of its own, with all the colours the picture asks for", () => {
+  assert.deepEqual(Object.keys(LIGHT), HOURS);
+  const night = LIGHT.night, shape = (light) => Object.entries(light).map(([name, value]) => [name, Array.isArray(value) ? "list" : typeof value]).sort();
+  for (const hour of HOURS) {
+    assert.deepEqual(shape(LIGHT[hour]), shape(night), hour);
+    for (const list of ["snow", "ice", "rim", "mist"]) assert.equal(LIGHT[hour][list].length, night[list].length, `${hour}: ${list}`);
+    for (const name of [LIGHT[hour].sky, LIGHT[hour].peaks]) assert.ok(existsSync(new URL(`assets/run/${name}.webp`, root)), name);
+    assert.ok(hour === "night" || file("src/game/text.js").includes(`${hour}: "`), hour);
+  }
 });
 
 test("the next trophy on the endless road is the nearest one that lies beyond one's own farthest place", () => {

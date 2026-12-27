@@ -10,7 +10,7 @@ import { LONG, pictures } from "./pictures.js";
 import { RIVALS, allBeaten, beaten } from "./rivals.js";
 
 /** The modules that nobody else has asked for (tests/game-start.test.js), and the styles. */
-export const PARTS = ["course", "page", "room-view", "run", "scene", "skate", "sound"].map((name) => `./src/run/${name}.js`);
+export const PARTS = ["course", "page", "room-view", "run", "scene", "scenery", "skate", "sound"].map((name) => `./src/run/${name}.js`);
 const LOOKS = "./run.css";
 const PATIENCE = 15000;
 

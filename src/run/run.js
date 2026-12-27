@@ -9,6 +9,7 @@ import { PICTURES as OF_PAGE, layOut, lines } from "./page.js";
 import { aheadOf, owned as had, pictureFor, thingOf, unseen, waiting } from "./room.js";
 import { PICTURES as OF_ROOM, createRoom } from "./room-view.js";
 import { LEVELS, levelOf, powers, progress } from "./rush.js";
+import { hourOf, throughBy } from "./scenery.js";
 import { PICTURES as OF_SCENE, createScene, friendsFrom } from "./scene.js";
 import { FLIGHT, LANES, PULL, RAMP, TICK, ask, begin, restOf, starsOf, tick, wallAt } from "./skate.js";
 import { createSound } from "./sound.js";
@@ -120,10 +121,13 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   const AWAY = 0.22; // So many seconds it takes to go away.
   let shouting = 0; // Until then the large letters are there, and nothing else is said at all.
   let now = null, queue = [];
-  /** Something to be said. fits: whether it is true; that is asked again when its turn comes. once: it is never told again, so it has to be read. */
-  function cheer(said, heard = "crystal", weight = 0, { holds = 0.9, fits = () => true, once = false } = {}) {
+  /**
+   * Something to be said. fits: whether it is true; that is asked again when its turn comes. once: it is never told again, so it has to be read.
+   * waits: so long it can be said afterwards.
+   */
+  function cheer(said, heard = "crystal", weight = 0, { holds = 0.9, fits = () => true, once = false, waits = weight > 1 ? 2.8 : weight ? 1.7 : 0.1 } = {}) {
     if (far && screen !== "run") return; // It is over.
-    queue.push({ said, heard, weight, holds, fits, once, old: clock + (weight > 1 ? 2.8 : weight ? 1.7 : 0.1) });
+    queue.push({ said, heard, weight, holds, fits, once, old: clock + waits });
   }
   /** Again, because it could not be read to its end; it has been heard already. */
   const anew = (one) => ({ ...one, heard: one.until ? null : one.heard, until: 0, old: clock + 2.8 });
@@ -287,7 +291,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   }
 
   const metres = () => Math.floor(run.z);
-  let flag = 0, told = -1;
+  let flag = 0, told = -1, through = 0; // So many gates one has gone through: nobody is told about the same one twice.
   function reach() {
     const now = metres();
     if (now === told) return;
@@ -297,7 +301,13 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     $("flag").textContent = !flag ? "" : left >= 0 ? words.flag(left) : words.beyond(-left);
     $("flag").classList.toggle("near", left >= 0 && left <= SOON && !!flag);
     $("flag").classList.toggle("new", left < 0 && !!flag);
+    const gates = throughBy(now, run.course, flag), fresh = gates > through && now - before < 9; // Only a test gets on by leaps.
+    through = Math.max(through, gates);
     if (before < 0 || screen !== "run") return;
+    if (fresh) {
+      cheer(words.hours[hourOf(gates)], "fly", 0.5, { holds: 1.1, waits: 0.4 }); // One sees it anyway.
+      if (!calm()) scene.cheer(run);
+    }
     const step = Math.floor(now / STEP) * STEP;
     if (step && passed(step)) cheer(words.faster, "enough", 1);
     if (!flag) return;
@@ -515,7 +525,9 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     $("stars").lastElementChild.textContent = 0;
     flag = far ? save.run.flag : 0;
     scene.flag = flag;
+    scene.days = far;
     told = -1;
+    through = 0;
     if (far) reach();
     weigh(true);
     $("lives").classList.remove("hurt");
@@ -653,6 +665,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     scene.goal = { x: left + width / 2, y: top + height / 2 };
     const word = $("rush").getBoundingClientRect();
     letters = { x: word.left, y: word.top + word.height / 2, wide: word.width };
+    scene.letters = { right: Math.max(word.right, $("far").firstElementChild.getBoundingClientRect().right), bottom: word.bottom, deep: $("menu").getBoundingClientRect().bottom };
   }
   /** The canvas is empty after that, also while everything waits. */
   function resize() {
