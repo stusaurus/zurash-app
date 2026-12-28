@@ -63,7 +63,7 @@ export const LIGHT = {
     },
   },
   day: {
-    sky: "sky-day", peaks: "peaks-day", top: "#1767cf", lid: "#1767cf", haze: "150,202,238", air: "58,116,186",
+    sky: "sky-day", peaks: "peaks-day", top: "#1767cf", lid: "#1767cf", haze: "150,202,238", air: "40,98,174",
     trees: [["color", "rgba(120,170,190,.35)"], ["soft-light", "rgba(255,255,240,.9)"], ["screen", "rgba(60,80,90,.3)"]], things: [["soft-light", "rgba(255,255,255,.2)"]],
     mist: ["rgba(214,240,255,0)", "rgba(222,243,255,.8)", "rgba(236,248,255,1)"],
     snow: ["#e3f3ff", "#f1f9ff", "#ffffff", "#d3e6f8"], drift: "110,160,214", ice: ["#a9dcf8", "#5bb4ec", "#2a8ed8", "#1668ba"],

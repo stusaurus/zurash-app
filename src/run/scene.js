@@ -169,7 +169,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
 
   // Everything that has the colours of one hour is painted beforehand and kept in a book. There are two: one for the hour it is,
   // the other for what comes behind the next gate. Only a book that is finished, for this window, tells its hour.
-  const THINGS = [["block-ice", 2.2], ["block-gold", 2.6], ["block-snow", 1], ["fence", 1.1], ["snowman", 3.2], ["arch", 5]];
+  const THINGS = [["block-ice", 2.2], ["block-gold", 2.6], ["block-snow", 1], ["fence", 1.1], ["snowman", 3.2], ["arch", 5]], BESIDE = ["snowman", "arch"]; // Nobody has to look out for those: far away they are as pale as the woods.
   const books = [{ hour: null }, { hour: null }];
   let work = null, painted = 0, beat = 0;
   /** here: the book for the way up to the gate; then: for what lies behind it; page: for the row that is being drawn. */
@@ -185,7 +185,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     }
     for (const [name, high] of THINGS) {
       const image = washed(pictures[name], name === "block-gold" ? [] : light.things); // Gold shines at every hour.
-      for (const [i, veil] of THING_VEILS.entries()) { keep(name, i, (old) => veiled(image, cell * high, veil, light.air, old)); yield; }
+      for (const [i, veil] of THING_VEILS.entries()) { keep(name, i, (old) => veiled(image, cell * high, veil, BESIDE.includes(name) ? light.haze : light.air, old)); yield; }
       book.things[name] = book[name];
     }
     book.trees = [book.fir0, book.fir1];
@@ -1090,15 +1090,15 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
   const PIECES = { ice: "pieces", gold: "pieces-gold", lump: "lumps" };
   const bits = [];
   /** kind: snow, ice, gold, lump (of snow), star, spark. */
-  function fly(kind, x, y, z, { vx = 0, vy = 0, vz = 0, size = 0.1, life = 0.6, pull = 9, form = Math.floor(Math.random() * 6) }) {
+  function fly(kind, x, y, z, { vx = 0, vy = 0, vz = 0, size = 0.1, life = 0.6, pull = 9, merry = false, form = Math.floor(Math.random() * 6) }) {
     if (bits.length > 260) bits.shift();
-    bits.push({ kind, x, y, z, vx, vy, vz, size, life, full: life, pull, turn: Math.random() * TAU, spin: Math.random() < 0.5 ? -0.6 : 0.6, form });
+    bits.push({ kind, x, y, z, vx, vy, vz, size, life, full: life, pull, merry, turn: Math.random() * TAU, spin: Math.random() < 0.5 ? -0.6 : 0.6, form });
   }
   const spread = (n) => (Math.random() - 0.5) * 2 * n;
   function moveBits(dt) {
     for (let i = bits.length - 1; i >= 0; i--) {
       const b = bits[i];
-      if ((b.life -= dt) <= 0) { bits.splice(i, 1); continue; }
+      if ((b.life -= dt) <= 0 || (b.merry && calm)) { bits.splice(i, 1); continue; }
       b.vy -= b.pull * dt;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
@@ -1437,6 +1437,8 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     /** The sun or the moon, as it stands on the screen; none for null. falling: whether a star falls. */
     get body() { return body; },
     get falling() { return falling; },
+    /** So many sparks of a gate or a record are in the air. */
+    get sparks() { return bits.filter(({ merry }) => merry).length; },
     /** So many pictures have been painted beforehand by now; papers: for so many hours there are some, and how large all of them are together. */
     get painted() { return painted; },
     get papers() {
@@ -1482,7 +1484,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     /** Over the gate and down again: sparks for everybody. */
     cheer(run) {
       for (let i = 0; i < 46; i++)
-        fly("spark", run.x - 2 + spread(2.6), 0.6 + Math.random() * 2.4, run.z + 0.6 + Math.random() * 3, { vx: spread(2.6), vy: 1.4 + Math.random() * 3.4, vz: paceOf(run) * 0.8, size: 0.09 + Math.random() * 0.07, life: 0.8 + Math.random() * 0.6, pull: 5 });
+        fly("spark", run.x - 2 + spread(2.6), 0.6 + Math.random() * 2.4, run.z + 0.6 + Math.random() * 3, { vx: spread(2.6), vy: 1.4 + Math.random() * 3.4, vz: paceOf(run) * 0.8, size: 0.09 + Math.random() * 0.07, life: 0.8 + Math.random() * 0.6, pull: 5, merry: true });
       view.zoom = 1.06;
     },
     /** It breaks into large pieces, and some of them fly past us. */

@@ -31,6 +31,8 @@ const colours = (page, wide = 6, high = 12) => page.evaluate(([wide, high]) => {
   const { data } = c.getImageData(0, 0, wide, high);
   return Array.from({ length: wide * high }, (_, i) => [...data.slice(i * 4, i * 4 + 3)]);
 }, [wide, high]);
+/** How much one half of it has changed at least: a single thing that comes by, however large, does not count. */
+const allOver = (a, b) => a.map((one, i) => Math.hypot(...one.map((v, k) => v - b[i][k]))).sort((x, y) => x - y)[Math.floor(a.length / 2)];
 const apart = (a, b) => a.reduce((sum, one, i) => sum + Math.hypot(...one.map((v, k) => v - b[i][k])), 0) / a.length;
 
 test("the farther one gets the later it is: dawn, day, dusk, the moon, and then the night again", async ({ page }) => {
@@ -51,19 +53,24 @@ test("every hour looks different from all the others at first sight, above and b
 });
 
 test("the picture changes little by little: never all of it from one moment to the next", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); // In a wide window the trees reach up to the edge of the sky.
   await openRun(page, { ...skated({ rushed: true }), ...calmly });
   await page.evaluate(() => { const real = window.requestAnimationFrame; window.requestAnimationFrame = (what) => (what.name === "skating" ? 0 : real.call(window, what)); });
   await page.locator("#endless").click();
-  // Trees go by all the time: that much changes with every step of two metres, also where the hour stays the same.
+  // Trees, stars and the gate itself go by all the time. The two upper rows of the stamp are nothing but sky, the lower half is the road with its snow.
   const steps = async (from, to) => {
     await be(page, from);
-    const all = [await colours(page)];
-    for (let z = from + 2; z <= to; z += 2) { await be(page, z); all.push(await colours(page)); }
-    return [Math.max(...all.slice(1).map((now, i) => apart(all[i], now))), apart(all[0], all.at(-1))];
+    await colours(page); // The very first one is painted in another way.
+    const all = [];
+    for (let z = from; z <= to; z += 2) { await be(page, z); all.push(await colours(page)); }
+    const most = (part) => Math.max(...all.slice(1).map((now, i) => allOver(part(all[i]), part(now))));
+    const sky = (one) => one.slice(0, 12), road = (one) => one.slice(-36);
+    return { sky: most(sky), road: most(road), whole: [allOver(sky(all[0]), sky(all.at(-1))), allOver(road(all[0]), road(all.at(-1)))] };
   };
-  const [usual] = await steps(90, 140), [most, all] = await steps(142, 216);
-  expect(all).toBeGreaterThan(40);
-  expect(most).toBeLessThan(usual * 1.5);
+  const usual = await steps(90, 140), change = await steps(142, 216);
+  expect(Math.min(...change.whole)).toBeGreaterThan(30);
+  expect(change.sky).toBeLessThan(change.whole[0] / 5);
+  expect(change.road).toBeLessThan(usual.road + change.whole[1] / 5);
 });
 
 /** What is played from now on. */
@@ -109,9 +116,11 @@ test("whatever matters more is said instead, and nothing is said about the hour 
 test("a new go begins in the night, from its very first picture on, and nobody waits for it", async ({ page }) => {
   await openFar(page, { rushed: true, flag: 2600, known: ["cup-snow", "cup-ball", "cup-star"] }); // No trophy comes first.
   await be(page, 3);
+  await colours(page);
+  await be(page, 3);
   const night = await colours(page);
   await be(page, 1300);
-  expect(apart(night, await colours(page))).toBeGreaterThan(40);
+  expect(allOver(night, await colours(page))).toBeGreaterThan(40);
   await lose(page);
   await crash(page);
   await page.evaluate(() => { for (let i = 0; i < 270; i++) window.run.step(1 / 60); }); // Four and a half seconds, until one has seen how it went.
@@ -122,7 +131,20 @@ test("a new go begins in the night, from its very first picture on, and nobody w
   await page.evaluate(() => window.run.step(1 / 600));
   expect(await page.evaluate(() => [window.run.scene.hours.here, window.run.scene.painted])).toEqual(["night", before]);
   await be(page, 3);
-  expect(apart(night, await colours(page))).toBeLessThan(4);
+  expect(allOver(night, await colours(page))).toBeLessThan(4); // Every road has its stars in other places.
+});
+
+test("also after an end right under a gate the new go begins in the night, although nothing is prepared for it", async ({ page }) => {
+  await openFar(page, { rushed: true, flag: 2600, known: ["cup-snow", "cup-ball", "cup-star"] });
+  await be(page, 3);
+  await colours(page);
+  await be(page, 3);
+  const night = await colours(page);
+  await be(page, 1596);
+  await page.evaluate(() => { const { run } = window; run.start("far"); run.step(1 / 600); });
+  expect(await page.evaluate(() => { const { here, then, sky } = window.run.scene.hours; return [here, then, sky]; })).toEqual(["night", null, 0]);
+  await be(page, 3);
+  expect(allOver(night, await colours(page))).toBeLessThan(4);
 });
 
 test("the pictures for the next hour are painted one at a time, long before they are seen, and never more than for two hours", async ({ page }) => {
@@ -198,6 +220,16 @@ test("whoever wants less movement gets the same day, without sparks and without 
   await page.locator("#start").waitFor();
   await page.locator("#endless").click();
   expect(await lively()).toEqual([false, false, "moon"]);
+});
+
+test("whoever asks for less movement right after the gate sees its sparks no longer", async ({ page }) => {
+  await openFar(page, { rushed: true });
+  await be(page, 199.5);
+  const sparks = () => page.evaluate(() => { window.run.step(1 / 60); return window.run.scene.sparks; });
+  await page.evaluate(() => { const { run } = window; for (let i = 0; i < 12; i++) run.step(1 / 60); });
+  expect(await sparks()).toBeGreaterThan(30);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await sparks()).toBe(0);
 });
 
 test("the sun and the moon are there once, move all the time, and never lie behind the figures or the letters", async ({ page }) => {
