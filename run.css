@@ -418,6 +418,10 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
   #fin .ways { grid-area: 6 / 1 / 7 / 3; display: flex; margin-top: 6px; }
   #start ul { margin-top: 8px; }
 }
+/* Beside what is still missing for a gift. */
+@media (orientation: landscape) and (max-width: 600px) {
+  #lesson p { padding-inline: 14px; font-size: 20px; }
+}
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
   #end, #fin { padding-inline: 8px; }
   :is(#end, #fin) .glad { width: 25vh; }

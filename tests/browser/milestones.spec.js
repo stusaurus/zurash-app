@@ -279,16 +279,18 @@ test("the light goes on in the new room", async ({ page }) => {
 test("the light waits until the snow of the way there no longer hides the room", async ({ page }) => {
   await open(page, { "zurash-game-settings-v1": JSON.stringify({ sound: true, motion: "full" }), ...unseen, ...record(played(20, { repairs: 6 })) });
   await titleShown(page);
-  // How much of the picture the cloud covers at most from the moment on when the light goes on.
+  // How much of the picture the cloud covers at most from the moment on when the light goes on, until it is gone.
   await page.evaluate(() => {
     const picture = document.querySelector("#housePicture"), sweep = document.querySelector(".sweep");
     const covered = [];
+    let since = Infinity; // Time, and not a number of pictures: a slow machine paints few of them.
     (function look() {
       if (covered.length || picture.classList.contains("lighting")) {
+        since = Math.min(since, performance.now());
         const at = picture.getBoundingClientRect(), cloud = sweep.firstElementChild.getBoundingClientRect();
         covered.push(sweep.hidden ? 0 : Math.max(0, Math.min(at.right, cloud.right) - Math.max(at.left, cloud.left)) / at.width);
       }
-      if (covered.length < 40) requestAnimationFrame(look);
+      if (!(performance.now() - since > 700 && sweep.hidden)) requestAnimationFrame(look);
       else window.covered = Math.max(...covered);
     })();
   });
@@ -989,7 +991,7 @@ test("whoever has come home sees all of the house, from its steps to its chimney
     await resize(page, size);
     await goHome(page);
     const { top, left, right, high, H, W } = await page.evaluate(() => {
-      for (let i = 0; i < 150; i++) window.run.step(1 / 60); // Until one looks at it standing still.
+      for (let i = 0; i < 150; i++) window.run.step(1 / 60, i === 149); // Until one looks at it standing still: only that is painted.
       const { house, size } = window.run.scene;
       return { ...house, ...size, left: house.X - house.wide / 2, right: house.X + house.wide / 2 };
     });
