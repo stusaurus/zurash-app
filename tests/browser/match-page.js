@@ -73,13 +73,14 @@ export async function agrees(page, { startedOver = false } = {}) {
   });
   return state;
 }
+/** Whoever has played stages before has their rink behind it. */
 export async function act(page, action) {
   if (action.wall) {
-    await page.locator(`.wall[data-wall="${action.wall.wall}"]`).click();
-    await page.locator(`.shift[data-cell="${action.wall.to}"]`).click();
+    await page.locator(`#match .wall[data-wall="${action.wall.wall}"]`).click();
+    await page.locator(`#match .shift[data-cell="${action.wall.to}"]`).click();
     await yourTurn(page);
   }
-  await page.locator(`.stop[data-dir="${action.dir}"]`).click();
+  await page.locator(`#match .stop[data-dir="${action.dir}"]`).click();
 }
 export const think = (match, level) =>
   choose(match.base, { level, seen: seenPositions(match), rng: seeded(match.base.ply + 11) });

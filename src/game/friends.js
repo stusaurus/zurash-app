@@ -209,10 +209,10 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
   }
   /** All of them are cleared, and the photo is there. */
   function complete() {
-    const next = further();
+    const next = further(), hung = way.hangs(set); // Nobody is left to go on with: then this photo wants to hang somewhere.
     return `${guide(set, "win", `<h3>${words.said(words.thanks[set])}</h3><p class="hint">${finished() === SETS.length ? words.every : words.whole}</p>`)}
       <div class="buttons ${next ? "three" : "pair"}">${next ? action("further", here().includes(next) ? words.further(nameOf(next)) : words.seek(nameOf(next)), "") : ""}
-        ${action("again", again ? words.look : words.again, next ? "ice" : "")}${action("hang", way.hangs(set) ? TEXT.room.title : TEXT.room.put)}</div>`;
+        ${action("again", again ? words.look : words.again, next || !hung ? "ice" : "")}${action("hang", hung ? TEXT.room.title : TEXT.room.put, next || hung ? "ice" : "")}</div>`;
   }
   /** Nobody here yet: what brings them. */
   function missing() {
@@ -266,8 +266,10 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
     else openTitle();
   }
 
+  /** Who is met next: one after the other, and all of them together only after some sliding with each. */
+  const nextNew = () => newcomers().find((which) => which !== "all" || COLORS.every((color) => clearedIn(color, cleared())));
   /** Where there is something new, or something left to do. */
-  const goal = () => newcomers().at(-1) ?? [set, ...SETS].find((one) => here().includes(one) && !isWhole(one)) ?? set;
+  const goal = () => nextNew() ?? [set, ...SETS].find((one) => here().includes(one) && !isWhole(one)) ?? set;
   const picturesFor = (which) => [...picturesOfPhoto(which), ...art(...COLORS.map((color) => `triken-${color}-stand`),
     `triken-${which === "all" ? YOU.color : which}-win`)];
   /** Fetches what this screen and the stage to go on with show, before anybody asks for it. */
@@ -334,8 +336,8 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
     news() {
       // Once everything is erased, they can come again.
       for (const color of known) if (!there().includes(color)) known.delete(color);
-      const newest = newcomers().at(-1);
-      return { any: there().length > 0, begun: cleared().size > 0, newest: newest ? nameOf(newest) : null, photos: finished() };
+      const next = newcomers().length === SETS.length ? "all" : nextNew(); // All of them are news at once.
+      return { any: there().length > 0, begun: cleared().size > 0, newest: next ? nameOf(next) : null, photos: finished() };
     },
   };
 }

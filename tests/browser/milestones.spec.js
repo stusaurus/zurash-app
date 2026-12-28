@@ -13,7 +13,7 @@ import { MORE_SIZES, lies, openRoom, openRun, savedRun, skated, still, thank, ti
 import {
   HOUSE_WORDS, STAGE_WORDS, act, calmly, choose, enter, finished, houseShown, main, mode, onStage, played, player, record, repaired, saved, settled, visit, yourTurn,
 } from "./stage-page.js";
-import { answer, tab } from "./friends-page.js";
+import { answer, nameOf, tab, together, withWhom } from "./friends-page.js";
 
 test.describe.configure({ mode: "parallel", timeout: 120000 });
 
@@ -692,6 +692,69 @@ for (const [who, record, button] of [
     await openRun(page, skated({ home: true, ...record }));
     expect(await chosen(page)).toEqual([button]);
   });
+
+for (const [who, cleared, met, news, first] of [
+  ["finds all of them at once begins with the easiest one", {}, [], TEXT.friends.came(nameOf("all")), "orange"],
+  ["has seen one of them meets the next one", {}, ["orange"], TEXT.friends.came(nameOf("blue")), "blue"],
+  ["has not slid with each of them yet is not sent to all of them at once", { orange: 8 }, ["orange", "blue", "purple", "black"], TEXT.friends.news(1, 5), "blue"],
+  ["has slid with each of them is sent to all of them at once", { orange: 8, blue: 1, purple: 1, black: 1 }, ["orange", "blue", "purple", "black"], TEXT.friends.came(nameOf("all")), "all"],
+])
+  test(`whoever ${who}`, async ({ page }) => {
+    await open(page, { ...calmly, ...together(4, cleared, met) });
+    await expect(page.locator("#friendsNews")).toHaveText(news);
+    await page.locator(WAYS.friends).click();
+    await expect(page.locator("#friendsTitle")).toHaveText(withWhom(first));
+    await expect(tab(page, first)).toHaveAttribute("aria-pressed", "true");
+  });
+
+test("with the last photo the orange button leads to the wall where it can hang, and afterwards to playing again", async ({ page }) => {
+  const all = Object.fromEntries(["orange", "blue", "purple", "black", "all"].map((set) => [set, 8]));
+  const orangeOne = page.locator("#friendsPanel .btn:not(.ice)");
+  await open(page, { ...calmly, ...together(4, all) });
+  await page.locator(WAYS.friends).click();
+  await expect(page.locator("#friendsPanel h3")).toHaveCount(1);
+  await expect(orangeOne).toHaveText(TEXT.room.put);
+  await tab(page, "all").click();
+  await expect(orangeOne).toHaveText(TEXT.room.put);
+  await elsewhere(page, skated({ home: true, room: { "frame-1": "photo-orange" } }), false);
+  await page.reload();
+  await titleShown(page);
+  await page.locator(WAYS.friends).click();
+  await tab(page, "orange").click();
+  await expect(page.locator("#friendsTitle")).toHaveText(withWhom("orange"));
+  await expect(orangeOne).toHaveText(TEXT.friends.again);
+});
+
+for (const [who, gifts, to, words] of [
+  ["has nothing left on the next road is led to the one after it", GIFTS.slice(0, 2).flat(), 2, TEXT.run.next],
+  ["has every gift is led to the road without end", GIFTS.flat(), "far", TEXT.run.far],
+])
+  test(`at the end of a road whoever ${who}`, async ({ page }) => {
+    await openRun(page, skated({ home: true, gifts: gifts.map(({ id }) => id), known: gifts.map(({ id }) => id) }));
+    await still(page);
+    await goHome(page);
+    await expect(page.locator("#end")).toBeVisible();
+    const button = page.locator("#end .btn:not(.ice):visible");
+    await expect(button).toHaveText(words);
+    await page.locator("#end").evaluate((end) => Promise.all(end.getAnimations({ subtree: true }).map((one) => one.finished.catch(() => {}))));
+    for (const size of SIZES) {
+      await resize(page, size);
+      expect(await lies(page, ["#end button"]), `at ${size}`).toEqual([]);
+    }
+    await button.click();
+    await expect(page.locator("#end")).toBeHidden();
+    expect(await page.evaluate(() => [q(".run").dataset.mode, window.run.state.course.stars.length])).toEqual(to === "far" ? ["far", expect.any(Number)] : ["home", [126, 152, 185][to]]);
+  });
+
+test("whoever leaves something behind on a road can still go on to the next one", async ({ page }) => {
+  await openRun(page, skated({ home: true, gifts: GIFTS.slice(1).flat().map(({ id }) => id), known: GIFTS.slice(1).flat().map(({ id }) => id) }));
+  await still(page);
+  await goHome(page);
+  await expect(page.locator("#again")).not.toHaveClass(/\bice\b/);
+  await expect(page.locator("#next")).toHaveText(TEXT.run.next);
+  await page.locator("#next").click();
+  expect(await page.evaluate(() => window.run.state.course.stars.length)).toBe(152);
+});
 
 test("the road without end has a mark after the first time at home, until one has been on it", async ({ page }) => {
   await openRun(page, skated({ home: true }));

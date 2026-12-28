@@ -612,6 +612,8 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     offer();
     $("end").hidden = false;
   }
+  /** From here one goes on to a road that has still something to be won, and, once there is none, to the road without end. here: this one has. */
+  const onward = (here) => [1, 2].map((step) => (road + step) % GIFTS.length).find((nth) => have(nth).includes(false)) ?? (here ? road + 1 : "far");
   /** What was won comes first, then what there is still to win here. */
   function offer() {
     const won = waiting(save.run, had(facts())).length > 0, goal = $("end").classList.contains("more"), button = $("show");
@@ -619,6 +621,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     button.textContent = won ? there.put : there.title;
     $("again").classList.toggle("ice", won || !goal);
     $("next").classList.toggle("ice", won || goal);
+    $("next").textContent = onward(goal) === "far" ? words.far : words.next;
     $("end").classList.toggle("won", won);
   }
 
@@ -710,7 +713,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   $("go").onclick = () => start();
   $("endless").onclick = () => start("far");
   $("again").onclick = () => start();
-  $("next").onclick = () => start(road + 1);
+  $("next").onclick = () => start(onward($("end").classList.contains("more")));
   $("leave").onclick = () => { sound.play("button"); leave(); };
 
   // ---- Time ------------------------------------------------------------------------------------------------------------
