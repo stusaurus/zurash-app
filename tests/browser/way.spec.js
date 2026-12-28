@@ -520,7 +520,7 @@ test("both walls, a large photo and the menu fit every window", async ({ page })
     await resize(page, size);
     expect.soft(await lies(page, ["#start h2", "#start .lead", "#start button", "#start li"]), `start at ${size}`).toEqual([]);
   }
-  await page.locator("#go").click();
+  await page.locator('#roads [data-road="0"]').click();
   await page.locator("#menu").click();
   for (const size of EVERY_SIZE) {
     await resize(page, size);

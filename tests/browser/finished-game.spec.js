@@ -879,7 +879,7 @@ farAway("whoever leaves a result by the browser's own way, and then does not wai
   await act(page, action);
   await expect(page.locator("#resultDialog")).toBeVisible({ timeout: 15000 });
   // What a second Back gesture does, whatever the page says.
-  await page.evaluate(() => document.querySelector("#resultDialog").close());
+  await joins(page, "melon", () => page.evaluate(() => document.querySelector("#resultDialog").close()));
   await expect(page.locator("#waitDialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator("#waitDialog")).toBeHidden();

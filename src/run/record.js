@@ -7,7 +7,7 @@ import { LEVELS } from "./rush.js";
  * best: the most stars of each road. gifts: those that are won. known: whatever has been put somewhere or been shown once.
  * room: { place: thing }. flag: the farthest metres of the endless road.
  * stars: all that were gathered there, on every go together. level: the one of 「ズラッシュ！」 that has been announced. road: the one to go on with.
- * home: whether one has ever come home. learnt, ball: how to slide and leap, and what a snowball does. rushed: whether 「ズラッシュ！」 has ever been seen.
+ * home: whether one has ever come home; before that was written down only what one had brought along tells of it. learnt, ball: how to slide and leap, and what a snowball does. rushed: whether 「ズラッシュ！」 has ever been seen.
  */
 export const blank = () => ({ best: GIFTS.map(() => 0), gifts: new Set(), known: new Set(), room: {}, flag: 0, stars: 0, level: 1, road: 0, home: false, learnt: false, ball: false, rushed: false });
 
@@ -29,7 +29,7 @@ export function understood(data) {
     stars: count(stars),
     level: Math.max(1, count(level, LEVELS.length)),
     road: count(road, GIFTS.length - 1),
-    home: home === true || (home === undefined && learnt === true) || GIFTS.some((_, i) => count(best?.[i]) > 0) || idsIn(gifts, GIFTS.flat()).size > 0,
+    home: home === true || GIFTS.some((_, i) => count(best?.[i]) > 0) || idsIn(gifts, GIFTS.flat()).size > 0,
     learnt: learnt === true,
     ball: ball === true,
     rushed: rushed === true || (rushed === undefined && count(stars) >= LEVELS[1].stars), // Before this was written down nobody got there without it.

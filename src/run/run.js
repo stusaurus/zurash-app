@@ -507,7 +507,10 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     if (free()) pause();
   }
   $("menu").onclick = () => { sound.play("button"); wait(); };
-  document.addEventListener("visibilitychange", () => { if (document.hidden) wait(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) wait();
+    else if (awake && !$("start").hidden) showStart();
+  });
 
   // ---- From one road to the next ----------------------------------------------------------------------------------
 
@@ -550,7 +553,10 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   function start(which = road) {
     begun();
     set(which);
-    if (!far && road !== save.run.road) change(() => ({ road }));
+    if (!far) {
+      raise();
+      if (road !== save.run.road) change(() => ({ road }));
+    }
     $("goal").querySelector("small").textContent = save.run.home ? words.until : words.untilGift; // Until one has seen what waits there.
     putAway();
     fingers.clear();
@@ -572,7 +578,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
       present(fresh.map(({ id }) => thingOf(id)), () => tally(got, all, best, fresh));
     });
   }
-  /** One after the other the new gifts are unwrapped. A trophy comes without a box, and is known from then on. */
+  /** One after the other the new gifts are unwrapped. A trophy comes without a box, and is known once one has said thank you for it. */
   function present([thing, ...more], done) {
     const gift = $("gift");
     if (!thing) { gift.hidden = true; return done(); }
@@ -584,11 +590,11 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     gift.querySelector("b").innerHTML = lines(thing.name);
     again(gift, "open");
     sound.play(trophy ? "trophy" : "gift");
-    if (every) save.tell("everything");
-    else if (trophy) change((record) => ({ known: new Set([...record.known, id]) }));
     const since = performance.now();
     $("thanks").onclick = () => {
       if (performance.now() - since < (calm() ? 250 : 900)) return; // A tap that was still meant for the way.
+      if (every) save.tell("everything");
+      else if (trophy) change((record) => ({ known: new Set([...record.known, id]) }));
       sound.play("button");
       present(more, done);
     };
@@ -625,15 +631,24 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   } });
   /** Where one gets to from the room. */
   let from = leave;
-  /** Said once, when nothing is missing any more, after whatever came last has been seen. */
-  const whole = () => (had(facts()).size === THINGS.length && !save.told("everything") ? [{ trophy: true, every: THINGS.length, name: there.whole }] : []);
-  /** on, thing: as in room-view.js. Trophies that nobody has seen yet are shown first. */
+  const newest = () => unseen(save.run, had(facts())).map(thingOf)[0];
+  /**
+   * The trophies that nobody has seen yet, one after the other, and then, once nothing is missing any more, that.
+   * Each time it is asked anew what there is: another tab may have shown it while the one before was being looked at.
+   */
+  function celebrate() {
+    save.refresh();
+    const trophy = newest();
+    if (trophy) present([trophy], celebrate);
+    else if (had(facts()).size === THINGS.length && !save.told("everything")) present([{ trophy: true, every: THINGS.length, name: there.whole }], celebrate);
+  }
+  /** on, thing: as in room-view.js. */
   function enter({ on = null, thing = null, back = leave }) {
     from = back;
+    save.refresh();
     putAway();
-    const trophies = unseen(save.run, had(facts())).map(thingOf);
-    room.open({ on: on ?? (trophies.length ? 1 : null), thing });
-    present([...trophies, ...whole()], () => {});
+    room.open({ on: on ?? (newest() ? 1 : null), thing });
+    celebrate();
   }
   /** The room can be seen until something else has taken its place. */
   function comeOut() {
@@ -646,6 +661,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     sound.play("button");
     enter({ on: button.dataset.wall ? Number(button.dataset.wall) : null, back() {
       room.close();
+      if (card === "start") return showStart();
       if (card === "end") offer();
       $(card).hidden = false;
     } });
@@ -659,7 +675,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   };
   /** Whoever has been home once chooses among the three roads. Before that there is only one beginning. */
   function offerRoads() {
-    const { home, flag } = save.run, first = home ? ahead() : null, fresh = home && !flag;
+    const { home, flag, stars } = save.run, first = home ? ahead() : null, fresh = home && !flag && !stars; // Stars are kept also from a go that was given up.
     $("start").classList.toggle("known", home);
     $("go").hidden = home;
     $("roads").hidden = !home;
@@ -677,10 +693,16 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   function toStart() {
     putAway();
     set(road);
+    go("start");
+    showStart();
+    raise();
+  }
+  /** With whatever has been won by now, here or in another tab. */
+  function showStart() {
+    save.refresh();
     offerRoads();
     $("endless").lastElementChild.textContent = words.farNews(save.run.flag, levelOf(save.run.stars));
     $("endless").lastElementChild.classList.toggle("flag", save.run.flag > 0);
-    go("start");
     $("start").hidden = false;
     root.querySelector("#start .btn:not(.ice):not([hidden])").focus({ preventScroll: true });
   }
@@ -820,7 +842,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   }
   addEventListener("resize", resize);
 
-  /** At the end of the way stands one's own house, as it is by now. Until its paintings are there, it is the one that everybody knows. */
+  /** At the end of the way stands one's own house, as it is when one sets off. Until its paintings are there, it is the one that everybody knows. */
   let mine = null;
   async function raise() {
     const state = save.refreshHome(), pieces = piecesOf(state, "exterior"), files = pieces.map(({ file }) => file), now = files.join();
@@ -837,9 +859,8 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   function wake() {
     if (awake) return;
     awake = true;
-    save.refreshRun();
+    save.refresh();
     road = save.run.road;
-    raise();
     waited = false;
     before = performance.now();
     heed();

@@ -160,7 +160,9 @@ function openTitle() {
   show("title");
   drawTitle();
 }
+/** With whatever has been done by now, here or in another tab. */
 function drawTitle() {
+  save.refresh();
   const kept = save.loadMatch("cpu");
   $("playButton").textContent = kept ? TEXT.title.resume : TEXT.title.play;
   const { cleared, whole, begun, handsome } = story.progress();

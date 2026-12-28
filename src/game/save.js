@@ -98,18 +98,22 @@ export function openSave(storage = browserStorage()) {
   let progress = readProgress();
   /** What was played last was played here, and has not been written down yet. */
   let latest = false;
+  /** Takes in what another tab has done. */
+  function takeProgress() {
+    const theirs = readProgress();
+    progress = {
+      wins: new Set([...progress.wins, ...theirs.wins]),
+      practiced: progress.practiced || theirs.practiced,
+      crowned: progress.crowned || theirs.crowned,
+      told: new Set([...progress.told, ...theirs.told]),
+      last: latest ? progress.last : theirs.last ?? progress.last,
+    };
+  }
   function changeProgress(change) {
     if (heed()) return;
     change(progress);
     put(PROGRESS, () => {
-      const theirs = readProgress();
-      progress = {
-        wins: new Set([...progress.wins, ...theirs.wins]),
-        practiced: progress.practiced || theirs.practiced,
-        crowned: progress.crowned || theirs.crowned,
-        told: new Set([...progress.told, ...theirs.told]),
-        last: latest ? progress.last : theirs.last ?? progress.last,
-      };
+      takeProgress();
       return JSON.stringify({ ...progress, wins: [...progress.wins].sort(), told: [...progress.told].sort() });
     }, () => { latest = false; });
   }
@@ -121,17 +125,21 @@ export function openSave(storage = browserStorage()) {
     return { cleared: known(data?.cleared, EVERY_ID), met: known(data?.met, SETS) };
   }
   let friends = readFriends();
+  /** Takes in what another tab has done. */
+  function takeFriends() {
+    const theirs = readFriends();
+    friends = {
+      cleared: new Set([...friends.cleared, ...theirs.cleared]),
+      met: new Set([...friends.met, ...theirs.met]),
+    };
+  }
   /** Adds to one of the two lists. Returns whether it is new there. */
   function addToFriends(list, one) {
     if (heed()) return false;
     const fresh = !friends[list].has(one) && !readFriends()[list].has(one);
     friends[list].add(one);
     put(FRIENDS, () => {
-      const theirs = readFriends();
-      friends = {
-        cleared: new Set([...friends.cleared, ...theirs.cleared]),
-        met: new Set([...friends.met, ...theirs.met]),
-      };
+      takeFriends();
       return JSON.stringify({ cleared: [...friends.cleared].sort(), met: [...friends.met] });
     });
     return fresh;
@@ -270,6 +278,14 @@ export function openSave(storage = browserStorage()) {
     /** Called when it turns out that another tab has erased everything. What was about to be written is not written. */
     onErased: null,
     heed,
+    /** Takes in all that another tab has done. To be called before it is shown, or before something is chosen by it. */
+    refresh() {
+      heed();
+      takeHome();
+      takeRun();
+      takeProgress();
+      takeFriends();
+    },
     /** False as long as something would be forgotten on closing. */
     get lasting() { return works && owed.size === 0; },
     get wins() { return progress.wins; },

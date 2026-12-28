@@ -838,9 +838,9 @@ test("whoever has been home once is known for it, also from the time when nobody
   // Now it is written down: whoever has learnt how to skate, but went away before the house, has not been there yet.
   assert.equal(home({ home: false, learnt: true }), false);
   assert.equal(home({ home: false, best: [20, 0, 0] }), true);
-  for (const old of [{ learnt: true }, { best: [0, 12, 0] }, { gifts: ["globe"] }]) assert.equal(home(old), true, JSON.stringify(old));
-  // Only the road without end leads past every house.
-  assert.equal(home({ flag: 300, stars: 80 }), false);
+  for (const old of [{ best: [0, 12, 0] }, { gifts: ["globe"] }]) assert.equal(home(old), true, JSON.stringify(old));
+  // Only the road without end leads past every house, and one learns to skate there, too.
+  for (const old of [{ flag: 300, stars: 80 }, { learnt: true }]) assert.equal(home(old), false, JSON.stringify(old));
 });
 
 test("whatever lies there instead of a record does no harm", () => {

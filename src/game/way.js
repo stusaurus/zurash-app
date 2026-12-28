@@ -66,6 +66,7 @@ export function createWay({ $, save, calm, show, bring, openTitle, openSettings,
   }
   async function ready(room) {
     const { PICTURES, createRun } = await code();
+    save.refresh();
     if (!(await pictures([...PICTURES.way, ...(room ? [...PICTURES.room, ...photosWith(owned(facts()))] : [])], LONG))) throw Error("pictures are missing");
     return (run ??= await createRun({
       host: $("run"), save, facts, calm, leave: openTitle, begun: () => save.visit("road"),

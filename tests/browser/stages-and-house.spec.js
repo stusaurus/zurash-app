@@ -704,9 +704,10 @@ for (const size of EVERY_SIZE) {
         await fits(page, `${what}, after a look at the new room`);
       }
     }
-    expect(seen).toEqual(["living", "garden"].map((name) => HOUSE_WORDS.names[name]));
-    // The two others, with their own words.
-    for (const [cleared, repairs] of [[23, 7], [33, 10]]) {
+    // Where something has been repaired already nobody is shown around any more.
+    expect(seen).toEqual([HOUSE_WORDS.names.garden]);
+    // The three others, with their own words.
+    for (const [cleared, repairs] of [[13, 3], [23, 6], [33, 9]]) {
       await page.evaluate(([key, state]) => localStorage.setItem(key, state), [HOME_KEY, JSON.stringify(played(cleared, { repairs }))]);
       await page.locator("#houseBack").click();
       await page.locator("#storyButton").click();

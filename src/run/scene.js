@@ -146,6 +146,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     canvas.width = W;
     canvas.height = H;
     cell = Math.min((W * 0.93) / LANES, H * 0.118);
+    front = Math.min(9.6, (H * 0.97) / cell);
     aim(0, 0);
     vault = Math.ceil(horizon * 1.5);
     for (const book of books) book.hour = null;
@@ -1233,6 +1234,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
   }
   /** It comes out of the dark when the last piece of the way begins, and stands as firmly as everything else on it. */
   const HOME = 7.5; // So many rows behind the end of the way.
+  let front = 9.6; // So many cells wide: in a low window less, or its chimney would not be in the picture when one stands before it.
   let chosen = null; // Whichever is there when it comes into sight stays until one has gone away from it.
   function drawHouse(run, time) {
     const z = run.course.length + HOME, s = scaleAt(z), shown = clamp((FAR - 2 - (z - run.z)) / 7);
@@ -1240,13 +1242,13 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
     chosen ??= home ?? { picture: pictures.house, warmth: 1 };
     const { picture, warmth } = chosen;
     const X = px(0, z, s), ground = py(0, z, s);
-    const wide = s * 9.6, high = (wide * picture.height) / picture.width;
+    const wide = s * front, high = (wide * picture.height) / picture.width;
     light("lamp", X, ground - high * 0.4, wide * 2.6, (0.42 + 0.05 * Math.sin(time * 2)) * shown * warmth);
     c.globalAlpha = shown;
     c.drawImage(picture, X - wide / 2, ground - high * 0.96, wide, high);
     c.globalAlpha = 1;
     light("lamp", X - wide * 0.06, ground - high * 0.3, wide * 0.9, (0.3 + 0.04 * Math.sin(time * 5)) * shown * warmth);
-    lit = { X, ground, wide, shown: shown * warmth };
+    lit = { X, ground, wide, high, top: ground - high * 0.96, shown: shown * warmth };
   }
 
   // ---- One picture ---------------------------------------------------------------------------------------------------------
@@ -1463,7 +1465,7 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
       return [all.filter(({ length }) => length).length, all.flat().reduce((sum, { width, height }) => sum + width * height, 0)];
     },
     /** Forgets what lies on the ice from the last time. */
-    clear() { lit = null; gate = null; Object.assign(view, { shake: 0, flash: 0, zoom: 1, quick: 0, up: 0, rush: 0 }); bits.length = track.length = flying.length = leaving.length = 0; },
+    clear() { lit = chosen = null; gate = null; Object.assign(view, { shake: 0, flash: 0, zoom: 1, quick: 0, up: 0, rush: 0 }); bits.length = track.length = flying.length = leaving.length = 0; },
     mark(run) {
       track.push({ x: run.x - 2, z: run.z, on: run.y === 0 && run.down <= 0, mighty: run.rush > 0 ? view.rush : 0 });
       while (track.length > 60 || (track.length && track[0].z < from)) track.shift();

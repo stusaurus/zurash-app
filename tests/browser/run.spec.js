@@ -39,7 +39,7 @@ const pass = (page, until) => page.evaluate((until) => {
 }, until);
 const open = async (page, storage = plain) => {
   await openRun(page, storage);
-  await page.locator("#go").click();
+  await page.locator('#go:visible, #roads [data-road="0"]:visible').click(); // Whoever has been home once chooses among the three.
 };
 
 test("the first way teaches left, right and up one after the other, and each is answered before the finger lifts", async ({ page }) => {

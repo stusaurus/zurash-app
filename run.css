@@ -153,6 +153,12 @@ button { margin: 0; padding: 0; border: 0; background: none; font: inherit; colo
 #roads span { display: flex; justify-content: center; }
 #roads img { width: 33.4%; max-width: 38px; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 1px 1px #0b2f6666); }
 #roads .not { filter: brightness(0) opacity(.24); }
+#roads .btn:not(.ice) .not { filter: brightness(0) opacity(.42); }
+@media (min-width: 700px) and (min-height: 600px) {
+  #roads { width: 510px; gap: 10px; }
+  #start #roads .btn { min-height: 100px; font-size: 24px; }
+  #roads img { max-width: 46px; }
+}
 #endless { position: relative; }
 #endless.news::after { content: ""; position: absolute; right: 9px; top: 7px; width: 14px; height: 14px; border-radius: 50%; background: #ff5b4d; box-shadow: 0 0 0 2px #fff; }
 #endless:not(.ice) small { color: #fff; }
