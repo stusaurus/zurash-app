@@ -158,6 +158,8 @@ export function player(page, hasTouch) {
     await settled(page);
     const { prep, dir } = (await rink()).flipped ? turnedAction(action, board) : action;
     if (["glove", "ice", "warp"].includes(prep.type)) await tool(prep.type);
+    // The click that takes it may come after the next touch of a busy phone, which no hand is fast enough for. A warp is no thing to be held.
+    if (["glove", "ice"].includes(prep.type)) await expect(page.locator(`.tool[data-tool="${prep.type}"]`)).toHaveAttribute("aria-pressed", "true");
     if ("from" in prep) await tap(prep.from);
     if (prep.type !== "warp" && "to" in prep) await tap(prep.to);
     if (prep.type !== "none") await settled(page);
