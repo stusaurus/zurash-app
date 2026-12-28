@@ -71,22 +71,13 @@ test("the second hint is true, and always leaves something to think about", () =
 
 test("the first two hints never say whether what has been moved already is right", () => {
   let right = 0, wrong = 0;
-  for (const { name, begin } of all) for (let attempt = begin(); !isCleared(attempt); attempt = act(attempt, advice(attempt).action)) {
+  for (const { name, begin } of all) for (let attempt = begin(); !isCleared(attempt); attempt = act(attempt, advice(attempt).action))
     for (const prep of preparations(attempt)) {
-      const moved = prepare(attempt, prep), said = clues(moved);
-      assert.equal(said.lost, false, name);
-      if (advice(moved).back) {
-        // As if nothing had been moved.
-        assert.deepEqual(said, clues(attempt), name);
-        wrong++;
-      } else {
-        const { action } = advice(moved);
-        assert.deepEqual(action.prep, prep);
-        if (said.second) assert.deepEqual(said.second, { use: prep.type, from: prep.from ?? null }, name);
-        right++;
-      }
+      const moved = prepare(attempt, prep);
+      assert.deepEqual(clues(moved), clues(attempt), `${name}: as if nothing had been moved`);
+      if (advice(moved).back) wrong++;
+      else right++;
     }
-  }
   assert.ok(right > 100 && wrong > 1000, `${right} right, ${wrong} wrong`);
 });
 
@@ -110,17 +101,17 @@ const TURN = { lost: false, second: { use: "none", from: null } }, SHORT = { los
 
 test("the hints of one turn come one after another, and the answer only after a try", () => {
   const hints = createHints();
-  assert.deepEqual(hints.lamps("a", TURN), { seen: 0, all: 3, open: false });
+  assert.deepEqual(hints.lamps("a", TURN), { seen: 0, open: false });
   assert.deepEqual(hints.ask("a", TURN, null), { show: "star", closed: false });
-  assert.deepEqual(hints.lamps("a", TURN), { seen: 1, all: 3, open: false });
+  assert.deepEqual(hints.lamps("a", TURN), { seen: 1, open: false });
   assert.deepEqual(hints.ask("a", TURN, "star"), { show: "second", closed: false });
   for (let i = 0; i < 5; i++) assert.deepEqual(hints.ask("a", TURN, "second"), { show: "second", closed: true });
   // Back at this turn, the hint is shown again before it is said that there is no other yet.
   assert.deepEqual(hints.ask("a", TURN, null), { show: "second", closed: false });
   hints.tried();
-  assert.deepEqual(hints.lamps("a", TURN), { seen: 2, all: 3, open: true });
+  assert.deepEqual(hints.lamps("a", TURN), { seen: 2, open: true });
   assert.deepEqual(hints.ask("a", TURN, "second"), { show: "answer", closed: false });
-  assert.deepEqual(hints.lamps("a", TURN), { seen: 3, all: 3, open: true });
+  assert.deepEqual(hints.lamps("a", TURN), { seen: 3, open: true });
 });
 
 test("one try opens one answer, which can be looked at again", () => {
@@ -138,20 +129,44 @@ test("one try opens one answer, which can be looked at again", () => {
   assert.deepEqual(hints.ask("b", TURN, null), { show: "answer", closed: false }, "looking at the old answer again has cost nothing");
 });
 
-test("a turn without a second hint has two", () => {
+test("a turn without a second hint looks like any other until its first one has been seen", () => {
   const hints = createHints();
-  assert.deepEqual(hints.lamps("a", SHORT), { seen: 0, all: 2, open: false });
+  assert.deepEqual(hints.lamps("a", SHORT), hints.lamps("b", TURN));
+  assert.deepEqual(hints.lamps("a", SHORT), hints.lamps("c", LOST), "or it would show that the stage is not lost");
   assert.equal(hints.ask("a", SHORT, null).show, "star");
+  assert.deepEqual(hints.lamps("a", SHORT), { seen: 2, open: false }, "only the answer is left");
   assert.deepEqual(hints.ask("a", SHORT, "star"), { show: "star", closed: true });
   hints.tried();
   assert.equal(hints.ask("a", SHORT, "star").show, "answer");
-  // Something else has been moved meanwhile, and the turn has a second hint after all: the answer stays open.
-  assert.deepEqual(hints.lamps("a", TURN), { seen: 2, all: 3, open: true });
+  assert.deepEqual(hints.lamps("a", SHORT), { seen: 3, open: true });
+});
+
+test("it is said that the answer has opened, but only to whoever has had all the other hints, and where it helps", () => {
+  const hints = createHints();
+  hints.tried();
+  assert.equal(hints.opened, false, "nobody has asked for anything");
+  assert.equal(hints.ready("a", TURN), false);
+  hints.ask("a", TURN, null);
+  assert.equal(hints.opened, false);
+  hints.ask("a", TURN, "star");
+  assert.equal(hints.opened, true);
+  assert.equal(hints.ready("a", TURN), true);
+  assert.equal(hints.ready("b", TURN), false, "another turn has other hints first");
+  assert.equal(hints.ready("a", LOST), false);
+  hints.ask("a", TURN, "second");
+  assert.equal(hints.opened, false, "it has been seen");
+  assert.equal(hints.ready("a", TURN), false);
+
+  const late = createHints();
+  late.ask("a", SHORT, null);
+  assert.deepEqual([late.opened, late.ready("a", SHORT)], [false, false], "not tried yet");
+  late.tried();
+  assert.deepEqual([late.opened, late.ready("a", SHORT)], [true, true]);
 });
 
 test("a lost stage is told first, and how far to go back only then; nothing shows it before", () => {
   const hints = createHints();
-  assert.deepEqual(hints.lamps("a", LOST), { seen: 0, all: 3, open: false }, "like any other turn");
+  assert.deepEqual(hints.lamps("a", LOST), { seen: 0, open: false }, "like any other turn");
   assert.deepEqual(hints.ask("a", LOST, null), { show: "lost", closed: false });
   assert.equal(hints.lamps("a", LOST), null);
   assert.deepEqual(hints.ask("a", LOST, "lost"), { show: "back", closed: false });

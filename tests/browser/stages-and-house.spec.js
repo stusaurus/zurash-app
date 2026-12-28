@@ -372,7 +372,7 @@ test("only the fewest slides clear a stage, and its star is given once", async (
  * Solves stages by pressing nothing but the hint, what the hand points at, and "undo" as often as told; and, as the
  * answer opens only after a try, by sliding on without thinking until no move is left.
  */
-async function followHints({ list, wander, wrongMoves, closed }) {
+async function followHints({ list, wander, wrongMoves, restart, closed }) {
   const { $, all, settled, cleared, enter } = window.probe;
   let seed = 20261224;
   const dice = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
@@ -409,7 +409,11 @@ async function followHints({ list, wander, wrongMoves, closed }) {
           back += times;
           for (let i = 0; i < times; i++) $("#puzzleUndo").click();
           if (wrongMoves.includes($("#puzzlePrompt").textContent)) throw Error(`stage ${number}: ${times} times back were not enough`);
-        } else if (told === closed) {
+        } else if (told === restart) {
+          if (!$("#restartStage").classList.contains("called")) throw Error(`stage ${number}: "from the beginning" does not stand out`);
+          back++;
+          $("#restartStage").click();
+        } else if (closed.includes(told)) {
           tries++;
           let slides = 0;
           for (let stops; (stops = all("#puzzleBoard .stop")).length && !cleared(); slides++) {
@@ -442,7 +446,9 @@ for (const wander of [false, true])
       state.home.completionSeen = true;
       await visit(page, state);
       const wrongMoves = Array.from({ length: 12 }, (_, n) => (n ? STAGE_WORDS.show.back(n) : ""));
-      const { counts: back, tries } = await page.evaluate(followHints, { list: numbers(half), wander, wrongMoves, closed: STAGE_WORDS.clue.closed });
+      const { counts: back, tries } = await page.evaluate(followHints, {
+        list: numbers(half), wander, wrongMoves, restart: STAGE_WORDS.show.restart, closed: [1, 2, 3, 4, 5, 6].map(STAGE_WORDS.clue.closed),
+      });
       expect(back).toHaveLength(25);
       expect(tries, "hardly a stage gives its answers away").toBeGreaterThan(40);
       // From the start a hint never sends anybody back; after wrong moves it often has to.
@@ -603,7 +609,7 @@ const ADVICE = (() => {
   const { armed, done, first, show, used, onlyOne, noIce, noGlove, noWarp, portalFull, trap, pass, pickedFar, clue, solvable } = STAGE_WORDS;
   const all = [
     ...lines({ armed, done, first, show, used, onlyOne, noIce, noGlove, noWarp, portalFull, trap, pass, pickedFar, clue, solvable }),
-    ...[0, 1, 2, 3].flatMap((dir) => [clue.avoid(dir), clue.star(null, dir, 1), clue.star(null, dir, 3)]),
+    ...[1, 6].map(clue.closed), ...[0, 1, 2, 3].flatMap((dir) => [clue.avoid(dir), clue.star(null, dir, 1), clue.star(null, dir, 3)]),
     ...[1, 2, 6].map(show.back), ...[1, 3].map(STAGE_WORDS.spent),
     ...["picked", "noSlide", "wallStuck", "wallBlocked", "forgetful"].map((name) => MATCH_WORDS[name]),
     ...Object.values(STAGE).flatMap(({ stage, moves }) => {
@@ -900,7 +906,7 @@ test("stages and house answer within 100 ms on a processor four times slower", {
     await page.locator("#puzzleBoard .stop").first().click();
     await yourTurn(page);
     await measure("ask for a hard hint", "#hintButton", "#puzzleBoard .aim:not([hidden]), #puzzleUndo.called");
-    await measure("ask for another", "#hintButton", '#hintButton:is([aria-label*="2つ見た"], [data-lamps="0"])');
+    await measure("ask for another", "#hintButton", '#hintButton:is([aria-label*="あと1つ"], [aria-label="ヒント"])');
   }
   // The computer does other things as well, so the middle one of five counts.
   for (const [name, times] of Object.entries(answers))

@@ -8,14 +8,14 @@ import { EVERY_SIZE, expect, resize, test } from "./game-page.js";
 import * as Friends from "./friends-page.js";
 import { SOLUTIONS, STAGE, enter, finished, main, onStage, played, player, settled, visit } from "./stage-page.js";
 
-const { clue, done, show, solvable, spent, hintSeen } = TEXT.stage;
+const { clue, done, show, solvable, spent, hintLeft } = TEXT.stage;
 const words = (page) => page.locator("#puzzlePrompt");
 const hint = (page) => page.locator("#hintButton");
 const aim = (page) => page.locator("#puzzleBoard .aim");
 const hand = (page) => page.locator("#puzzleBoard .hand");
 const glowing = (page) => page.locator("#puzzleBoard .wall.called");
 /** What the lamps on the button show: lit, still dark, or shut. */
-const lamps = (page) => page.locator("#hintButton .lamps i:not([hidden])").evaluateAll((all) =>
+const lamps = (page) => page.locator("#hintButton .lamps:not([hidden]) i").evaluateAll((all) =>
   all.map((one) => (one.classList.contains("lit") ? "lit" : one.classList.contains("shut") ? "shut" : "dark")).join(" "));
 const press = async (page, said) => {
   await hint(page).click();
@@ -48,15 +48,16 @@ test("a hint names the star and its side, the next one the wall, and then no ans
   await expect(glowing(page)).toHaveAttribute("data-cell", String(first.prep.from));
   await expect(aim(page), "the star is still marked").toBeVisible();
   expect(await lamps(page)).toBe("lit lit shut");
-  await expect(hint(page)).toHaveAccessibleName(hintSeen(2, 3, false));
+  await expect(hint(page)).toHaveAccessibleName(hintLeft(1, false));
 
-  for (let more = 0; more < 4; more++) await press(page, clue.closed);
+  for (let more = 0; more < 4; more++) await press(page, clue.closed(4));
   await expect(hand(page)).toBeHidden();
   await expect(words(page), "and what was known already stands there again").toHaveText(clue.use.first.wall, { timeout: 6000 });
 
   // To the end, and back again.
   await player(page, hasTouch).tryOut();
   await expect(page.locator("#goal .moves b")).toHaveText("4");
+  await expect(words(page), "it is said that there is something new").toHaveText(clue.ready);
   await expect.poll(() => lamps(page)).toBe("lit lit dark");
   await press(page, show.wall);
   await expect(hand(page)).toHaveAttribute("data-cell", String(first.prep.from));
@@ -80,7 +81,7 @@ test("one try opens one answer: the next turn begins with its first hint again",
   await expect.poll(() => lamps(page)).toBe("dark dark shut");
   await press(page, clue.star(null, 3, 2));
   await press(page, clue.use.first.wall);
-  await press(page, clue.closed);
+  await press(page, clue.closed(3));
   // The answer before can be looked at again for nothing.
   await page.locator("#puzzleUndo").click();
   await settled(page);
@@ -107,7 +108,7 @@ test("whoever moves the wall is not told whether it is right, however often they
     await expect(words(page)).toHaveText(done.wall);
     await expect(aim(page)).toBeVisible();
     await expect(glowing(page), "it has been used").toHaveCount(0);
-    await press(page, clue.closed);
+    await press(page, clue.closed(STAGE[number].moves));
     await expect(words(page)).toHaveText(clue.use.again.wall, { timeout: 6000 });
     await expect(glowing(page)).toHaveAttribute("data-cell", String(place));
     await expect(page.locator("#puzzleUndo")).not.toHaveClass(/called/);
@@ -142,14 +143,47 @@ test("after the last slide the hint says at once how far to go back, turn by tur
     await settled(page);
   }
   await expect(words(page)).toHaveText(spent(2, 2));
-  await press(page, show.back(4));
-  for (const left of [3, 2, 1]) {
+  // All the way back there is a shorter way than one by one.
+  await press(page, show.restart);
+  await expect(page.locator("#restartStage")).toHaveClass(/called/);
+  await expect(page.locator("#puzzleUndo")).not.toHaveClass(/called/);
+  for (const said of [show.restart, show.restart, show.back(1), solvable]) {
     await page.locator("#puzzleUndo").click({ force: true });
     await settled(page);
-    await expect(words(page)).toHaveText(show.back(left));
+    await expect(words(page)).toHaveText(said);
   }
-  await page.locator("#puzzleUndo").click({ force: true });
-  await expect(words(page)).toHaveText(solvable);
+  await expect(page.locator("#restartStage")).not.toHaveClass(/called/);
+});
+
+test("it is said when the answer has opened, and one touch leads back to where it can be seen", async ({ page }) => {
+  await at(page, 22);
+  await hint(page).click();
+  await press(page, clue.use.first.wall);
+  for (let turn = 0; turn < 4; turn++) await slideTo(page, turn % 2 ? 3 : 1);
+  await expect(words(page)).toHaveText(clue.opened);
+  await press(page, show.restart);
+  await page.locator("#restartStage").click({ force: true }); // It beckons, so it never stands still.
+  await settled(page);
+  await expect(words(page)).toHaveText(clue.ready);
+  await press(page, show.wall);
+  await expect(hand(page)).toBeVisible();
+  // Once seen, it is no news any more.
+  for (let turn = 0; turn < 4; turn++) await slideTo(page, turn % 2 ? 3 : 1);
+  await expect(words(page)).toHaveText(spent(2, 2));
+});
+
+test("whoever has moved something is still told of the turn as it was before", async ({ page }) => {
+  // Nothing has to be moved in the first turn of stage 44, but the ice lies there already.
+  await at(page, 44);
+  const { stage, moves } = STAGE[44];
+  expect(clues(createAttempt(stage, moves)).second).toEqual({ use: "none", from: null });
+  await hint(page).click();
+  await press(page, clue.use.first.none);
+  await page.locator('.tool[data-tool="ice"]').click();
+  await page.locator("#puzzleBoard .place").first().click();
+  await settled(page);
+  await press(page, clue.closed(moves));
+  await expect(words(page)).toHaveText(clue.use.again.none, { timeout: 6000 });
 });
 
 test("every tool has its hint, which marks its button", async ({ page }) => {
@@ -207,12 +241,13 @@ test("with friends a hint says whose star it is, and where nothing can be moved 
   await press(page, clue.avoid(turned(avoid.second.avoid, flipped)));
   expect(await lamps(page)).toBe("lit lit shut");
 
+  // Without a second hint: the lamps do not tell so before the first one has been seen.
   const short = first(({ second }) => second === null);
   await open(short.stage);
-  await expect.poll(() => lamps(page)).toBe("dark shut");
+  await expect.poll(() => lamps(page)).toBe("dark dark shut");
   await hint(page).click();
-  await press(page, clue.closed);
-  expect(await lamps(page)).toBe("lit shut");
+  expect(await lamps(page)).toBe("lit lit shut");
+  await press(page, clue.closed(short.stage.moves));
 });
 
 test("where the hand shows the way by itself, there are no steps", async ({ page }) => {

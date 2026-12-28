@@ -4,7 +4,7 @@ import { createAdvice } from "./advice.js";
 import { createBoard } from "./board.js";
 import { COMPANY } from "./company.js";
 import { groundFlights, winStar } from "./flight.js";
-import { createHints } from "./hints.js";
+import { LAMPS, createHints } from "./hints.js";
 import {
   advice as solveOn, canUndo, clues, createAttempt, glide, isCleared, isSpent, movesLeft,
   preparations, prepare, slides, undo,
@@ -159,12 +159,11 @@ export function createPuzzleTable({ $, sound, sky, calm, forgetful, openHowto, o
   function drawLamps() {
     const button = $("hintButton");
     const lamps = game.coached || isCleared(attempt) ? null : hints.lamps(turnNow(), known());
-    button.dataset.lamps = lamps?.all ?? 0;
-    button.setAttribute("aria-label", lamps ? words.hintSeen(lamps.seen, lamps.all, lamps.open) : words.hint);
-    [...button.querySelectorAll(".lamps i")].forEach((lamp, i) => {
-      lamp.hidden = !lamps || i >= lamps.all;
-      lamp.classList.toggle("lit", Boolean(lamps) && i < lamps.seen);
-      lamp.classList.toggle("shut", Boolean(lamps) && i === lamps.all - 1 && !lamps.open);
+    button.setAttribute("aria-label", lamps ? words.hintLeft(LAMPS - lamps.seen, lamps.open) : words.hint);
+    button.querySelector(".lamps").hidden = !lamps;
+    if (lamps) [...button.querySelectorAll(".lamps i")].forEach((lamp, i) => {
+      lamp.classList.toggle("lit", i < lamps.seen);
+      lamp.classList.toggle("shut", i === LAMPS - 1 && !lamps.open);
     });
   }
 
@@ -191,7 +190,7 @@ export function createPuzzleTable({ $, sound, sky, calm, forgetful, openHowto, o
     drawStars();
     drawMoves();
     drawTools();
-    $("puzzleUndo").classList.remove("called");
+    for (const name of ["puzzleUndo", "restartStage"]) $(name).classList.remove("called");
     const spent = isSpent(attempt);
     if (spent) {
       everybody("lose");
@@ -203,17 +202,20 @@ export function createPuzzleTable({ $, sound, sky, calm, forgetful, openHowto, o
     else aheadTimer = setTimeout(drawLamps, 60);
     unmark();
     help = showing === "answer" || showing === "back" ? solveOn(attempt) : null;
+    // Only where all the other hints of a turn have been seen, so that it does not tell that the stage is not lost.
+    const ready = !prep && !asking && hints.opened && hints.asked(turnNow()) && hints.ready(turnNow(), known());
     if (showing === "back" && !help.back) {
       // As far back as it was said, and from here everybody goes on alone.
       showing = help = null;
-      return advice.say(words.solvable);
+      return advice.say(ready ? words.clue.ready : words.solvable);
     }
     if (help) return guide();
     const said = showing && clue(asking);
     if (spent) {
       $("puzzleUndo").classList.add("called");
-      return advice.say(spentWords(), "warn");
+      return advice.say(hints.opened ? words.clue.opened : spentWords(), "warn");
     }
+    if (ready) return advice.say(words.clue.ready);
     if (said && (asking || !prep)) return advice.say(...said);
     if (prep) return advice.say(words.done[prep.type]);
     const { stage: { stars, chapter }, moves } = attempt;
@@ -250,11 +252,8 @@ export function createPuzzleTable({ $, sound, sky, calm, forgetful, openHowto, o
     if (use === "wall" || use === "glove") mark.wall = prep?.from === second.from ? prep.to : second.from; // where it is now
     board.aim(mark);
     if (use) $("tools").querySelector(`[data-tool="${use}"]`)?.classList.add("called");
-    if (showing === "second" && second) {
-      if (!second.use) return [words.clue.avoid(second.avoid)];
-      const used = prep?.type === second.use && (prep.from ?? null) === second.from;
-      return [words.clue.use[used ? "again" : "first"][second.use]];
-    }
+    if (showing === "second" && second)
+      return [second.use ? words.clue.use[prep ? "again" : "first"][second.use] : words.clue.avoid(second.avoid)];
     return [words.clue.star(goal.who ? nameOf(friends[goal.who - 1].color) : null, goal.dir, base.stars.length)];
   }
 
@@ -268,8 +267,10 @@ export function createPuzzleTable({ $, sound, sky, calm, forgetful, openHowto, o
     };
     if (back || !action) {
       board.point(null);
-      $("puzzleUndo").classList.add("called");
-      return advice.say(words.show.back(back), "warn");
+      // Back to the beginning there is a shorter way than one by one.
+      const all = !game.coached && back > 1 && back === attempt.log.length + (attempt.prep ? 1 : 0);
+      $(all ? "restartStage" : "puzzleUndo").classList.add("called");
+      return advice.say(all ? words.show.restart : words.show.back(back), "warn");
     }
     const { prep, dir } = action;
     if (attempt.prep || prep.type === "none") {
@@ -541,7 +542,7 @@ export function createPuzzleTable({ $, sound, sky, calm, forgetful, openHowto, o
   function startOver() {
     if ($("restartStage").disabled) return;
     sound.play("button");
-    showing = null;
+    if (showing !== "back") showing = null;
     goTo(createAttempt(attempt.stage, game.moves, game.rules), kept());
   }
 
@@ -578,7 +579,7 @@ export function createPuzzleTable({ $, sound, sky, calm, forgetful, openHowto, o
     const { show, closed } = hints.ask(turnNow(), known(), showing);
     showing = show;
     offerMove(true);
-    if (closed) advice.flash(words.clue.closed, 3200);
+    if (closed) advice.flash(words.clue.closed(movesLeft(attempt)), 3200);
   }
 
   /** Nothing goes on of what is under way. */

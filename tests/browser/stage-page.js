@@ -134,6 +134,9 @@ export const yourTurn = (page) => expect(page.locator("#puzzle")).toHaveAttribut
 export const settled = (page) => page.waitForFunction(() => document.querySelector("#clearDialog[open], #togetherDialog[open]") ||
   !document.querySelector("#puzzle").hidden && document.querySelector("#puzzle").dataset.busy === "false", null, { timeout: 15000 });
 
+/** What is said to whoever wants the answer before a try, with one move left or up to eight. */
+const CLOSED = Array.from({ length: 8 }, (_, i) => STAGE_WORDS.clue.closed(i + 1));
+
 /** Plays with a finger or a mouse, whichever this browser has, and only on what lies on the screen. */
 export function player(page, hasTouch) {
   const press = (x, y) => (hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
@@ -191,7 +194,7 @@ export function player(page, hasTouch) {
       const before = await words.textContent();
       await hit("#hintButton");
       await expect(words).not.toHaveText(before);
-      if (await words.textContent() === TEXT.stage.clue.closed) await tryOut();
+      if (CLOSED.includes(await words.textContent())) await tryOut();
     }
   }
   /** Goes where the hand points until the stage is cleared, and asks for it when it is gone. */

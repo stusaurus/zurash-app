@@ -168,7 +168,7 @@ export const TEXT = breakable({
     /** Said first, together with the stage's own line. */
     goal: (moves, stars) => `${moves}手で、|星を${stars > 1 ? `${stars}つ` : ""}取ろう。`,
     hint: "ヒント",
-    hintSeen: (seen, all, open) => `ヒント（${all}つのうち、${seen}つ見た${open ? "" : "。答えは、まだひらいていない"}）`,
+    hintLeft: (left, open) => `ヒント（${left ? `あと${left}つ` : "全部見た"}${open ? "" : "。答えは、まだひらいていない"}）`,
     again: "最初から",
     tools: { ice: "氷", glove: "グローブ", warp: "ワープ" },
     toolLeft: (name, n) => `${name}（あと${n}回）`,
@@ -207,8 +207,9 @@ export const TEXT = breakable({
           ice: "使うのは、|氷！ |どこへ|置く？",
           warp: "使うのは、|ワープ！ |そのあとは、|どっち？",
         },
-        /** Something of the kind has been done already. Whether it was right is not said. */
+        /** Something has been moved already. Whether it was right is not said. */
         again: {
+          none: "この手では、|何も|動かさないよ",
           wall: "この手で|使うのは、|この壁だよ",
           glove: "この手で|使うのは、|グローブ|だよ",
           ice: "この手で|使うのは、|氷だよ",
@@ -216,8 +217,11 @@ export const TEXT = breakable({
         },
       },
       avoid: (dir) => `${SIDES[dir]}へ滑ると、|もう|解けなく|なるよ`,
-      lost: "この形からは、|もう|解けないよ。|どこまで|もどす？",
-      closed: "最後まで|滑ってみると、|答えの1手が|ひらくよ",
+      lost: "この形からは、|もう|解けないよ",
+      closed: (left) => `あと${left}手、|ためして|みよう！ |解けなければ、|答えの1手が|ひらくよ`,
+      /** After the last slide, and then where it can be seen. */
+      opened: "答えの1手が、|ひらいたよ！ |「もどす」で|やりなおそう",
+      ready: "ここからなら、|ヒントで|答えの1手が|見られるよ",
     },
     solvable: "ここからなら、|解けるよ！",
 
@@ -233,6 +237,7 @@ export const TEXT = breakable({
       star: "滑って|星を取ろう！",
       push: "コーラを|押そう！",
       back: (n) => `この形からは、|もう解けないよ。|あと${n}回もどそう`,
+      restart: "この形からは、|もう解けないよ。|「最初から」で|やり直そう",
     },
     /** The hand on the rink where something is new. */
     first: {

@@ -135,13 +135,14 @@ const alike = (a, b) => a.type === b.type && a.from === b.from;
  * What can be said of a turn without giving its answer away, or {lost: true} if the stage cannot be cleared from
  * here any more. "goal" is the star that is taken next: {star, who, dir}, by whom and sliding which way. "second" is
  * either {use, from}, what this turn needs before the slide and which wall, or {avoid}, a slide that would lose the
- * stage, where nothing can be moved; null if only the answer would be left. Neither says whether what has been
- * moved already is right: that would be found out by moving everything there is.
+ * stage, where nothing can be moved; null if only the answer would be left. It is always the turn as it was before
+ * anything was moved: whether that was right would otherwise be found out by moving everything there is.
  */
 export function clues(attempt) {
-  const { stage, open, prep, base, rules: { successors, solved, way } } = attempt;
+  if (attempt.prep) return clues(undo(attempt));
+  const { stage, open, base, rules: { successors, solved, way } } = attempt;
   const { back, action } = advice(attempt);
-  if (!action || back > (prep ? 1 : 0)) return { lost: true, goal: null, second: null };
+  if (!action || back) return { lost: true, goal: null, second: null };
 
   let goal = null;
   for (let state = base, next = action, left = movesLeft(attempt); !goal; next = way(stage, state, --left)[0]) {

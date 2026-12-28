@@ -747,7 +747,7 @@ test("friends answer within 100 ms on a processor four times slower", { tag: "@a
     await measure("set them all off", "pointerup", () => page.mouse.up(), '#puzzleBoard .piece[data-pose="slide"]');
     await settled(page);
     await measure("ask for a hint", "pointerup", click("#hintButton"), "#puzzleBoard .aim:not([hidden]), #puzzleUndo.called");
-    await measure("ask for another", "pointerup", click("#hintButton"), '#hintButton:is([aria-label*="2つ見た"], [data-lamps="0"])');
+    await measure("ask for another", "pointerup", click("#hintButton"), '#hintButton:is([aria-label*="あと1つ"], [aria-label="ヒント"])');
     await page.locator("#puzzleUndo").click({ force: true }); // It beckons, so it never stands still.
     await settled(page);
   }
@@ -903,7 +903,8 @@ test("calm motion shows friends without anything moving on its own", async ({ pa
 const CELL = 44;
 const ADVICE = [
   ...Object.values(WORDS.rules), ...["orange", "blue", "purple", "black"].map((color) => WORDS.star(nameOf(color))),
-  WORDS.together(3), WORDS.together(5), TEXT.stage.spent(5, 6), TEXT.stage.spent(5, 5), TEXT.stage.pass, TEXT.stage.show.push, TEXT.stage.show.back(8),
+  WORDS.together(3), WORDS.together(5), TEXT.stage.spent(5, 6), TEXT.stage.spent(5, 5), TEXT.stage.pass, TEXT.stage.show.push, TEXT.stage.show.back(8), TEXT.stage.show.restart,
+  TEXT.stage.clue.closed(8), TEXT.stage.clue.opened, TEXT.stage.clue.ready, TEXT.stage.clue.lost,
   ...[0, 1, 2, 3].flatMap((dir) => [TEXT.stage.clue.avoid(dir), ...[null, "orange", "blue", "purple", "black"].flatMap((color) =>
     [1, 5].map((left) => TEXT.stage.clue.star(color && nameOf(color), dir, left)))]),
   ...library.stages.flatMap(({ stars, moves, chapter }) =>
