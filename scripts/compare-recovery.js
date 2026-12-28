@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {chromium} from '@playwright/test';
 const root=process.cwd();
 const server=http.createServer((req,res)=>{
- const p=path.join(root,req.url==='/'?'index.html':req.url);
+ const p=path.join(root,req.url==='/'?'match-lab.html':req.url);
  try{res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':p.endsWith('.jpeg')?'image/jpeg':'text/html');res.end(fs.readFileSync(p));}catch{res.statusCode=404;res.end();}
 });await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url=`http://127.0.0.1:${server.address().port}`;
@@ -13,9 +13,11 @@ const browser=await chromium.launch();const results=[];
 try{
  for(const version of ['baseline','candidate'])for(const fault of ['postMessage','invalid','reset','cancel']){
   const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(String(e)));
-  if(version==='baseline')for(const file of ['src/app.js','index.html','style.css']){
-   const content=execFileSync('git',['show',`main:${file}`],{encoding:'utf8'});
-   await page.route('**/'+(file==='index.html'?'':file),route=>route.fulfill({body:content,contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'}));
+  if(version==='baseline')for(const file of ['src/app.js','match-lab.html','style.css']){
+   const show=name=>execFileSync('git',['show',`main:${name}`],{encoding:'utf8',stdio:['ignore','pipe','ignore']});
+   // The page was called index.html until the finished game took that address.
+   let content;try{content=show(file);}catch{content=show('index.html');}
+   await page.route('**/'+(file==='match-lab.html'?'':file),route=>route.fulfill({body:content,contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'}));
   }
   if(fault!=='cancel')await page.addInitScript(fault=>{
    window.terminated=0;

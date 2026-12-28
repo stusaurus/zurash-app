@@ -4,7 +4,7 @@ import { test, expect } from "@playwright/test";
 test("approved four-color Triken atlas is served and turns follow left/right slides", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   const asset = await page.request.get("/assets/triken-four-colors.webp");
   expect(asset.ok()).toBe(true);
   expect((await asset.body()).length).toBeGreaterThan(2000);
@@ -66,7 +66,7 @@ test("approved four-color Triken atlas is served and turns follow left/right sli
 test("Triken sprite boxes remain visible at iPhone and narrow screen widths", async ({ page }) => {
   for (const width of [320, 375, 390, 430, 768]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator(".token .coin")).toHaveCount(2);
     await expect.poll(() => page.locator(".pawn-image").evaluateAll(nodes =>
       nodes.every(img => img.complete && img.naturalWidth === 80)
@@ -97,7 +97,7 @@ test("Triken sprite boxes remain visible at iPhone and narrow screen widths", as
 
 test("Triken is rendered with decoded image elements, not only numeric badges", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   const pawns = page.locator(".token .pawn-image");
   await expect(pawns).toHaveCount(2);
   await expect.poll(() => pawns.evaluateAll(nodes =>

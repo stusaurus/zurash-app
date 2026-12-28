@@ -2,7 +2,7 @@ import { slideByBoard } from "./tap-target.js";
 import { test, expect } from "@playwright/test";
 
 async function enterLocalGame(page) {
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#localMode").click();
   await page.locator("#start").click();
   await page.locator("#skip").click();

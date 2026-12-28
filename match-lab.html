@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ja" class="zurash-unified">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#103f55" />
+    <meta
+      name="description"
+      content="壁をずらせ！ 勝利へ滑れ！ トリケンと遊ぶ、シンプルで奥深い戦略ボードゲーム。"
+    />
+    <title>ズラッシュ！ | ZURASH!</title>
+    <link rel="stylesheet" href="style.css?v=20261030-tap-first-v25" />
+    <link rel="stylesheet" href="world.css?v=20261028" />
+    <link rel="stylesheet" href="zurash-unified-ui.css" />
+    <link rel="stylesheet" href="fit-screen.css?v=20261220-fit-v1" />
+    <!-- Approved art only loads when both images exist; game logic is unchanged. -->
+    <script type="module" src="src/mobile-world.js?v=20261220-fit-v1"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a class="brand" href="./" aria-label="ズラッシュ ホーム"
+          >TIRANON <span>GAMES</span></a
+        ><button id="help" class="quiet" aria-label="遊び方を開く">？ 遊び方</button>
+      </header>
+      <section class="mast">
+        <div>
+          <p class="eyebrow">TRIKEN’S ICE ADVENTURE</p>
+          <h1>ズラッシュ<span>！</span></h1>
+          <p class="tagline"><a id="campaign-entry" href="./adventure.html" style="display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;padding:4px 7px;border:1px solid currentColor;border-radius:8px;font-size:12px;letter-spacing:0;text-decoration:none;font-weight:800">❄ ステージ攻略であそぶ</a></p>
+        </div>
+        <div class="mascot">
+          <img
+            src="assets/triken-reference.jpeg"
+            alt="オレンジ色のトリケラトプス、トリケンの正面"
+          /><span>トリケン</span>
+        </div>
+      </section>
+      <section class="game">
+        <div class="game-top">
+          <div class="mode-switch" role="group" aria-label="対戦モード">
+            <button id="cpuMode" class="active">CPU対戦</button
+            ><button id="localMode">ふたりで対戦</button>
+          </div>
+          <button id="settings" class="quiet">新しい対戦</button>
+        </div>
+        <div id="scores" class="scores"></div>
+        <div class="instruction" aria-live="polite">
+          <span id="phaseBadge">1</span>
+          <div>
+            <strong id="phaseTitle"></strong>
+            <p id="message"></p>
+          </div>
+          <span id="turnCount"></span>
+        </div>
+        <p id="cpuRecovery" role="status" hidden>CPUの思考が中断したため、合法手で対戦を続けました。</p>
+        <div class="board-scroll" tabindex="0" aria-label="ゲーム盤を横にスクロール">
+        <div class="board-wrap">
+          <div
+            id="board"
+            class="board"
+            role="group"
+            aria-label="7×7のゲーム盤"
+          ></div>
+          <div id="tokens" class="tokens" aria-hidden="true"></div>
+          <div id="celebration" class="celebration" aria-hidden="true"></div>
+        </div>
+        </div>
+        <p id="boardScrollHint" class="hint" hidden>盤面を横にスライドして全体を見られます。</p>
+        <p id="lastMove" class="last-move" aria-live="polite" hidden></p>
+        <div class="control-deck" aria-label="ゲーム操作">
+          <div id="directions" class="directions" role="group" aria-label="滑る方向"></div>
+          <div class="actions">
+            <button id="undo">↶ 戻る</button
+            ><button id="skip" class="primary">壁を動かさずに滑る →</button>
+          </div>
+          <!-- Mirrored from the live score/turn DOM, for thumb-level visibility.
+               Decorative only: never a game input or an independent score. -->
+          <div id="mobileScoreGlance" class="mobile-score-glance" aria-hidden="true">
+            <span class="glance-player glance-p1"><b data-glance-score="1">–</b></span>
+            <span class="glance-turn" data-glance-turn>–</span>
+            <span class="glance-player glance-p2"><b data-glance-score="2">–</b></span>
+          </div>
+        </div>
+        <section id="learningPanel" hidden aria-label="学習CPUの記録">
+          <p id="learningStats" aria-live="polite"></p>
+          <p id="learningWarning" role="status" hidden></p>
+          <p>学習対戦では「戻る」は使えません。</p>
+          <button id="recordUnresolved" type="button">未決着として記録して終了</button>
+          <button id="resetLearning" type="button">学習データをリセット</button>
+        </section>
+        <p class="hint star-tip"><span class="star-tip-icon" aria-hidden="true">★</span><span>星は止まったらゲット！ 通りすぎても取れないよ。</span></p>
+        <div class="motion-control"><button id="motionToggle" type="button"
+          class="quiet" aria-label="トリケンと壁の動きを切り替える"
+          aria-pressed="false">動き：自動</button></div>
+        <dialog id="result" class="result" aria-labelledby="resultTitle">
+          <p class="eyebrow">ZURASH! FINISH</p>
+          <h2 id="resultTitle"></h2>
+          <div class="result-characters" aria-hidden="true">
+            <div class="result-character result-winner">
+              <div class="result-character-art">
+                <img id="resultWinnerImage" src="assets/triken-orange-80.png" alt="" draggable="false" decoding="async" />
+              </div>
+              <span>やったー！</span>
+            </div>
+            <div class="result-character result-loser">
+              <div class="result-character-art">
+                <img id="resultLoserImage" src="assets/triken-aqua-80.png" alt="" draggable="false" decoding="async" />
+              </div>
+              <span>またあそぼう</span>
+            </div>
+          </div>
+          <div class="result-stars" aria-hidden="true"><span>★</span><span>★</span><span>★</span></div>
+          <p id="resultText"></p>
+          <button id="rematch" class="primary">もう一度あそぶ</button>
+          <button id="reviewFinal" class="quiet">最後の盤面を見る</button>
+        </dialog>
+      </section>
+      <!-- Keep the board above the first fold on 320px devices.
+           The adventure is already accessible from the mast CTA. -->
+      <nav class="zurash-route-nav" aria-label="ズラッシュ！の遊び方を選ぶ">
+        <a href="./adventure.html">🏠 第1章・家</a>
+        <a href="./chapter-two.html">❄ 第2章・氷海</a>
+        <a href="./duel-boss.html">⚔ CPU対戦</a>
+      </nav>
+      <footer>
+        ずらして、すべって、ひらめいて。<span>ZURASH! · TIRANON GAMES</span>
+      </footer>
+    </main>
+    <dialog id="helpDialog">
+      <button class="close" data-close="helpDialog" aria-label="閉じる">
+        ×
+      </button>
+      <p class="eyebrow">HOW TO PLAY</p>
+      <h2>覚えるのは、これだけ。</h2>
+      <ol>
+        <li>
+          <b>壁を1個、1マスずらす。</b><br />上下左右へ。動かさなくてもOK。
+        </li>
+        <li>
+          <b>自分のトリケンを滑らせる。</b
+          ><br />上下左右へ、壁・相手・端の手前まで一直線！
+          途中では止まれません。
+        </li>
+        <li>
+          <b>星の上で止まったらゲット。</b
+          ><br /><span id="helpVictory">5個のうち、先に3個取った人の勝ち。</span>
+        </li>
+      </ol>
+      <p>
+        壁は、星・コマ・他の壁がある場所や盤外へは動かせません。どちらかが滑れなくなる壁移動・滑走もできません。
+      </p>
+      <p>
+        光る壁を選び、矢印のマスへ移動。
+        <span class="help-on-phone">その後は光る停止マスをタップして滑ろう！ 壁を動かさないときは「そのまま滑る」を押します。</span>
+        <span class="help-on-desktop">その後、光る停止マスか方向ボタンを選びます。</span>
+        「戻る」はCPU対戦ではあなたの前の手番まで戻します。学習対戦では使えません。
+      </p>
+      <p>同じ配置が続いたときはお知らせします。自動で引き分けにはしません。</p>
+      <button data-close="helpDialog" class="primary">さあ、ずらそう！</button>
+    </dialog>
+    <dialog id="setupDialog">
+      <button class="close" data-close="setupDialog" aria-label="閉じる">
+        ×
+      </button>
+      <p class="eyebrow">NEW MATCH</p>
+      <h2>氷原へ、出発。</h2>
+      <label
+        >盤面<select id="layout">
+          <option value="0">はじまりの氷原</option>
+          <option value="1">ふたつの谷</option>
+          <option value="2">こおりの回廊</option>
+          <option value="3">【試遊版】タクティクス候補12</option>
+        </select></label
+      ><label
+        >先に動くプレイヤー<select id="starter">
+          <option value="0">プレイヤー1（あなた）</option>
+          <option value="1">プレイヤー2（CPU）</option>
+        </select></label
+      >
+      <label id="cpuLevelRow">CPUの強さ
+        <select id="cpuLevel">
+          <option value="random">やさしい</option>
+          <option value="greedy" selected>ふつう</option>
+          <option value="search">つよい</option>
+          <option value="strong">恐つよ</option>
+          <option value="learning">学習</option>
+        </select>
+      </label>
+      <p id="researchModeNotice" role="status">CPUは5段階から選べます。9×9の盤面は比較試遊用で、公平性と面白さは検証中です。「はじまりの氷原」も遊べます。</p>
+      <p>開始すると、進行中の対戦はリセットされます。</p>
+      <button id="start" class="primary">対戦をはじめる</button>
+    </dialog>
+    <script type="module" src="src/app.js?v=20261031-standard-trial-v34"></script>
+  </body>
+</html>

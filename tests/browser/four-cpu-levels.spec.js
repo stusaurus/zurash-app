@@ -26,7 +26,7 @@ for (const starter of [0,1]) {
         }
       };
     });
-    await page.goto('/');
+    await page.goto('/match-lab.html');
     await page.locator('#settings').click();
       await page.locator('#layout').selectOption(String(layout));
       await page.locator('#cpuLevel').selectOption(level);
@@ -58,7 +58,7 @@ for (const starter of [0,1]) {
 }
 
 test('初期値と難易度名は指定の5段階', async ({page}) => {
-  await page.goto('/');
+  await page.goto('/match-lab.html');
   await expect(page.locator('#scores')).toContainText('CPU（ふつう）');
   await page.locator('#settings').click();
   await expect(page.locator('#cpuLevel')).toHaveValue('greedy');

@@ -14,7 +14,7 @@ for (const failure of ['constructor','postMessage','error','invalid','timeout'])
     terminate(){}
    };
   },failure);
-  await page.goto('/');
+  await page.goto('/match-lab.html');
   for(let turn=0;turn<3;turn++){
    await expect(page.locator('#skip')).toBeEnabled();
    await page.locator('#skip').click();
@@ -33,7 +33,7 @@ test('reset terminates thinking worker; a late reply cannot alter a new local ga
    terminate(){window.terminated++;}
   };
  });
- await page.goto('/');
+ await page.goto('/match-lab.html');
  await page.locator('#skip').click();await slideByBoard(page);
  await expect(page.locator('#phaseTitle')).toContainText('CPUが考えています');
  await page.locator('#localMode').click();await page.locator('#start').click();
@@ -44,7 +44,7 @@ test('reset terminates thinking worker; a late reply cannot alter a new local ga
  await expect(page.locator('#phaseTitle')).toContainText('プレイヤー1');expect(errors).toEqual([]);
 });
 test('cancelled setup does not change active difficulty or rematch configuration',async({page})=>{
- await page.goto('/');await page.locator('#settings').click();
+ await page.goto('/match-lab.html');await page.locator('#settings').click();
  await page.locator('#cpuLevel').selectOption('search');await page.locator('#layout').selectOption('1');await page.locator('#starter').selectOption('1');
  await page.locator('#setupDialog .close').click();
  await expect(page.locator('#scores')).toContainText('CPU（ふつう）');
@@ -58,7 +58,7 @@ test('undo keeps match seed; confirmed new match replaces it',async({page})=>{
   Object.defineProperty(crypto,'getRandomValues',{value:a=>{a[0]=++nextSeed;return a;}});
   window.Worker=class {postMessage(data){window.cpuRequests.push(data.seed);setTimeout(()=>this.onmessage?.({data:{id:data.id,error:'injected'}}),5);}terminate(){}};
  });
- await page.goto('/');
+ await page.goto('/match-lab.html');
  const turn=async()=>{await page.locator('#skip').click();await slideByBoard(page);await expect(page.locator('#turnCount')).toHaveText('3手目');};
  await turn();await page.locator('#undo').click();await turn();
  await page.locator('#settings').click();await page.locator('#start').click();await turn();

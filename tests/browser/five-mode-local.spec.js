@@ -9,7 +9,7 @@ for (const [index, size, target] of [[4,8,4],[5,9,3],[6,10,3],[7,6,4],[8,11,3]])
   test(`研究盤面 ${index-3}: 選択、壁移動、滑走、戻る、再戦設定`, async ({page}) => {
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.setViewportSize({width:390,height:844});
-    await page.goto('/');
+    await page.goto('/match-lab.html');
     await page.locator('#localMode').click();
     await page.locator('#layout').selectOption(String(index));
     await page.locator('#starter').selectOption('1');
@@ -51,7 +51,7 @@ for (const [index, size, target] of [[4,8,4],[5,9,3],[6,10,3],[7,6,4],[8,11,3]])
 }
 
 test('CPU dialog rejects invalid difficulty supplied by script', async ({page}) => {
-  await page.goto('/');
+  await page.goto('/match-lab.html');
   await page.locator('#settings').click();
   await page.locator('#layout').selectOption('4');
   await page.locator('#cpuLevel').evaluate(el => { el.add(new Option('invalid', 'invalid')); el.value='invalid'; });
@@ -64,7 +64,7 @@ test('CPU dialog rejects invalid difficulty supplied by script', async ({page}) 
 for (const f of fixtures) test(`研究盤面 ${f.mode}: 保存棋譜の得点、勝利、再戦`, async ({page}) => {
   test.setTimeout(120000);
   await page.emulateMedia({reducedMotion:'reduce'});
-  await page.goto('/');
+  await page.goto('/match-lab.html');
   await page.locator('#localMode').click();
   await page.locator('#layout').selectOption(String(f.layoutIndex));
   await page.locator('#starter').selectOption(String(f.starter));
@@ -99,7 +99,7 @@ test('11×11盤面は各画面幅でスクロール可能でマスを押せる',
   await page.emulateMedia({reducedMotion:'reduce'});
   for (const width of [320,390,768,1200]) {
     await page.setViewportSize({width,height:900});
-    await page.goto('/');
+    await page.goto('/match-lab.html');
     await page.locator('#localMode').click();
     await page.locator('#layout').selectOption('8');
     await page.locator('#start').click();

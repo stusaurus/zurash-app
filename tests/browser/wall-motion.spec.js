@@ -16,7 +16,7 @@ async function recordWallAnimations(page, slow = false) {
   }, { slow });
 }
 async function startLocal(page) {
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#localMode").click();
   await page.locator("#start").click();
 }
@@ -115,7 +115,7 @@ test("CPU wall shifts use the same one-cell visual transition", async ({ page })
       terminate() {}
     };
   }, move);
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   await page.locator("#settings").click();
   await page.locator("#starter").selectOption("1");
   await page.locator("#start").click();

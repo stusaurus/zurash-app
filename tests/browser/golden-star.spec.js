@@ -5,7 +5,7 @@ test("golden stars render as beveled pieces without changing the five-star layou
   page.on("pageerror", error => errors.push(String(error)));
   for (const width of [320, 390, 430, 768]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator(".cell")).toHaveCount(49);
     await expect(page.locator(".cell .star")).toHaveCount(5);
     await expect(page.locator(".cell.wall")).toHaveCount(8);
@@ -48,7 +48,7 @@ test("golden stars render as beveled pieces without changing the five-star layou
 
 test("pickup effect respects reduced motion preference", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto("/match-lab.html");
   const reduced = await page.evaluate(() => {
     const span = document.createElement("span");
     span.className = "spark-star";

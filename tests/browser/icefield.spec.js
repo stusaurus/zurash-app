@@ -5,7 +5,7 @@ test("icefield is square, readable and preserves existing objects on small scree
   page.on("pageerror", error => errors.push(String(error)));
   for (const width of [320, 390, 768]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.goto("/");
+    await page.goto("/match-lab.html");
     await expect(page.locator(".cell")).toHaveCount(49);
     await expect(page.locator(".token .pawn-image")).toHaveCount(2);
     await expect(page.locator(".cell.wall")).toHaveCount(8);

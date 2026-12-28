@@ -4,7 +4,7 @@ on:
     paths:
       - "src/app.js"
       - "style.css"
-      - "index.html"
+      - "match-lab.html"
       - "tests/browser/motion-toggle.spec.js"
       - "tests/browser/triken-glide.spec.js"
       - ".github/workflows/triken-motion-regression.yml"

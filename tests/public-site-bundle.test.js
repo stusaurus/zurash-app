@@ -68,7 +68,13 @@ test('every local href or src in primary release routes is present in the bundle
 test('public landing exposes a real stage campaign entry and does not bypass chapter unlocks',()=>{
  withBundle(out=>{
   const home=readFileSync(join(out,'index.html'),'utf8');
-  assert.match(home,/<a\s+id="campaign-entry"\s+href="\.\/adventure\.html"/);
+  // The fifty stages and the house are played on the landing page itself.
+  assert.match(home,/<button id="storyButton"/);
+  const story=readFileSync(join(out,'src/game/story.js'),'utf8');
+  assert.match(story,/openStages/);
+  // The way to chapter two stays shut until all fifty are cleared.
+  assert.match(home,/<a id="beyond" href="\.\/chapter-two\.html"[^>]* hidden>/);
+  assert.match(story,/\$\("beyond"\)\.hidden = all < STAGES;/);
   const chapterOne=readFileSync(join(out,'adventure.html'),'utf8');
   assert.match(chapterOne,/id="chapter-two-link"/);
   const controller=readFileSync(join(out,'src/adventure.js'),'utf8');
