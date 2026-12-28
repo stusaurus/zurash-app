@@ -93,12 +93,15 @@ export function createRoom({ root, save, facts, sound, calm, starsOf, go }) {
 
   // ---- What is remembered ---------------------------------------------------------------------------------
 
+  /** Another tab may have won something, or put something up. */
   function look() {
+    save.refresh();
     has = owned(facts());
     room = tidy(save.run.room, has);
   }
   /** Changes the room, and remembers of these things that they are not new any more. */
   function change(next, ...known) {
+    look();
     save.changeRun((run) => ({ ...run, room: next(tidy(run.room, has)), known: new Set([...run.known, ...known]) }));
     look();
   }
@@ -403,6 +406,16 @@ export function createRoom({ root, save, facts, sound, calm, starsOf, go }) {
       root.classList.remove("sliding");
       show();
     },
+    /** Somebody is back from another tab. */
+    review() {
+      const from = whereIs(room, hand);
+      look();
+      if (!has.has(hand) || whereIs(room, hand) !== from) hand = null; // It has been put somewhere else over there.
+      if (!asked) hand ??= next();
+      show();
+    },
+    /** A photo is being looked at closely. */
+    get busy() { return large.open; },
     close() {
       this.rest();
       root.hidden = true;

@@ -13,7 +13,7 @@ import { MORE_SIZES, lies, openRoom, openRun, savedRun, skated, still, thank, ti
 import {
   HOUSE_WORDS, STAGE_WORDS, act, calmly, choose, enter, finished, houseShown, main, mode, onStage, played, player, record, repaired, saved, settled, visit, yourTurn,
 } from "./stage-page.js";
-import { answer, nameOf, tab, together, withWhom } from "./friends-page.js";
+import { answer, library, nameOf, tab, together, withWhom } from "./friends-page.js";
 
 test.describe.configure({ mode: "parallel", timeout: 120000 });
 
@@ -573,6 +573,79 @@ test("every repair says what the next one is, and the last of a room that all of
   await expect(page.locator("#housePanel .hint")).toHaveText(HOUSE_WORDS.builtWhole(room("living").name));
   await expect(main(page)).toHaveText(HOUSE_WORDS.compare);
 });
+test("whoever is to choose a stage of a finished photo can read its numbers", async ({ page }) => {
+  await open(page, { ...calmly, ...together(4, { orange: 8 }) });
+  await page.locator(WAYS.friends).click();
+  await tab(page, "orange").click();
+  await expect(page.locator("#friendsTitle")).toHaveText(withWhom("orange"));
+  await expect(page.locator("#photo .shard b").first()).toBeHidden();
+  await page.locator('[data-act="again"]').click();
+  await expect(page.locator("#friendsPanel .hint")).toHaveText(TEXT.friends.pick);
+  // On a plate of its own, whatever the photo shows behind it, and as large as any number that is to be tapped.
+  const plates = await page.locator("#photo .shard b").evaluateAll((all) => all.map((one) => {
+    const { backgroundColor, fontSize } = getComputedStyle(one);
+    return [backgroundColor, parseFloat(fontSize) >= 13];
+  }));
+  expect(plates).toEqual(Array(8).fill(["rgb(255, 255, 255)", true]));
+});
+/** Words that break where they should not, and a title that lies under something else. */
+const broken = (page, heading) => page.evaluate((heading) => {
+  const range = document.createRange(), { firstChild: words } = document.querySelector(heading);
+  const top = (i) => { range.setStart(words, i); range.setEnd(words, i + 1); return Math.round(range.getBoundingClientRect().top); };
+  const ends = [...words.data].flatMap((letter, i, all) => (i && letter !== "\u200b" && all[i - 1] !== "\u200b" && top(i) !== top(i - 1) ? [all[i - 1] + "/" + letter] : []));
+  range.selectNodeContents(document.querySelector(".screen:not([hidden]) .bar h2"));
+  const title = range.getBoundingClientRect(), purse = document.querySelector(".screen:not([hidden]) .bar .purse");
+  return [
+    ...ends,
+    ...(purse && !purse.hidden && purse.getClientRects().length && title.right > purse.getBoundingClientRect().left ? ["the title goes under the count"] : []),
+  ];
+}, heading);
+test("the name of a finished room breaks between two words only, in every window", async ({ page }) => {
+  await visit(page, played(18, { repairs: 5 }));
+  await choose(page);
+  await main(page).click();
+  await repaired(page);
+  await main(page).click();
+  await expect(heading(page)).toHaveText(HOUSE_WORDS.roomBuilt(room("living").name));
+  for (const size of SIZES) {
+    await resize(page, size);
+    expect(await broken(page, "#housePanel h3"), `at ${size}`).toEqual([]);
+  }
+});
+test("the name of a friend is not covered by the count of the photos in any window", async ({ page }) => {
+  await open(page, { ...calmly, ...together(4, { orange: 8 }) });
+  await page.locator(WAYS.friends).click();
+  for (const which of ["orange", "purple"]) {
+    await tab(page, which).click();
+    await expect(page.locator("#friendsTitle")).toHaveText(withWhom(which));
+    for (const size of SIZES) {
+      await resize(page, size);
+      expect(await broken(page, "#friendsTitle"), `${which} at ${size}`).toEqual([]);
+    }
+  }
+});
+test("what the friends say beside their photos breaks between two words only, in every window", async ({ page }) => {
+  await open(page, { ...calmly, ...together(4, { orange: 8, blue: 8, purple: 8, black: 8, all: 8 }) });
+  await page.locator(WAYS.friends).click();
+  for (const which of ["orange", "blue", "purple", "black", "all"]) {
+    await tab(page, which).click();
+    await expect(page.locator("#friendsPanel h3")).toHaveText(TEXT.friends.said(TEXT.friends.thanks[which]));
+    for (const size of SIZES) {
+      await resize(page, size);
+      expect(await broken(page, "#friendsPanel h3"), `${which} at ${size}`).toEqual([]);
+    }
+  }
+});
+test("that the house is finished is said once it is, and not before", async ({ page }) => {
+  for (const { id, finish } of HOUSE_CHAPTERS) expect(HOUSE_WORDS.finish[id] ?? finish, id).not.toMatch(/完成/);
+  await visit(page, played(50, { repairs: 14 }));
+  await choose(page);
+  await main(page).click();
+  await repaired(page);
+  await main(page).click();
+  await expect(heading(page)).toHaveText(HOUSE_WORDS.roomBuilt(room("garden").name));
+  await expect(page.locator("#housePanel .hint")).toHaveText(HOUSE_WORDS.finish.garden);
+});
 async function visitAgain(page, state) {
   await page.evaluate((all) => { for (const [name, text] of Object.entries(all)) localStorage.setItem(name, text); }, record(state));
   await page.reload();
@@ -697,6 +770,7 @@ for (const [who, cleared, met, news, first] of [
   ["finds all of them at once begins with the easiest one", {}, [], TEXT.friends.came(nameOf("all")), "orange"],
   ["has seen one of them meets the next one", {}, ["orange"], TEXT.friends.came(nameOf("blue")), "blue"],
   ["has not slid with each of them yet is not sent to all of them at once", { orange: 8 }, ["orange", "blue", "purple", "black"], TEXT.friends.news(1, 5), "blue"],
+  ["has all of the hardest one's stages and none with the others is not sent to all of them at once", { black: 8 }, ["orange", "blue", "purple", "black", "all"], TEXT.friends.news(1, 5), "orange"],
   ["has slid with each of them is sent to all of them at once", { orange: 8, blue: 1, purple: 1, black: 1 }, ["orange", "blue", "purple", "black"], TEXT.friends.came(nameOf("all")), "all"],
 ])
   test(`whoever ${who}`, async ({ page }) => {
@@ -723,7 +797,51 @@ test("with the last photo the orange button leads to the wall where it can hang,
   await tab(page, "orange").click();
   await expect(page.locator("#friendsTitle")).toHaveText(withWhom("orange"));
   await expect(orangeOne).toHaveText(TEXT.friends.again);
+  // From there one goes on with a stage of the photo, not with a button that leads back.
+  await orangeOne.click();
+  await expect(page.locator("#friendsPanel .hint")).toHaveText(TEXT.friends.pick);
+  await expect(orangeOne).toHaveCount(0);
+  await page.locator("#friendsPanel").getByRole("button", { name: TEXT.friends.look }).click();
+  await expect(orangeOne).toHaveText(TEXT.friends.again);
 });
+
+test("from the photo with the hardest friend one is led to somebody one has not slid with, not to all of them at once", async ({ page }) => {
+  await open(page, { ...calmly, ...together(4, { black: 8 }) });
+  await page.locator(WAYS.friends).click();
+  await tab(page, "all").click();
+  await expect(page.locator("#friendsTitle")).toHaveText(withWhom("all"));
+  await page.locator("#friendsBack").click();
+  await titleShown(page);
+  await page.locator(WAYS.friends).click();
+  await expect(page.locator("#friendsTitle"), "having looked at them does not make them the next ones").toHaveText(withWhom("orange"));
+  await tab(page, "black").click();
+  await expect(page.locator("#friendsPanel .btn:not(.ice)")).toHaveText(TEXT.friends.further(nameOf("orange")));
+});
+
+test("a photo is finished once, and beside it it is said with whom one goes on", async ({ page, hasTouch }) => {
+  await open(page, { ...calmly, ...together(1, { orange: 7 }) });
+  await page.locator(WAYS.friends).click();
+  await page.locator("#friendsPanel .btn:not(.ice)").click();
+  await yourTurn(page);
+  const hand = player(page, hasTouch);
+  for (const action of answer("1-8")) await hand.play(action, library.get("1-8").board);
+  await expect(page.locator("#togetherTitle")).toHaveText(TEXT.friends.whole);
+  await expect(page.locator("#togetherNews")).toHaveText(TEXT.friends.photo(nameOf("orange")));
+  await page.locator("#togetherButtons .btn").first().click();
+  await expect(page.locator("#friendsPanel h3")).toHaveText(TEXT.friends.said(TEXT.friends.thanks.orange));
+  await expect(page.locator("#friendsPanel .hint")).toHaveText(TEXT.friends.seekNext(nameOf("blue")));
+});
+for (const [who, there, cleared, set, words] of [
+  ["somebody who is there", 2, { orange: 8 }, "orange", () => TEXT.friends.slideNext(withWhom("blue"))],
+  ["all of them", 4, { orange: 8, blue: 8, purple: 8, black: 8 }, "black", () => TEXT.friends.slideNext(withWhom("all"))],
+  ["nobody any more", 4, { orange: 8, blue: 8, purple: 8, black: 8, all: 8 }, "black", () => TEXT.friends.every],
+])
+  test(`beside a finished photo it is said that one goes on with ${who}`, async ({ page }) => {
+    await open(page, { ...calmly, ...together(there, cleared) });
+    await page.locator(WAYS.friends).click();
+    await tab(page, set).click();
+    await expect(page.locator("#friendsPanel .hint")).toHaveText(words());
+  });
 
 for (const [who, gifts, to, words] of [
   ["has nothing left on the next road is led to the one after it", GIFTS.slice(0, 2).flat(), 2, TEXT.run.next],
@@ -948,6 +1066,92 @@ test("what another tab has celebrated meanwhile is not celebrated once more", as
   await expect(page.locator("#gift")).toBeHidden();
 });
 
+/** Everything there is to know about the trophies, as another tab has written it down. */
+const seenElsewhere = (page, back) => elsewhere(page, {
+  ...run(JSON.parse(all()[Object.keys(skated())[0]])), ...won(everyWin, { crowned: true, told: ["room-living", "room-kitchen", "room-bedroom", "room-garden", "everything"] }),
+}, back);
+for (const [what, fresh] of [["a trophy", ["cup-star"]], ["that nothing is missing", []]])
+  test(`${what} that another tab has shown meanwhile goes away as soon as one is back`, async ({ page }) => {
+    await openRoom(page, all({ known: THINGS.map(({ id }) => id).filter((id) => !fresh.includes(id)) }));
+    await expect(page.locator("#gift")).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(page.locator("#gift"), "nobody has seen it yet").toBeVisible();
+    await seenElsewhere(page, true);
+    await expect(page.locator("#gift")).toBeHidden();
+  });
+
+/** One goes so far on the road without end that all three trophies for a distance are won at once. */
+async function goFar(page, metres = 2600) {
+  await still(page);
+  await page.locator("#endless").click();
+  await page.evaluate((metres) => {
+    const { run } = window, { state } = run;
+    state.course.walls.clear();
+    state.course.fences.clear();
+    state.course.balls.length = state.balls.length = 0;
+    for (let lane = 0; lane < 5; lane++) state.course.walls.add((metres + 1) * 5 + lane);
+    Object.assign(state, { z: metres + 0.4, lives: 1, dir: 0, y: 0, down: 0 });
+    for (let i = 0; i < 90; i++) run.step(1 / 60, false);
+  }, metres);
+}
+test("of several trophies at once those that another tab has shown meanwhile are left out", async ({ page }) => {
+  await openRun(page, skated({ home: true, flag: 200 }));
+  await goFar(page);
+  await expect(party(page)).toHaveText(THINGS.find(({ id }) => id === "cup-snow").name);
+  await elsewhere(page, skated({ home: true, flag: 2600, known: ["cup-ball", "cup-star"] }), false);
+  await thank(page);
+  await expect(page.locator("#fin")).toBeVisible();
+  await expect(page.locator("#gift")).toBeHidden();
+  await expect(page.locator("#cups")).toBeVisible();
+});
+
+test("the last trophy of the road without end is the last of all things: they are celebrated in the room, once", async ({ page }) => {
+  await openRun(page, all({ flag: 2000, known: THINGS.map(({ id }) => id).filter((id) => id !== "cup-star") }));
+  await goFar(page, 2500);
+  await expect(party(page)).toHaveText(THINGS.find(({ id }) => id === "cup-star").name);
+  await thank(page);
+  await expect(page.locator("#fin")).toBeVisible();
+  await page.locator("#cups").click();
+  await expect(page.locator("#room header p")).toHaveText(TEXT.room.count(20, 20));
+  await expect(party(page)).toHaveText(TEXT.room.whole.replaceAll("\u200b", ""));
+  await thank(page);
+  await expect(page.locator("#gift")).toBeHidden();
+  await page.reload();
+  await titleShown(page);
+  expect(await orange(page)).toEqual(["room"]);
+  await page.locator(WAYS.room).click();
+  await expect(page.locator("#room")).toBeVisible();
+  await expect(page.locator("#gift")).toBeHidden();
+});
+
+/** Somebody with everything but the last photo, who stands in the room; and what another tab has done by then. */
+const nearlyAll = { ...all({ known: THINGS.map(({ id }) => id).filter((id) => !["photo-all", "cup-friends"].includes(id)), room: { "fire-1": "globe" } }), ...photos(EVERY_ID.slice(0, -1)) };
+const hungElsewhere = { ...photos(EVERY_ID), ...skated({ home: true, gifts: GIFTS.flat().map(({ id }) => id), flag: 2600, known: THINGS.map(({ id }) => id), room: { "fire-1": "globe", "frame-1": "photo-all" } }) };
+test("what another tab has hung up stays there when something is moved here", async ({ page }) => {
+  await openRoom(page, nearlyAll);
+  await elsewhere(page, hungElsewhere, false);
+  await page.locator('.spot[data-spot="fire-1"]').click();
+  await page.locator('.spot[data-spot="fire-2"]').click();
+  expect((await savedRun(page)).room).toEqual({ "fire-2": "globe", "frame-1": "photo-all" });
+});
+
+test("a room that stayed open shows what another tab has hung up as soon as one is back", async ({ page }) => {
+  await openRoom(page, nearlyAll);
+  await expect(page.locator("#room header p")).toHaveText(TEXT.room.count(18, 20));
+  await elsewhere(page, hungElsewhere);
+  await expect(page.locator("#room header p")).toHaveText(TEXT.room.count(20, 20));
+  await expect(page.locator('.spot[data-spot="frame-1"] .thing')).toHaveAttribute("data-id", "photo-all");
+  await expect(party(page)).toHaveText(TEXT.room.whole.replaceAll("\u200b", ""));
+});
+
+test("what is in the hand here and has been put up in another tab is not in the hand any more", async ({ page }) => {
+  await openRoom(page, skated({ home: true, gifts: ["globe"] }));
+  await expect(page.locator(".say p")).toHaveText(TEXT.room.where(THINGS.find(({ id }) => id === "globe").name));
+  await elsewhere(page, skated({ home: true, gifts: ["globe"], known: ["globe"], room: { "fire-1": "globe" } }));
+  await expect(page.locator(".say p")).toHaveText(TEXT.room.touch[0]);
+  await expect(page.locator('.spot[data-spot="fire-1"] .thing')).toHaveAttribute("data-id", "globe");
+});
+
 test("the last photo from another tab hangs in the room, and all things are celebrated", async ({ page }) => {
   await open(page, { ...all(), ...photos(EVERY_ID.slice(0, -1)) });
   await elsewhere(page, photos(EVERY_ID), false);
@@ -1005,6 +1209,10 @@ test("the celebration of all things fits into every window", async ({ page }) =>
     await resize(page, size);
     await expect.poll(() => lies(page, ["#gift .thing", "#gift small", "#gift b", "#thanks"]), { message: `at ${size}` }).toEqual([]);
   }
+});
+
+test("the last rival says nothing that is not true any more once they have been beaten", () => {
+  expect(TEXT.hello.cola).not.toMatch(/負けたことはない/);
 });
 
 // ---- Invitations --------------------------------------------------------------------------------------------------------------------

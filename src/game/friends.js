@@ -49,6 +49,10 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
   const doneIn = (which) => NUMBERS.filter((number) => cleared().has(idOf(which, number)));
   const isWhole = (which) => clearedIn(which, cleared()) === PER_SET;
   const finished = () => SETS.filter(isWhole).length;
+  /** All of them together only after some sliding with each, unless one has begun with that. */
+  const ripe = (which) => which !== "all" || clearedIn("all", cleared()) > 0 || COLORS.every((color) => clearedIn(color, cleared()));
+  /** Their turn: they are there, and something is left to be done with them. */
+  const due = (which) => here().includes(which) && ripe(which) && !isWhole(which);
   /** Whose stages can be played. */
   const here = () => setsOpen(there());
   /** Those who are there without having been greeted. */
@@ -113,7 +117,7 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
     dialog.dataset.color = which;
     $("togetherStage").textContent = `${words.stage(withWhom(which), number)}　${phrases(title)}`;
     $("togetherTitle").textContent = whole && fresh ? words.whole : TEXT.stage.clear.title;
-    $("togetherNews").textContent = whole ? words.said(words.thanks[which]) : words.clear.left(left);
+    $("togetherNews").textContent = !whole ? words.clear.left(left) : !fresh ? words.said(words.thanks[which]) : which === "all" ? words.photoOfAll : words.photo(nameOf(which));
     const next = whole || number === PER_SET ? nextIn(which, cleared()) : number + 1;
     const toPhoto = (label, primary) => button(label, () => open(which), primary);
     $("togetherButtons").replaceChildren(
@@ -153,7 +157,7 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
     const came = here();
     const from = SETS.indexOf(set);
     const others = [...SETS.slice(from + 1), ...SETS.slice(0, from)];
-    return others.find((which) => came.includes(which) && !isWhole(which)) ?? others.find((which) => !came.includes(which)) ?? null;
+    return others.find(due) ?? others.find((which) => !came.includes(which)) ?? null;
   }
 
   function draw() {
@@ -210,9 +214,10 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
   /** All of them are cleared, and the photo is there. */
   function complete() {
     const next = further(), hung = way.hangs(set); // Nobody is left to go on with: then this photo wants to hang somewhere.
-    return `${guide(set, "win", `<h3>${words.said(words.thanks[set])}</h3><p class="hint">${finished() === SETS.length ? words.every : words.whole}</p>`)}
+    const told = again ? words.pick : !next ? words.every : here().includes(next) ? words.slideNext(withWhom(next)) : words.seekNext(nameOf(next));
+    return `${guide(set, "win", `<h3>${words.said(words.thanks[set])}</h3><p class="hint">${told}</p>`)}
       <div class="buttons ${next ? "three" : "pair"}">${next ? action("further", here().includes(next) ? words.further(nameOf(next)) : words.seek(nameOf(next)), "") : ""}
-        ${action("again", again ? words.look : words.again, next || !hung ? "ice" : "")}${action("hang", hung ? TEXT.room.title : TEXT.room.put, next || hung ? "ice" : "")}</div>`;
+        ${action("again", again ? words.look : words.again, next || again || !hung ? "ice" : "")}${action("hang", hung ? TEXT.room.title : TEXT.room.put, next || hung ? "ice" : "")}</div>`;
   }
   /** Nobody here yet: what brings them. */
   function missing() {
@@ -266,10 +271,10 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
     else openTitle();
   }
 
-  /** Who is met next: one after the other, and all of them together only after some sliding with each. */
-  const nextNew = () => newcomers().find((which) => which !== "all" || COLORS.every((color) => clearedIn(color, cleared())));
+  /** Who is met next: one after the other. */
+  const nextNew = () => newcomers().find(ripe);
   /** Where there is something new, or something left to do. */
-  const goal = () => nextNew() ?? [set, ...SETS].find((one) => here().includes(one) && !isWhole(one)) ?? set;
+  const goal = () => nextNew() ?? [set, ...SETS].find(due) ?? set;
   const picturesFor = (which) => [...picturesOfPhoto(which), ...art(...COLORS.map((color) => `triken-${color}-stand`),
     `triken-${which === "all" ? YOU.color : which}-win`)];
   /** Fetches what this screen and the stage to go on with show, before anybody asks for it. */

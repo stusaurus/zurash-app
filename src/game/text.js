@@ -44,7 +44,7 @@ export const TEXT = breakable({
     melon: "いっしょに滑ろう！",
     soda: "星は、ぜんぶもらうよ！",
     grape: "きみの次の手、見えてるよ。",
-    cola: "氷の上で、負けたことはない。",
+    cola: "氷の上では、負けないぞ。",
   },
   cheer: {
     melon: "わあ、勝っちゃった！",
@@ -307,7 +307,12 @@ export const TEXT = breakable({
     every: "ぜんぶの|写真が|そろった！",
     again: "もう1回|遊ぶ",
     look: "写真を|見る",
+    /** What the pieces of a photo are for, once it is finished. */
+    pick: "もう1回|遊ぶ面を|えらんでね",
     further: (name) => `${name}と|滑る`,
+    /** Beside a finished photo: how it goes on. whom: 「ソーダと」, 「みんなで」. */
+    slideNext: (whom) => `こんどは、|${whom}|滑ろう！`,
+    seekNext: (name) => `こんどは、|${name}を|さがそう！`,
     photos: (n, all) => `できた写真 ${n}／${all}`,
     photo: (name) => `${name}と|撮った写真`,
     photoOfAll: "みんなで|撮った写真",
@@ -508,7 +513,13 @@ export const TEXT = breakable({
     builtWhole: (name) => `これで、|${name}は|ぜんぶ直ったね！`,
     look: "家を見る",
     touch: { lamp: "灯り", fire: "だんろ", stove: "コンロ" },
-    roomBuilt: (name) => `${name}が完成！`,
+    roomBuilt: (name) => `${name}が|完成！`,
+    /** What a room is good for from now on. That the house is finished is only said on the next screen. */
+    finish: {
+      living: "みんなで|くつろげるよ！ |お話するのが|楽しみだね。",
+      bedroom: "やさしい|灯りで、|ぐっすり|眠れるね。",
+      garden: "きれいな|庭で、|みんなと|遊べるね！",
+    },
     before: "まえ",
     after: "いま",
     slide: "絵を|なぞると、|前と見くらべられるよ",

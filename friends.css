@@ -76,6 +76,8 @@
 .shard.done { background: none; }
 /* What is open is there to be looked at: its number only helps to find a stage again. */
 .shard.done b { font-size: clamp(9px, 2.7vw, 12px); color: #fffc; background: #0a2a5c4d; text-shadow: none; }
+/* Now they are what is chosen from. */
+.again .shard.done b { font-size: clamp(13px, 4vw, 18px); color: var(--ink); background: #fff; box-shadow: 0 0 0 2px var(--line), 0 3px 6px #0b2f6699; }
 .whole:not(.again) .shard b, .away .shard b, .result .shard b { display: none; }
 .rims { overflow: visible; pointer-events: none; }
 .rims polygon { fill: none; stroke: none; stroke-linejoin: round; }
@@ -179,6 +181,17 @@
 
   .together { width: min(var(--wide) - 24px, 780px, var(--high) * 1.9); padding-top: 14px; gap: 18px; }
   .together .photo { flex: 0 0 52%; margin: 0; }
+}
+/* The name stands between the way back and the count, and is not to go under it. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .friends .bar { gap: 6px; }
+  .friends .bar h2 { font-size: clamp(14px, 2.6vw, 20px); }
+}
+/* What they say keeps its last word and its quotation mark together. */
+@media (orientation: landscape) and (max-width: 700px) {
+  .friends .guide { grid-template-columns: 66px minmax(0, 1fr); gap: 8px; }
+  .friends .sheet .tutor { width: 84px; }
+  .friends .sheet h3 { font-size: clamp(13px, 2.65vw, 17px); }
 }
 @media (orientation: landscape) and (min-height: 600px) {
   .friends { --head: 18px; --row: 84px; --strip: 46px; }

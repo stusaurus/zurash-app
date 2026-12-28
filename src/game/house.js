@@ -378,8 +378,8 @@ export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring,
       <div class="buttons">${whole ? button("onward", words.compare, "") : button("onward", words.look) + further(plan()) + (inviting ? button("road", words.road) : "")}</div>`;
     },
     compare() {
-      const { name, finish } = chapterOf(scene);
-      return `${guide("win", `<h3>${words.roomBuilt(name)}</h3><p class="hint">${fresh ? phrases(finish) : ""}</p>`)}
+      const { id, name, finish } = chapterOf(scene);
+      return `${guide("win", `<h3>${words.roomBuilt(name)}</h3><p class="hint">${fresh ? words.finish[id] ?? phrases(finish) : ""}</p>`)}
         <p class="note">${words.slide}</p>
         <div class="buttons">${button("onward", fresh ? words.onward : words.redoEnd, "")}</div>`;
     },

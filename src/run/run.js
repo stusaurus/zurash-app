@@ -334,8 +334,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     bank();
     later(1, () => {
       go("fin");
-      const won = unseen(save.run, had(facts())).map(thingOf).filter((one) => one.far);
-      present(won, () => finish(got, best, won.length > 0));
+      cups(() => newest((one) => one.far), (any) => finish(got, best, any));
     });
   }
   function finish(got, best, trophy) {
@@ -509,8 +508,16 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   $("menu").onclick = () => { sound.play("button"); wait(); };
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) wait();
-    else if (awake && !$("start").hidden) showStart();
+    else if (awake) comeBack();
   });
+  /** What happened in another tab meanwhile shows here, too. */
+  function comeBack() {
+    if (!$("start").hidden) return showStart();
+    save.refresh();
+    if (room.shown) room.review();
+    if (card) card.seen() && card.onward();
+    else if (room.shown && !room.busy) celebrate();
+  }
 
   // ---- From one road to the next ----------------------------------------------------------------------------------
 
@@ -547,7 +554,8 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   }
   const CARDS = ["start", "end", "fin", "gift"];
   function putAway() {
-    for (const card of CARDS) $(card).hidden = true;
+    for (const one of CARDS) $(one).hidden = true;
+    card = null;
     room.close();
   }
   function start(which = road) {
@@ -578,9 +586,12 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
       present(fresh.map(({ id }) => thingOf(id)), () => tally(got, all, best, fresh));
     });
   }
+  /** What is being unwrapped. seen: whether another tab has shown it meanwhile; onward: to what comes after it. */
+  let card = null;
   /** One after the other the new gifts are unwrapped. A trophy comes without a box, and is known once one has said thank you for it. */
   function present([thing, ...more], done) {
     const gift = $("gift");
+    card = null;
     if (!thing) { gift.hidden = true; return done(); }
     const { id, trophy, far: metres, from, every } = thing;
     gift.hidden = false;
@@ -591,12 +602,13 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     again(gift, "open");
     sound.play(trophy ? "trophy" : "gift");
     const since = performance.now();
+    card = { seen: () => (every ? save.told("everything") : trophy && save.run.known.has(id)), onward: () => present(more, done) };
     $("thanks").onclick = () => {
       if (performance.now() - since < (calm() ? 250 : 900)) return; // A tap that was still meant for the way.
       if (every) save.tell("everything");
       else if (trophy) change((record) => ({ known: new Set([...record.known, id]) }));
       sound.play("button");
-      present(more, done);
+      card.onward();
     };
     $("thanks").focus({ preventScroll: true });
   }
@@ -634,17 +646,21 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   } });
   /** Where one gets to from the room. */
   let from = leave;
-  const newest = () => unseen(save.run, had(facts())).map(thingOf)[0];
+  /** The first trophy that nobody has seen yet, of all of them or of these. */
+  const newest = (these = () => true) => unseen(save.run, had(facts())).map(thingOf).find(these);
   /**
-   * The trophies that nobody has seen yet, one after the other, and then, once nothing is missing any more, that.
-   * Each time it is asked anew what there is: another tab may have shown it while the one before was being looked at.
+   * One trophy after the other. Each time it is asked anew which is next: another tab may have shown it while the one before
+   * was being looked at. done(any): whether there were any.
    */
-  function celebrate() {
+  function cups(next, done, any = false) {
     save.refresh();
-    const trophy = newest();
-    if (trophy) present([trophy], celebrate);
-    else if (had(facts()).size === THINGS.length && !save.told("everything")) present([{ trophy: true, every: THINGS.length, name: there.whole }], celebrate);
+    const cup = next();
+    if (cup) present([cup], () => cups(next, done, true));
+    else done(any);
   }
+  /** The trophies, and then, once nothing is missing any more, that. */
+  const celebrate = () => cups(() => newest()
+    ?? (had(facts()).size === THINGS.length && !save.told("everything") ? { trophy: true, every: THINGS.length, name: there.whole } : null), () => {});
   /** on, thing: as in room-view.js. */
   function enter({ on = null, thing = null, back = leave }) {
     from = back;
