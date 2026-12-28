@@ -706,9 +706,12 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
 @media (orientation: landscape) and (max-height: 480px) {
   .title { --room: calc(var(--wide) - var(--safe-l) - var(--safe-r)); }
   /* All the ways to play in one row, or in two where they are too narrow for that: the logo needs the room. */
-  .title .menu { grid-template-columns: repeat(auto-fit, minmax(clamp((100% - 21px) / 4, (390px - 100%) * 999, (100% - 7px) / 2), 1fr)); gap: 9px 7px; width: 100%; }
+  .title .menu { grid-template-columns: repeat(auto-fit, minmax(clamp((100% - 21px) / 4, (var(--row, 390px) - 100%) * 999, (100% - 7px) / 2), 1fr)); gap: 9px 7px; width: 100%; }
   .title .menu[data-cards="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .title .mode { padding: 3px 5px 9px; }
+  /* Whoever has friends before the house is begun reads a longer line on one of four cards. The buttons stay side by side. */
+  .title .menu[data-cards="4"] .mode { grid-template-rows: auto 1fr auto; }
+  .title .menu[data-cards="4"] .mode p { display: grid; align-content: center; white-space: normal; word-break: keep-all; }
   .title .mode.wide { --more: 1; grid-column: auto; grid-template: none; }
   .title .mode.wide :is(h2, p, .btn) { grid-area: auto; align-self: auto; }
   .title .mode.wide .btn { margin-top: 5px; }
@@ -825,7 +828,12 @@ body:not([data-screen="boot"]) .world { background-image: url("./assets/game/wor
 @media (orientation: landscape) and (max-height: 480px) and (max-width: 740px) {
   /* With four ways to play there is no room for a word about each. Whoever is new has three, and two short lines on each. */
   .title .menu:not([data-cards="3"]) .mode p { display: none; }
-  .title .mode p { display: grid; align-content: center; min-height: 2.5em; line-height: 1.25; white-space: normal; word-break: keep-all; }
+}
+/* The same two lines in the frame of a page with games: where the window is about twice as wide as high at most, the picture
+   leaves the cards the least room. Four of them need more of it for one row, too. */
+@media (orientation: landscape) and (max-height: 480px) and (max-aspect-ratio: 21/10) { .title .menu { --row: 480px; } }
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 740px), (orientation: landscape) and (max-height: 480px) and (max-aspect-ratio: 21/10) {
+  .title .menu[data-cards="3"] .mode p { display: grid; align-content: center; min-height: 2.5em; line-height: 1.25; white-space: normal; word-break: keep-all; }
 }
 @media (orientation: landscape) and (max-height: 480px) and (max-width: 600px) {
   .title .menu[data-cards="3"] { column-gap: 5px; }

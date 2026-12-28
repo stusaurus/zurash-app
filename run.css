@@ -394,7 +394,8 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 }
 @media (orientation: landscape) and (max-height: 560px) {
   #lesson p { top: calc(58px + var(--safe-t)); }
-  [data-mode="far"] #lesson p, [data-mode="far"] #streak { top: calc(126px + var(--safe-t)); }
+  [data-mode="far"] #lesson p { top: calc(126px + var(--safe-t)); }
+  [data-mode="far"] #streak { top: calc(max(126px, 101px + 1.15 * min(6.6vmin, 32px)) + var(--safe-t)); } /* Below the word that fills up, however large it is. */
   #shout { width: min(76vw, 104vh); margin-left: calc(min(76vw, 104vh) / -2); top: calc(76px + var(--safe-t)); }
   #lesson i { left: 78%; bottom: 26%; }
   #end, #fin { flex-direction: row; justify-content: center; align-items: center; }

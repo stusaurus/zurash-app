@@ -10,7 +10,9 @@ export const SIZES = [[320, 568], [360, 640], [390, 664], [390, 844], [844, 390]
 // at the top, right, bottom and left. An app with its bar, and Safari sideways.
 const COVERED = [[390, 844, 103, 0, 34, 0], [844, 345, 0, 59, 21, 59]];
 const TABLETS = [[1024, 768], [1180, 820]];
-export const EVERY_SIZE = [...SIZES, ...TABLETS, ...COVERED];
+// The frame in which a page with games shows this one to somebody at a small computer.
+const FRAMES = [[800, 450]];
+export const EVERY_SIZE = [...SIZES, ...TABLETS, ...FRAMES, ...COVERED];
 
 export const test = base.extend({
   // WebKit for Linux now and then crashes in the middle of play: as soon as a canvas lies on the graphics

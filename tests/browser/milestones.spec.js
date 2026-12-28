@@ -1297,26 +1297,45 @@ test("the instructions tell how to skate, too, on every screen as it is played t
   await expect(page.locator(`#howtoDialog .note.${hasTouch ? "touch" : "keys"}`)).toHaveText(TEXT.howto[hasTouch ? "touch" : "keys"].replaceAll("\u200b", ""));
 });
 
+// Between a phone held sideways and a tablet the cards of the title are at their narrowest beside the picture.
+const NARROWEST = [[760, 370], [760, 480], [800, 400], [836, 470], [880, 430], [900, 480], [940, 480], [960, 480]];
+/** What sticks out of a card of the title or out of its button, and which card says nothing about itself. */
+const cards = (page) => page.evaluate(() => {
+  const told = [], box = (one) => one.getBoundingClientRect();
+  for (const card of document.querySelectorAll("#title .mode")) {
+    if (!card.offsetParent) continue;
+    const into = box(card);
+    for (const one of card.querySelectorAll("h2, p, .btn")) {
+      if (!one.offsetParent || !one.textContent) {
+        told.push(`${card.textContent}: no line`);
+        continue;
+      }
+      const range = document.createRange();
+      range.selectNodeContents(one);
+      const words = box(range);
+      if (words.left < into.left + 2 || words.right > into.right - 2 || words.bottom > into.bottom) told.push(`${one.textContent} sticks out`);
+      if (!one.matches(".btn")) continue;
+      if (box(one).left < into.left + 2 || box(one).right > into.right - 2) told.push(`the button ${one.textContent} sticks out`);
+      if (words.right > box(one).right - 3 || words.left < box(one).left + 3) told.push(`${one.textContent} is too wide for its button`);
+    }
+  }
+  return told;
+});
+
 test("on every screen a newcomer reads on the title what each way to play is about, and nothing sticks out", async ({ page }) => {
   await open(page, calmly);
-  for (const size of SIZES) {
+  for (const size of [...SIZES, ...NARROWEST]) {
     await resize(page, size);
-    expect(await page.evaluate(() => {
-      const told = [], box = (one) => one.getBoundingClientRect();
-      for (const card of document.querySelectorAll("#title .mode")) {
-        if (!card.offsetParent) continue;
-        const into = box(card), line = card.querySelector("p");
-        if (!line.offsetParent || !line.textContent) told.push(`${card.textContent}: no line`);
-        for (const one of card.querySelectorAll("h2, p, .btn")) {
-          const range = document.createRange();
-          range.selectNodeContents(one);
-          const words = box(range);
-          if (words.left < into.left + 2 || words.right > into.right - 2 || words.bottom > into.bottom) told.push(`${one.textContent} sticks out`);
-          if (one.matches(".btn") && (words.right > box(one).right - 3 || words.left < box(one).left + 3)) told.push(`${one.textContent} is too wide for its button`);
-        }
-      }
-      return told;
-    }), `at ${size}`).toEqual([]);
+    expect(await cards(page), `at ${size}`).toEqual([]);
+  }
+});
+
+test("nothing sticks out of the four cards either, once there are friends", async ({ page }) => {
+  await open(page, { ...calmly, ...together(2) });
+  await expect(page.locator("#title .mode:visible")).toHaveCount(4);
+  for (const size of [...SIZES, ...NARROWEST]) {
+    await resize(page, size);
+    expect((await cards(page)).filter((one) => !one.endsWith("no line")), `at ${size}`).toEqual([]); // Small screens have no room for it.
   }
 });
 
