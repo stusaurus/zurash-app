@@ -93,6 +93,7 @@
 }
 .house[data-mode="redo"] { --sheet: 136px; }
 .house[data-mode="built"], .house[data-mode="work"] { --sheet: 212px; }
+.house[data-mode="arrived"] { --sheet: 236px; }
 .house[data-mode="choose"], .house[data-mode="compare"] { --sheet: 272px; }
 .picture { grid-area: 1 / 1 / 4 / 2; position: relative; display: grid; place-items: start; min-height: 0; overflow: hidden; background: #2b5b94; box-shadow: 0 3px 0 var(--line), 0 8px 18px #0b2f6699; }
 .canvas { position: relative; transform: var(--camera, none); transform-origin: 0 0; width: max(var(--across) + var(--safe-l), var(--tall) * .88889); aspect-ratio: 8 / 9; }
@@ -102,6 +103,10 @@
 .layer img, .life > * { position: absolute; pointer-events: none; }
 /* Evening lies on what still waits for its repair; the lights of the house are above it. */
 .gloom { background: linear-gradient(#0a1650, #101c5e 55%, #1a1646); transition: opacity .7s ease-in-out; pointer-events: none; }
+/* A room that is seen for the first time: it is dark, and then the light goes on. */
+.unlit .gloom { opacity: .97 !important; transition: opacity .24s linear; }
+.lighting .gloom { transition: opacity 1.5s cubic-bezier(.3, 0, .3, 1); }
+.unlit .life { visibility: hidden; }
 .life { pointer-events: none; }
 .light { border-radius: 50%; background: radial-gradient(closest-side, #ffe9a866, #ffb84a33 45%, #ff9a3c00); animation: glow 3.1s ease-in-out infinite alternate; }
 .light.fire { background: radial-gradient(closest-side, #ffd98a80, #ff8f3040 45%, #ff7a1c00); animation-duration: .9s; }
@@ -150,7 +155,7 @@
 .room:active { transform: translateY(3px); box-shadow: none; }
 .room.locked { background: #d3e1ee; color: #6f88a8; box-shadow: 0 3px 0 #0d2c5c; }
 .room:disabled { opacity: .5; cursor: default; }
-[data-mode="choose"] .rooms, [data-mode="work"] .rooms, [data-mode="built"] .rooms, [data-mode="compare"] .rooms { visibility: hidden; }
+[data-mode="arrived"] .rooms, [data-mode="choose"] .rooms, [data-mode="work"] .rooms, [data-mode="built"] .rooms, [data-mode="compare"] .rooms { visibility: hidden; }
 
 .spot { position: absolute; display: grid; place-items: center; width: 48px; height: 48px; margin: -24px; border-radius: 50%; border: 3px solid #fff; background: linear-gradient(#fff, #cfe9fd); box-shadow: 0 0 0 3px var(--line), 0 5px 8px #0b2f6699; color: var(--ink); animation: beckon 1.5s ease-in-out infinite; }
 .spot.ready { background: linear-gradient(#ffc65a, #f2741d); color: #fff; animation: call .9s ease-in-out infinite; box-shadow: 0 0 0 3px var(--line), 0 0 18px 8px #fff9; }
@@ -205,9 +210,9 @@
 .told .progress { margin: 7px 0 0; }
 .sheet .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
 [data-mode="work"] .sheet .btn.ice:last-child { grid-column: 1 / -1; }
-:is([data-mode="choose"], [data-mode="built"]) .sheet .buttons { grid-template-columns: auto minmax(0, 1fr); }
-:is([data-mode="choose"], [data-mode="built"]) .sheet .btn.ice { padding-inline: 18px; }
-:is([data-mode="choose"], [data-mode="built"], [data-mode="redo"]) .sheet .btn:not(.ice) { grid-column: auto; padding-inline: 6px; }
+:is([data-mode="arrived"], [data-mode="choose"], [data-mode="built"]) .sheet .buttons { grid-template-columns: auto minmax(0, 1fr); }
+:is([data-mode="arrived"], [data-mode="choose"], [data-mode="built"]) .sheet .btn.ice { padding-inline: 18px; }
+:is([data-mode="arrived"], [data-mode="choose"], [data-mode="built"], [data-mode="redo"]) .sheet .btn:not(.ice) { grid-column: auto; padding-inline: 6px; }
 :is([data-mode="built"], [data-mode="redo"]) .sheet .btn:only-child { grid-column: 1 / -1; }
 
 .icon.exterior { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.600' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11.500 12 4l9 7.500M5.500 10v10h13V10M10 20v-5.500h4V20'/%3E%3C/svg%3E"); }
@@ -249,6 +254,7 @@
   .house { --sheet: 281px; }
   .house[data-mode="choose"], .house[data-mode="compare"] { --sheet: 252px; }
   .house[data-mode="built"], .house[data-mode="work"] { --sheet: 180px; }
+  .house[data-mode="arrived"] { --sheet: 200px; }
   .house[data-mode="redo"] { --sheet: 122px; }
   .sheet { gap: 6px; margin-top: 7px; padding: 5px 10px 11px; }
   .sheet h3 { font-size: 18px; }
@@ -335,8 +341,8 @@
   .sheet > .guide, .sheet > .told, .sheet > .hint { grid-area: 1 / 1; }
   .sheet > .buttons { grid-area: 1 / 2; }
   .sheet > .progress, .sheet > .designs, .sheet > .note { grid-column: 1 / -1; }
-  [data-mode="built"] .sheet .buttons { grid-template-columns: minmax(0, 1fr); }
-  [data-mode="built"] .sheet .btn:not(.ice) { order: -1; }
+  :is([data-mode="arrived"], [data-mode="built"]) .sheet .buttons { grid-template-columns: minmax(0, 1fr); }
+  :is([data-mode="arrived"], [data-mode="built"]) .sheet .btn:not(.ice) { order: -1; }
   .sheet h3 { font-size: 27px; }
   .sheet .hint { font-size: 19px; }
   .sheet .note { font-size: 18px; }

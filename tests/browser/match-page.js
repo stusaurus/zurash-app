@@ -120,7 +120,7 @@ export async function playToTheEnd(page, level = "search") {
 export async function joins(page, id, onward) {
   await onward();
   await expect(page.locator("#joinTitle")).toHaveText(TEXT.friends.joined(TEXT.names[id]));
-  await page.locator("#joinLater").click();
+  await page.locator("#joinOn").click();
   await expect(page.locator("#joinDialog")).toBeHidden();
 }
 

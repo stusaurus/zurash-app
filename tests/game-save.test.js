@@ -326,3 +326,68 @@ test("everything erased means the gifts and the room as well, in every tab", () 
   assert.deepEqual([second.run, one.now().run], [blank(), blank()]);
   assert.equal(one.kept.has(RUN), false);
 });
+
+// ---- What has been told, and what was played last ---------------------------------------------------------
+
+test("what has been told once is known from then on, in every tab", () => {
+  const at = device();
+  const [here, there] = [openSave(at.tab()), openSave(at.tab())];
+  assert.equal(here.told("room-living"), false);
+  assert.equal(here.tell("room-living"), true, "this was the first time");
+  assert.equal(here.tell("room-living"), false);
+  assert.equal(there.tell("to-road"), true);
+  here.addWin("melon", 0);
+  for (const save of [here, at.now()]) assert.deepEqual([save.told("room-living"), save.told("to-road"), save.told("room-garden")], [true, true, false]);
+  here.reset();
+  assert.deepEqual([here.told("room-living"), at.now().told("to-road")], [false, false], "erased with all the rest");
+});
+
+test("another tab may have told it already", () => {
+  const at = device();
+  const [here, there] = [openSave(at.tab()), openSave(at.tab())];
+  there.tell("room-living");
+  assert.equal(here.tell("room-living"), false);
+  assert.equal(here.told("room-living"), true);
+});
+
+test("what was played last is remembered, and only that of this game", () => {
+  const at = device();
+  const here = openSave(at.tab());
+  assert.equal(here.last, null);
+  here.visit("road");
+  here.visit("house");
+  here.addWin("melon", 0);
+  assert.equal(at.now().last, "house");
+  const odd = device({ "zurash-game-progress-v1": JSON.stringify({ wins: ["melon-0"], practiced: true, last: "chess", told: ["room-living", "nothing", 7] }) }).now();
+  assert.deepEqual([odd.last, odd.told("room-living"), odd.told("nothing"), odd.wins.size], [null, true, false, 1]);
+});
+
+test("a record from before anything of this was written down goes on as it was", () => {
+  const old = device({ "zurash-game-progress-v1": JSON.stringify({ wins: ["melon-0", "soda-1"], practiced: true, crowned: false }) });
+  const here = old.now();
+  assert.deepEqual([[...here.wins], here.practiced, here.crowned, here.last], [["melon-0", "soda-1"], true, false, null]);
+  here.visit("match");
+  assert.deepEqual([[...old.now().wins], old.now().practiced, old.now().last], [["melon-0", "soda-1"], true, "match"]);
+});
+
+test("what was played last is what was really played later, whichever tab that was in", () => {
+  const at = device();
+  const [here, there] = [openSave(at.tab()), openSave(at.tab())];
+  here.visit("house");
+  there.visit("match");
+  here.addWin("melon", 0);
+  assert.equal(at.now().last, "match", "a win that is written down later says nothing about it");
+  here.visit("house");
+  assert.equal(at.now().last, "house");
+});
+
+test("what somebody has got before this was written down counts as told, once and before anything is played", () => {
+  const at = device({ "zurash-game-progress-v1": JSON.stringify({ wins: ["melon-0"], practiced: true, crowned: false }) });
+  const here = at.now();
+  here.begin(() => ["room-entry", "room-living"]);
+  assert.deepEqual(["room-living", "room-kitchen"].map((one) => at.now().told(one)), [true, false]);
+  here.begin(() => ["room-kitchen"]);
+  at.now().begin(() => ["room-kitchen"]);
+  assert.equal(at.now().told("room-kitchen"), false, "what comes later is news");
+  assert.deepEqual([...at.now().wins], ["melon-0"]);
+});

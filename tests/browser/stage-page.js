@@ -44,7 +44,10 @@ export function finished() {
 export const record = (state) => ({ [HOME_KEY]: JSON.stringify(state) });
 export const saved = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), HOME_KEY);
 
-export const houseShown = (page) => expect(page.locator("#house .layer")).toHaveCount(1);
+export async function houseShown(page) {
+  await expect(page.locator("#house")).toBeVisible();
+  await expect(page.locator("#house .layer")).toHaveCount(1);
+}
 export const mode = (page, name) => expect(page.locator("#house")).toHaveAttribute("data-mode", name);
 export const main = (page) => page.locator("#housePanel .btn:not(.ice)");
 /** From the house to the three designs; the house stays until all of them are there. */

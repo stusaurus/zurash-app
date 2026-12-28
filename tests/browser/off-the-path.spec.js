@@ -169,7 +169,7 @@ test("a repair that finds no room says so in the house", async ({ page }) => {
   await expect(page.locator("#housePanel .hint")).toHaveText(MATCH_WORDS.forgetful);
   await repaired(page, TASKS[0]);
   // Once is enough, and with room all of it is written down after all.
-  await expect(page.locator("#housePanel .hint")).toHaveText(HOUSE_WORDS.builtNote);
+  await expect(page.locator("#housePanel .hint")).toHaveText(HOUSE_WORDS.builtNext(TASKS[1].label));
   await makeRoom(page);
   await act(page, "onward");
   await main(page).click();

@@ -20,7 +20,7 @@ const spot = (page, id) => page.locator(`[data-spot="${id}"]`);
 test("from the title one gets to the way home and into the room, and back again", async ({ page }) => {
   await title(page, skated({ gifts: ["globe", "bell"], known: ["globe", "bell"], room: { "fire-1": "globe" } }));
   await expect(page.locator("#roadNews")).toHaveText(TEXT.title.gifts(2, 9));
-  await page.locator("#roadCard h2").click();
+  await page.locator("#roadMode").click();
   await expect(page.locator("#start")).toBeVisible();
   await expect(page.locator("body")).toHaveAttribute("data-screen", "run");
   await page.locator("#leave").click();
@@ -166,7 +166,7 @@ test("whoever leaves hears nothing more of the way, and nothing has to be woken 
       Context.prototype[name] = function () { if (window.counting) window.slept++; return was.call(this); };
     }
   });
-  await openRun(page, skated());
+  await openRun(page, skated({ gifts: ["globe"], known: ["globe"] }));
   const all = () => page.evaluate(() => window.run.sound.heard.all);
   await expect.poll(all).toBe(1);
   await page.evaluate(() => { window.counting = true; });
@@ -190,7 +190,9 @@ test("what is erased is gone on the way home and in the room, too", async ({ pag
   await page.locator("#eraseYes").click();
   await titleShown(page);
   await expect(page.locator("#roadNews")).toHaveText(TEXT.title.gifts(0, 9));
-  await page.locator("#roomButton").click();
+  await expect(page.locator("#roomButton"), "an empty room is no place to go to").toBeHidden();
+  await page.locator("#roadButton").click();
+  await page.locator('#start [data-open="room"]').click();
   await expect(page.locator("#room header p")).toHaveText(ROOM.count(0, 20));
   await expect(page.locator(".spot .thing")).toHaveCount(0);
 });

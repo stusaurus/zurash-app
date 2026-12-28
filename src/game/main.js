@@ -105,7 +105,7 @@ const way = createWay({
   $, save, calm, show, bring, openTitle, openSettings, goTo: { rivals: openRivals, friends: (which) => friends.open(which), house: () => story.open() },
 });
 const story = createStory({
-  $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, onRoom: (goOn) => friends.welcome(goOn), openTrophies,
+  $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, unseen: () => passage.rest, onRoom: (goOn, onward) => friends.welcome(goOn, onward), openTrophies,
 });
 const friends = createFriends({
   $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, openRivals, openHouse: () => story.open(), way,
@@ -160,19 +160,34 @@ function openTitle() {
   show("title");
   const kept = save.loadMatch("cpu");
   $("playButton").textContent = kept ? TEXT.title.resume : TEXT.title.play;
-  $("matchNews").textContent = TEXT.title.crystals(save.wins.size, CRYSTALS, RIVALS.length);
+  $("matchNews").textContent = TEXT.title.crystals(save.wins.size, CRYSTALS);
   const { cleared, whole, begun } = story.progress();
-  $("storyButton").textContent = begun ? TEXT.title.resume : TEXT.title.begin;
+  $("storyButton").textContent = whole ? TEXT.title.seeHouse : begun ? TEXT.title.resume : TEXT.title.begin;
   $("houseNews").textContent = whole ? TEXT.title.whole : TEXT.title.stages(cleared, STAGES);
   $("rivalsButton").hidden = !kept;
   const news = friends.news();
+  const every = news.photos === SETS.length;
   $("friendsCard").hidden = !news.any;
-  $("roadCard").classList.toggle("wide", !news.any); // Alone in its row it is as wide as the two above it.
-  $("title").querySelector(".menu").dataset.cards = news.any ? 4 : 3;
-  $("friendsButton").textContent = news.begun ? TEXT.title.resume : TEXT.title.begin;
+  $("houseCard").classList.toggle("wide", !news.any); // Above the two others, and as wide as both.
+  $("friendsButton").textContent = every ? TEXT.title.seePhotos : news.begun ? TEXT.title.resume : TEXT.title.begin;
   $("friendsNews").textContent = news.newest ? TEXT.friends.came(news.newest) : TEXT.friends.news(news.photos, SETS.length);
   const home = way.progress();
   $("roadNews").textContent = TEXT.title.gifts(home.gifts, home.all);
+  // One button is the orange one: what was played last, or, once nothing is left there to be won, the first that goes on.
+  const ways = {
+    house: { button: $("storyButton"), begun, done: whole },
+    match: { button: $("playButton"), begun: Boolean(kept) || save.wins.size > 0, done: !kept && save.wins.size === CRYSTALS },
+    friends: { button: $("friendsButton"), begun: news.begun, done: !news.any || every },
+    road: { button: $("roadButton"), begun: home.gifts > 0, done: home.done },
+  };
+  const names = Object.keys(ways);
+  const last = save.last ?? names.find((name) => ways[name].begun) ?? "house";
+  const first = [last, ...names].find((name) => !ways[name].done);
+  for (const name of names) ways[name].button.classList.toggle("ice", name !== first);
+  $("roomButton").classList.toggle("ice", Boolean(first)); // Where everything has been won, all of it is looked at there.
+  // An empty room is no place to go to. From the way home one can still look into it.
+  $("roomButton").hidden = !home.any;
+  Object.assign($("title").querySelector(".menu").dataset, { cards: news.any ? 4 : 3, room: home.any });
   $("roomButton").classList.toggle("news", home.news);
   $("roomButton").setAttribute("aria-label", home.news ? `${TEXT.room.title}（${TEXT.title.news}）` : TEXT.room.title);
   $("forgetful").hidden = save.lasting;
@@ -201,6 +216,7 @@ function enter(match, how) {
   const across = match.mode === "pair" ? SECOND : rivalById(match.rival);
   bring(arrivalOf(YOU, across), () => {
     show("match");
+    if (match.mode === "cpu") save.visit("match");
     table.open(match, how);
     pictures(moods(YOU, across));
   });
@@ -234,7 +250,7 @@ function rinkMap(layout) {
 }
 
 function openRivals() {
-  if (allBeaten(save.wins) && !save.crowned) openEnding();
+  if (allBeaten(save.wins) && !save.crowned) openEnding(TEXT.ending.rivals, openRivals);
   else bring(() => inTime(portraits), drawRivals);
 }
 function drawRivals() {
@@ -279,12 +295,18 @@ $("pairRinks").onclick = (event) => {
 // ---- Practice --------------------------------------------------------------------
 
 let practiceFor = "play";
+/** The lessons that are to come, and which of them it is. */
+let lessons = LESSONS;
 let lessonIndex = 0;
 /** The partner is only there in the last lesson. */
-const lessonReady = (index) => arrivalOf(YOU, ...(LESSONS[index].rival ? [PARTNER] : []));
+const lessonReady = (lesson) => arrivalOf(YOU, ...(lesson.rival ? [PARTNER] : []));
 function startPractice(purpose) {
-  bring(lessonReady(0), () => {
+  // The first two stages of the house have taught the same as the first two lessons. Whoever asks for the practice gets all of it.
+  const wanted = LESSONS.filter(({ rival }, index) => purpose !== "play" || rival || !story.knows(index + 1));
+  bring(lessonReady(wanted[0]), () => {
     practiceFor = purpose;
+    if (purpose === "play") save.visit("match");
+    lessons = wanted;
     show("match");
     openLesson(0);
   });
@@ -293,10 +315,11 @@ function openLesson(index) {
   lessonIndex = index;
   $("lessonNext").hidden = true;
   $("match").dataset.lesson = "open";
-  $("rinkName").textContent = TEXT.practice.count(index + 1, LESSONS.length);
-  table.startLesson(index);
+  $("rinkName").textContent = TEXT.practice.count(index + 1, lessons.length);
+  table.startLesson(LESSONS.indexOf(lessons[index]));
 }
-function onLesson({ last }) {
+function onLesson() {
+  const last = lessonIndex === lessons.length - 1;
   const first = TEXT.names[nextMatch(save.wins).rival];
   $("lessonNext").textContent = !last ? TEXT.practice.next
     : practiceFor === "play" ? TEXT.practice.begin(first) : TEXT.practice.finish;
@@ -306,7 +329,7 @@ function onLesson({ last }) {
 }
 $("lessonNext").onclick = () => {
   const next = lessonIndex + 1;
-  if (next < LESSONS.length) bring(lessonReady(next), () => openLesson(next));
+  if (next < lessons.length) bring(lessonReady(lessons[next]), () => openLesson(next));
   else endPractice();
 };
 $("skip").onclick = endPractice;
@@ -350,10 +373,10 @@ function showResult({ match, winner, fresh, draw }) {
   $("resultPrize").querySelector("b").textContent = TEXT.result.crystal(save.wins.size, CRYSTALS);
 
   /** Whoever has lost to you for the first time has something to say before it goes on. */
-  const after = (action) => () => friends.welcome(action);
-  const again = (primary) => button(
+  const after = (label, action, primary) => button(label, () => friends.welcome(action, label), primary);
+  const again = (primary) => after(
     primary && !won && !draw ? TEXT.result.revenge : TEXT.result.again,
-    after(() => (pair ? startPair(match.layout, 1 - match.starter) : startMatch(match.rival, match.layout))),
+    () => (pair ? startPair(match.layout, 1 - match.starter) : startMatch(match.rival, match.layout)),
     primary,
   );
   const next = nextMatch(save.wins);
@@ -374,12 +397,11 @@ function showResult({ match, winner, fresh, draw }) {
     again(true),
     button(TEXT.result.choose, openRivals),
   ] : won ? [
-    crowning ? button(TEXT.result.ending, openEnding, true)
+    crowning ? button(TEXT.result.ending, () => openEnding(), true)
       : save.wins.size === CRYSTALS ? again(true)
-      : button(next.rival === match.rival ? TEXT.result.nextRink : TEXT.result.next,
-        after(() => startMatch(next.rival, next.layout)), true),
+      : after(next.rival === match.rival ? TEXT.result.nextRink : TEXT.result.next, () => startMatch(next.rival, next.layout), true),
     ...(save.wins.size === CRYSTALS && !crowning ? [] : [again(false)]),
-    button(TEXT.result.choose, after(openRivals)),
+    after(TEXT.result.choose, openRivals),
   ] : [
     again(true),
     button(TEXT.result.back, () => { show("match"); table.playOn(); }),
@@ -402,22 +424,27 @@ $("resultDialog").addEventListener("close", () => {
 
 // ---- Ending --------------------------------------------------------------------------
 
-const openEnding = () => bring(() => inTime(champions), drawEnding);
-function drawEnding() {
+/** label, onward: where it goes on afterwards, if somebody was on the way to somewhere. */
+const openEnding = (label = TEXT.ending.close, onward = openTitle) => bring(() => inTime(champions), () => drawEnding(label, onward));
+function drawEnding(label, onward) {
   save.markCrowned();
   show("ending");
   $("podium").innerHTML = [YOU, ...RIVALS].map(({ color }) =>
     `<img class="p-${color}" src="./assets/game/triken-${color}-win.webp" alt="" draggable="false">`).join("");
   const { size } = save.wins;
+  const every = size === CRYSTALS;
+  $("endingTitle").textContent = every ? TEXT.ending.whole : TEXT.ending.title;
+  $("endingLead").textContent = every ? TEXT.ending.leadWhole : TEXT.ending.lead;
   $("endingCrystals").querySelector("b").textContent = TEXT.rivals.crystals(size, CRYSTALS);
-  $("endingMore").textContent = size === CRYSTALS ? TEXT.ending.all : TEXT.ending.more(CRYSTALS - size);
+  $("endingMore").textContent = every ? "" : TEXT.ending.more(CRYSTALS - size);
   sound.play("win");
   sky.cheer();
   setTimeout(() => { if (document.body.dataset.screen === "ending") sky.cheer(); }, 1300);
+  $("endingClose").textContent = label;
+  $("endingClose").onclick = () => friends.welcome(onward, label);
 }
 // The celebration is not interrupted: the last of the friends waits for its end.
-$("endingClose").onclick = () => friends.welcome(openTitle);
-$("endingRoom").onclick = () => friends.welcome(openTrophies);
+$("endingRoom").onclick = () => friends.welcome(openTrophies, TEXT.room.see);
 
 // ---- Dialogs ----------------------------------------------------------------------------
 
@@ -578,6 +605,7 @@ async function start() {
     Promise.allSettled([pictures(art(scenery("title"), "logo"), 6000), letters]),
     new Promise((resolve) => setTimeout(resolve, 6000)),
   ]);
+  save.begin(() => [...story.seen(), ...(way.progress().everything ? ["everything"] : [])]);
   openTitle();
   // The rest arrives while the title is on the screen, soonest needed first. Pictures of the page that had to wait for that:
   for (const image of document.querySelectorAll("[data-src]")) image.src = image.dataset.src;

@@ -137,8 +137,8 @@
 
 /* ---- The title -------------------------------------------------------------------------------- */
 
-/* The third way to play is a gift of the other two: a lower card below them, as wide as both. */
-.mode.wide { grid-column: 1 / -1; grid-template: "name go" auto "news go" auto / minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: 9px; padding: 5px 7px 9px; }
+/* As long as there are three ways to play, the house comes first: a lower card above the two others, as wide as both. */
+.mode.wide { --more: 1.14; grid-column: 1 / -1; grid-template: "name go" auto "news go" auto / minmax(0, 1.16fr) minmax(0, 1fr); align-items: center; column-gap: 7px; padding: 5px 7px 9px; }
 .mode.wide h2 { grid-area: name; align-self: end; }
 .mode.wide p { grid-area: news; align-self: start; }
 .mode.wide .btn { grid-area: go; margin: 0; }

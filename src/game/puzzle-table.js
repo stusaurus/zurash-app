@@ -146,7 +146,7 @@ export function createPuzzleTable({ $, sound, sky, calm, forgetful, openHowto, o
 
   // ---- What can be done now -----------------------------------------------------------
 
-  const spentWords = () => words.spent(attempt.base.stars.length);
+  const spentWords = () => words.spent(attempt.base.stars.length, attempt.stage.stars.length);
   function offerMove() {
     const { stage, state, base, prep } = attempt;
     const all = preparations(attempt);

@@ -104,7 +104,7 @@
     <div class="scene" aria-hidden="true"></div>
     <h1 class="logo"><img src="./assets/game/logo.webp" alt="ズラッシュ！" width="1080" height="353" draggable="false"></h1>
     <nav class="menu">
-      <section class="mode">
+      <section id="houseCard" class="mode wide">
         <h2 id="houseMode" data-text="title.house"></h2>
         <p id="houseNews"></p>
         <button id="storyButton" class="btn" type="button" aria-labelledby="houseMode storyButton"></button>
@@ -114,7 +114,7 @@
         <p id="matchNews"></p>
         <button id="playButton" class="btn" type="button" aria-labelledby="matchMode playButton"></button>
       </section>
-      <section id="roadCard" class="mode wide">
+      <section class="mode">
         <h2 id="roadMode" data-text="run.title"></h2>
         <p id="roadNews"></p>
         <button id="roadButton" class="btn" type="button" data-text="title.skate" aria-labelledby="roadMode roadButton"></button>
@@ -227,14 +227,14 @@
   <main id="ending" class="screen ending" hidden>
     <div id="podium" class="podium" aria-hidden="true"></div>
     <div class="scroll">
-      <h2 data-text="ending.title" tabindex="-1"></h2>
-      <p data-text="ending.lead"></p>
+      <h2 id="endingTitle" tabindex="-1"></h2>
+      <p id="endingLead"></p>
       <p id="endingCrystals" class="crystals"><img src="./assets/game/crystal.webp" alt=""><b></b></p>
       <p id="endingMore"></p>
       <p data-text="ending.thanks"></p>
       <div class="ways">
         <button id="endingRoom" class="btn ice" type="button" data-text="room.see"></button>
-        <button id="endingClose" class="btn" type="button" data-text="ending.close"></button>
+        <button id="endingClose" class="btn" type="button"></button>
       </div>
     </div>
   </main>
@@ -296,8 +296,8 @@
       <p id="joinRule" class="rule"></p>
       <p id="joinAll" class="news" data-text="friends.joinedAll"></p>
       <div class="buttons">
-        <button id="joinGo" class="btn" type="button" data-text="friends.go"></button>
-        <button id="joinLater" class="btn ice" type="button" data-text="friends.later"></button>
+        <button id="joinOn" class="btn" type="button"></button>
+        <button id="joinGo" class="btn ice" type="button" data-text="friends.go"></button>
       </div>
     </div>
   </dialog>

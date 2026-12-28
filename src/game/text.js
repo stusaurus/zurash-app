@@ -21,6 +21,16 @@ export const phrases = (words) => breakable(words
   .replace(/(ナチュラル|クリスタル|クラシック|アイス|結晶|星あかりの)(?=[ァ-ヶ一-龠])/g, "$1|")
   .replace("ひと|休み", "|ひと休み").replace("木の|実", "木の実"));
 
+/** What a repair is called, as something that can be done now, and the thing alone. */
+const CAN = [["直す", "直せる"], ["つける", "つけられる"], ["替える", "替えられる"], ["整える", "整えられる"], ["置く", "置ける"], ["選ぶ", "選べる"], ["作る", "作れる"]];
+export const able = (label) => {
+  const [plain, can] = CAN.find(([end]) => label.endsWith(end));
+  return label.replace("を", "を|").slice(0, -plain.length) + can;
+};
+const thingIn = (label) => label.split("を")[0];
+/** What opens next, without its name. */
+const placeFor = (area) => (area === "garden" ? "新しい場所" : "新しい部屋");
+
 export const TEXT = breakable({
   names: {
     melon: "オレンジ",
@@ -57,12 +67,14 @@ export const TEXT = breakable({
     house: "家づくり",
     match: "対戦",
     begin: "はじめる",
-    /** One short line on each card: what is in it, and later how far it went. */
-    stages: (n, all) => (n ? `ステージ ${n}／${all}` : `全${all}ステージ`),
+    /** One short line on each card: what one does there, and later how far it went. */
+    stages: (n, all) => (n ? `ステージ ${n}／${all}` : "氷のパズルで 家を直そう"),
     whole: "家が完成！",
-    crystals: (n, all, rivals) => (n ? `雪の結晶 ${n}／${all}` : `ライバル${rivals}人`),
+    seeHouse: "家を見る",
+    seePhotos: "写真を見る",
+    crystals: (n, all) => (n ? `雪の結晶 ${n}／${all}` : "先に星を3つ取ろう"),
     skate: "すべる",
-    gifts: (n, all) => (n ? `おみやげ ${n}／${all}` : "スケートで 家まで"),
+    gifts: (n, all) => (n ? `おみやげ ${n}／${all}` : "星を集めて 家まで"),
     news: "新しいものが あるよ",
     howto: "あそびかた",
     settings: "せってい",
@@ -122,7 +134,7 @@ export const TEXT = breakable({
 
   practice: {
     skip: "とばす",
-    count: (n, all) => `れんしゅう ${n}／${all}`,
+    count: (n, all) => (all > 1 ? `れんしゅう ${n}／${all}` : "れんしゅう"),
     slide: {
       ask: "氷の上は、|なにかに|当たるまで|止まらない。|光る星をタップ！",
       miss: "そっちじゃなくて、|星のほうへ|滑ってみよう",
@@ -169,7 +181,10 @@ export const TEXT = breakable({
     portalFull: "向こうの|ポータルが、|ふさがっているよ",
     trap: "そこで止まると、|動けなく|なっちゃうよ",
     pass: "通りすぎちゃう！ 星の上で|止まれるように|しよう",
-    spent: (stars) => `おしい！ 星が|あと${stars}つ。|「もどす」で|やりなおせるよ`,
+    /** all: how many there were at first. Nothing was close where none has been taken. */
+    spent: (stars, all) => `${stars < all ? `おしい！ 星が|あと${stars}つ。` : "星の上で|止まってみよう！"}|「もどす」で|やりなおせるよ`,
+    /** The last stage's own words call the fifty a chapter, which nobody else does. */
+    lastFocus: "三つの道具を|ぜんぶ使って、|星を|取りきろう！",
     placeAt: (row, column) => `上から${row}、左から${column}に氷を置く`,
     warpTo: "もう一つのポータルへワープする",
     told: { wall: "壁をずらした。", glove: "壁を2マス動かした。", ice: "氷を置いた。", warp: "ワープした。" },
@@ -222,8 +237,13 @@ export const TEXT = breakable({
       title: "クリア！",
       star: "星を1つ|手に入れた！",
       had: "この星は、|もう持っているよ",
-      ready: (what) => `「${what}」が|できるようになった！`,
-      until: (n) => `ステージ${n}を|クリアすると、|つぎの場所を|直せるよ`,
+      last: (all) => `全${all}ステージ|クリア！`,
+      /** What the house can do now, or after n more: see able(). */
+      ready: (what) => `${what}よ！`,
+      until: (n, what) => `${n > 1 ? `あと${n}ステージで、` : "つぎを|クリアすると、"}|${what}よ`,
+      room: (area) => `${placeFor(area)}が|ひらいた！`,
+      roomUntil: (n, area) => `${n > 1 ? `あと${n}ステージで、` : "つぎを|クリアすると、"}|${placeFor(area)}が|ひらくよ`,
+      see: "見にいく",
       repair: "家を直す",
       next: "つぎのステージへ",
       again: "もう1回",
@@ -300,7 +320,6 @@ export const TEXT = breakable({
     joined: (name) => `${name}が、|なかまになった！`,
     joinedAll: "4人そろったから、|みんなでも|滑れるよ！",
     go: "いっしょに|滑る",
-    later: "あとで",
 
     clear: {
       next: "つぎの面へ",
@@ -448,9 +467,16 @@ export const TEXT = breakable({
     hello: "この家、|いっしょに|直してくれる？",
     helloHow: "ステージを|クリアすると、|星が1つもらえるよ。",
     next: "つぎは、ここ",
-    opened: (name) => `「${name}」が|ひらいた！`,
-    hidden: "つぎの部屋を|見つけよう",
-    hiddenUntil: (n) => `ステージ${n}を|クリアすると、|新しい部屋が|ひらくよ`,
+    opened: (name) => (name === "庭" ? "庭に|出られるよ！" : `${name}が|ひらいた！`),
+    /** What one sees there at first. */
+    arrived: {
+      living: "床が|ぼろぼろだね。|みんなで|くつろげる|部屋にしよう！",
+      kitchen: "古い|台所だね。|おいしい|ごはんを|作れるように|しよう！",
+      bedroom: "さむそうな|寝室だね。|ぐっすり|眠れる|部屋にしよう！",
+      garden: "雪で|うまっているね。|みんなで|遊べる|庭にしよう！",
+    },
+    hidden: (area) => `つぎの|${area === "garden" ? "場所" : "部屋"}を|見つけよう`,
+    hiddenUntil: (n, area) => `ステージ${n}を|クリアすると、|${placeFor(area)}が|ひらくよ`,
     until: (n) => `ステージ${n}を|クリアすると、|直せるよ`,
     ready: "星が集まった！ さあ、|直そう",
     need: (have, all) => `集めた星 ${have}／${all}`,
@@ -471,7 +497,8 @@ export const TEXT = breakable({
     auto: "おまかせ",
     building: "トントン、|直しているよ…",
     built: "できた！",
-    builtNote: "すてきになったね。|つぎも|いっしょに直そう",
+    builtNext: (label) => `すてきになったね。|つぎは、|${thingIn(label)}だよ`,
+    builtWhole: (name) => `これで、|${name}は|ぜんぶ直ったね！`,
     look: "家を見る",
     touch: { lamp: "灯り", fire: "だんろ", stove: "コンロ" },
     roomBuilt: (name) => `${name}が完成！`,
@@ -480,6 +507,8 @@ export const TEXT = breakable({
     slide: "絵を|なぞると、|前と見くらべられるよ",
     slider: "前と今の境目",
     onward: "つぎへ",
+    /** Beside a new friend: what goes on otherwise. */
+    goOn: "家づくりを|つづける",
     redoHow: "変えたい所を|えらんでね。|星は|いらないよ",
     redoAt: (what) => `${what}の、もようを変える`,
     redoEnd: "おわる",
@@ -491,6 +520,7 @@ export const TEXT = breakable({
       lead: "50のステージと|15か所の修理を、|ぜんぶ|やりとげたよ！",
       thanks: "あそんでくれて、|ありがとう！",
       look: "家をながめる",
+      see: "完成した|家を見る",
     },
   },
 
@@ -514,11 +544,13 @@ export const TEXT = breakable({
 
   ending: {
     title: "氷原の王者になった！",
+    whole: "雪の結晶が、|ぜんぶ|そろった！",
     lead: "4人のライバル、ぜんいんに勝ったよ。",
+    leadWhole: "3つの氷原の、|どこでも負けない|王者だよ。",
     more: (left) => `雪の結晶は、あと${left}こ。|のこりの氷原にも|いってみよう！`,
-    all: "雪の結晶も、ぜんぶ集まった！ すごい！",
     thanks: "あそんでくれて、ありがとう！",
     close: "タイトルへ",
+    rivals: "ライバルへ",
   },
 
   menu: {

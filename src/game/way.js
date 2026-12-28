@@ -2,7 +2,7 @@
 // only when it is wanted, or once the title and what is nearer has arrived. What is won there, and what the other ways
 // to play bring into the room, is known here from the beginning.
 import { GIFTS } from "../run/gifts.js";
-import { owned, photosWith, unseen, waiting } from "../run/room.js";
+import { THINGS, owned, photosWith, unseen, waiting } from "../run/room.js";
 import { TASKS, homeComplete } from "../puzzle/house.js";
 import { clearedIn } from "./circle.js";
 import { PER_SET, SETS } from "./company.js";
@@ -32,6 +32,9 @@ async function parts() {
   }
   return import("../run/run.js");
 }
+
+/** What is won on the road itself: its gifts, and the trophies for a distance. */
+const FROM_ROAD = THINGS.filter(({ road, far }) => road !== undefined || far);
 
 /** goTo: { rivals, friends, house }: opens these; friends may be told whose photo it is about. */
 export function createWay({ $, save, calm, show, bring, openTitle, openSettings, goTo }) {
@@ -64,7 +67,7 @@ export function createWay({ $, save, calm, show, bring, openTitle, openSettings,
     const { PICTURES, createRun } = await code();
     if (!(await pictures([...PICTURES.way, ...(room ? [...PICTURES.room, ...photosWith(owned(facts()))] : [])], LONG))) throw Error("pictures are missing");
     return (run ??= await createRun({
-      host: $("run"), save, facts, calm, leave: openTitle,
+      host: $("run"), save, facts, calm, leave: openTitle, begun: () => save.visit("road"),
       covered: () => document.querySelector("dialog[open]") !== null,
       pause: () => { if (!dialog.open) dialog.showModal(); },
       go: (place, thing) => goTo[place](thing.photo),
@@ -104,10 +107,16 @@ export function createWay({ $, save, calm, show, bring, openTitle, openSettings,
         if (facts().photos.length) await pictures(photosWith(owned(facts())));
       } catch { /* It is asked for again when it is needed. */ }
     },
-    /** For the title: how many gifts there are, and whether something in the room is new. */
+    /**
+     * For the title. gifts, all: how many there are. done: whether nothing on the road is left to be won.
+     * any, everything: how much there is for the room. news: whether something in it is new.
+     */
     progress() {
       const record = save.refreshRun(), has = owned(facts());
-      return { gifts: record.gifts.size, all: GIFTS.flat().length, news: waiting(record, has).length + unseen(record, has).length > 0 };
+      return {
+        gifts: record.gifts.size, all: GIFTS.flat().length, done: FROM_ROAD.every(({ id }) => has.has(id)),
+        any: has.size > 0, everything: has.size === THINGS.length, news: waiting(record, has).length + unseen(record, has).length > 0,
+      };
     },
     /** Whether this photo hangs in the room already. */
     hangs: (set) => Object.values(save.run.room).includes(`photo-${set}`),

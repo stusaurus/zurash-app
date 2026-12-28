@@ -79,6 +79,7 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
     set = which;
     const { id, moves, chapter: { focus } } = stage;
     show("puzzle");
+    save.visit("friends");
     // Where a friend is new, the hand leads the way, and says what is special about this one.
     const clue = phrases(focus);
     puzzle.open({
@@ -287,13 +288,16 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
 
   // ---- A new friend -----------------------------------------------------------------------------
 
-  /** Goes on with whatever was asked for, but says first who has just become a friend. */
-  function welcome(goOn) {
+  /**
+   * Goes on with whatever was asked for, but says first who has just become a friend. onward: what the button said
+   * that asked for it. The large one of the panel says the same: going with the friend is an offer, not the way.
+   */
+  function welcome(goOn, onward) {
     const color = there().find((one) => !known.has(one));
     if (!color) return goOn();
     known.add(color);
     const dialog = $("joinDialog");
-    const everybody = there().length === COLORS.length;
+    const everybody = there().length === COLORS.length && there().every((one) => known.has(one)); // Said once, with the last of them.
     dialog.dataset.color = color;
     dialog.querySelector(".pose img").src = `./assets/game/triken-${color}-win.webp`;
     $("joinTitle").textContent = words.joined(nameOf(color));
@@ -301,11 +305,12 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
     $("joinRule").innerHTML = `<span class="sign">${sign(color)}</span><span>${words.rules[color]}</span>`;
     $("joinAll").hidden = !everybody;
     $("joinGo").onclick = () => open(color);
-    $("joinLater").onclick = () => dialog.close();
+    $("joinOn").textContent = onward;
+    $("joinOn").onclick = () => dialog.close();
     // A browser may close it by itself. Whatever closed it, it goes on from there, unless the friends are next.
-    dialog.onclose = () => { if (document.body.dataset.screen !== "friends") welcome(goOn); };
+    dialog.onclose = () => { if (document.body.dataset.screen !== "friends") welcome(goOn, onward); };
     dialog.showModal();
-    $("joinGo").focus({ preventScroll: true });
+    $("joinOn").focus({ preventScroll: true });
     sound.play("built");
     warm(color);
   }

@@ -64,7 +64,7 @@ test("a rival who has lost to you for the first time says so, and you go on with
   await expect(page.locator("#joinWords")).toHaveText(WORDS.said(WORDS.hello.orange));
   await expect(page.locator("#joinRule")).toContainText(WORDS.rules.orange);
   await expect(page.locator("#joinAll")).toBeHidden();
-  await page.locator("#joinLater").click();
+  await page.locator("#joinOn").click();
   await expect(joining(page)).toBeHidden();
   await expect(page.locator("#rivals")).toBeVisible();
   await page.locator("#rivalsBack").click();
@@ -118,11 +118,12 @@ test("a finished room brings the friend it belongs to", async ({ page }) => {
   await mode(page, "compare");
   await houseMain(page).click();
   await expect(page.locator("#joinTitle")).toHaveText(WORDS.joined(nameOf("orange")));
-  await page.locator("#joinLater").click();
-  // The house goes on where it would have gone on, and that friend is announced just once.
-  await mode(page, "home");
+  await page.locator("#joinOn").click();
+  // The house goes on where it would have gone on, with the room that has opened, and that friend is announced just once.
+  await mode(page, "arrived");
   await expect(joining(page)).toBeHidden();
-  await expect(page.locator("#house .tabs, #house .rooms").first()).toBeVisible();
+  await page.locator('#housePanel [data-act="home"]').click();
+  await expect(page.locator("#house .rooms")).toBeVisible();
   await page.locator("#houseBack").click();
   await expect(page.locator("#friendsNews")).toHaveText(WORDS.came(nameOf("orange")));
 });
@@ -886,7 +887,7 @@ test("calm motion shows friends without anything moving on its own", async ({ pa
 const CELL = 44;
 const ADVICE = [
   ...Object.values(WORDS.rules), ...["orange", "blue", "purple", "black"].map((color) => WORDS.star(nameOf(color))),
-  WORDS.together(3), WORDS.together(5), TEXT.stage.spent(5), TEXT.stage.pass, TEXT.stage.show.push, TEXT.stage.show.back(8),
+  WORDS.together(3), WORDS.together(5), TEXT.stage.spent(5, 6), TEXT.stage.spent(5, 5), TEXT.stage.pass, TEXT.stage.show.push, TEXT.stage.show.back(8),
   ...library.stages.flatMap(({ stars, moves, chapter }) =>
     [phrases(chapter.focus), `${TEXT.stage.goal(moves, stars.length)}\n${phrases(chapter.focus)}`]),
 ];

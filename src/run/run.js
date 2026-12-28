@@ -29,8 +29,9 @@ const starsIn = ROADS.map((_, nth) => roadOf(nth).stars.length);
 /**
  * host: the screen it fills. facts: what has been won in all of the game (way.js). covered: whether a panel lies over it.
  * pause: opens the panel that makes it wait. leave: back to the title. go: leads to where something else is won.
+ * begun: hears that somebody has set off.
  */
-export async function createRun({ host, save, facts, calm, covered, pause, leave, go: goTo }) {
+export async function createRun({ host, save, facts, calm, covered, pause, leave, begun, go: goTo }) {
   const root = await layOut(host), $ = (id) => root.getElementById(id), view = root.querySelector(".run");
   /** Whether this screen is the one that is shown. */
   let awake = false;
@@ -545,6 +546,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     room.close();
   }
   function start(which = road) {
+    begun();
     set(which);
     if (!far && road !== save.run.road) change(() => ({ road }));
     putAway();

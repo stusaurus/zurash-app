@@ -3,7 +3,7 @@
 // same record. A device that refuses storage still plays; it only forgets on closing.
 // Several tabs may be open: whatever is written is first joined to what another one has
 // written meanwhile, and what one of them erases is gone in all of them.
-import { HOME_KEY, loadHome, newHome, validateHome } from "../puzzle/house.js";
+import { HOME_KEY, HOUSE_EXPANSIONS, loadHome, newHome, validateHome } from "../puzzle/house.js";
 import { joined, understood, written } from "../run/record.js";
 import { EVERY_ID } from "./circle.js";
 import { SETS } from "./company.js";
@@ -24,6 +24,11 @@ const SPOILT = `${HOME_KEY}:unreadable`;
 const KNOWN_WINS = new Set(
   RIVALS.flatMap((rival) => RINKS.map(({ layout }) => winKey(rival.id, layout))),
 );
+
+/** The ways to play, of which the title offers first the one that was played last. */
+const MODES = ["house", "match", "friends", "road"];
+/** What is shown or offered a single time: each room that has opened, the way home, and that nothing is missing any more. */
+const ONCE = [...HOUSE_EXPANSIONS.map(({ area }) => `room-${area}`), "to-road", "everything"];
 
 export function browserStorage() {
   try {
@@ -86,9 +91,13 @@ export function openSave(storage = browserStorage()) {
       wins: new Set(wins.filter((win) => KNOWN_WINS.has(win))),
       practiced: data?.practiced === true,
       crowned: data?.crowned === true,
+      told: new Set((Array.isArray(data?.told) ? data.told : []).filter((one) => ONCE.includes(one))),
+      last: MODES.includes(data?.last) ? data.last : null,
     };
   }
   let progress = readProgress();
+  /** What was played last was played here, and has not been written down yet. */
+  let latest = false;
   function changeProgress(change) {
     if (heed()) return;
     change(progress);
@@ -98,9 +107,11 @@ export function openSave(storage = browserStorage()) {
         wins: new Set([...progress.wins, ...theirs.wins]),
         practiced: progress.practiced || theirs.practiced,
         crowned: progress.crowned || theirs.crowned,
+        told: new Set([...progress.told, ...theirs.told]),
+        last: latest ? progress.last : theirs.last ?? progress.last,
       };
-      return JSON.stringify({ ...progress, wins: [...progress.wins].sort() });
-    });
+      return JSON.stringify({ ...progress, wins: [...progress.wins].sort(), told: [...progress.told].sort() });
+    }, () => { latest = false; });
   }
 
   /** The stages cleared together with friends, and those who have said hello: each friend, and then everybody. */
@@ -236,6 +247,7 @@ export function openSave(storage = browserStorage()) {
     for (const name of [...Object.values(MATCHES), PROGRESS, FRIENDS, RUN, HOME_KEY, SPOILT]) owed.delete(name);
     changes = [];
     progress = readProgress();
+    latest = false;
     friends = readFriends();
     run = understood(read(RUN));
     runKnown = lying(RUN);
@@ -275,6 +287,31 @@ export function openSave(storage = browserStorage()) {
     },
     markPracticed() { changeProgress((next) => { next.practiced = true; }); },
     markCrowned() { changeProgress((next) => { next.crowned = true; }); },
+    /** Whether this has been told, shown or offered already, here or in another tab. */
+    told: (what) => progress.told.has(what) || readProgress().told.has(what),
+    /**
+     * To be called before anything is played: where it was not yet written down what has been told, whatever
+     * somebody has got already counts as told. already: () => a list of it.
+     */
+    begin(already) {
+      if (Array.isArray(read(PROGRESS)?.told)) return;
+      changeProgress(({ told }) => { for (const one of already()) told.add(one); });
+    },
+    /** Returns true when nobody has been told this before. */
+    tell(what) {
+      const fresh = !progress.told.has(what) && !readProgress().told.has(what);
+      if (!progress.told.has(what)) changeProgress(({ told }) => { told.add(what); });
+      return fresh;
+    },
+    /** Which way to play was the last one, or null. */
+    get last() { return progress.last; },
+    visit(mode) {
+      if (progress.last === mode && readProgress().last === mode) return;
+      changeProgress((next) => {
+        next.last = mode;
+        latest = true;
+      });
+    },
     /** {cleared, met}: ids of stages, and colours. */
     get friends() { return friends; },
     /** Returns true when this stage had not been cleared before. */

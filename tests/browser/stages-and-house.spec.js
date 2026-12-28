@@ -2,7 +2,7 @@
 // docs/design/2026-12-24-stages-and-house.md. What a stage allows and what the house
 // costs is asked of the certified modules in src/puzzle, never of the game itself.
 import { friendsThere } from "../../src/game/circle.js";
-import { TEXT, phrases } from "../../src/game/text.js";
+import { TEXT, able, phrases } from "../../src/game/text.js";
 import { createAttempt, glide, preparations, slides } from "../../src/game/puzzle.js";
 import { RIVALS, rivalOf } from "../../src/game/rivals.js";
 import { STAGES, turnedAction } from "../../src/game/stages.js";
@@ -102,14 +102,14 @@ for (const [from, to] of TENS)
       } else if (at.dialog === "toolDialog") await onward("#toolDialog .btn");
       else if (at.dialog === "joinDialog") {
         joined.push(await page.locator("#joinTitle").textContent());
-        await onward("#joinLater");
+        await onward("#joinOn");
       } else if (at.screen === "house") {
         if (at.mode === "work") {
           await repaired(page);
           continue;
         }
         if (at.mode === "choose") await page.locator(`[data-style="${style++ % 3}"]`).click();
-        if (/home|built/.test(at.mode) && solved.length === to - from + 1 && await main(page).getAttribute("data-act") === "play") break;
+        if (/home|arrived|built/.test(at.mode) && solved.length === to - from + 1 && await main(page).getAttribute("data-act") === "play") break;
         await onward("#housePanel .btn:not(.ice)");
       } else {
         const number = Number(at.stage.match(/\d+/)[0]);
@@ -342,14 +342,14 @@ test("only the fewest slides clear a stage, and its star is given once", async (
     await settled(page);
   }
   const missing = stage.stars.length - await page.locator("#goal .stars .won").count();
-  await expect(words).toHaveText(STAGE_WORDS.spent(missing));
+  await expect(words).toHaveText(STAGE_WORDS.spent(missing, stage.stars.length));
   await expect(page.locator("#puzzleUndo")).toHaveClass(/called/);
   await expect(page.locator("#puzzleBoard .stop")).toHaveCount(0);
   await expect(page.locator("#puzzleBoard .piece")).toHaveAttribute("data-pose", "lose");
   // Whatever is tried now, there is just one way on.
   for (const key of ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"]) {
     await page.keyboard.press(key);
-    await expect(words).toHaveText(STAGE_WORDS.spent(missing));
+    await expect(words).toHaveText(STAGE_WORDS.spent(missing, stage.stars.length));
   }
   expect(clears(await saved(page))).toBe(2);
   await page.locator("#restartStage").click();
@@ -450,6 +450,12 @@ test("all fifteen repairs show their three designs, can be left, and are paid fo
   for (const [index, task] of TASKS.entries()) {
     const scene = sceneOf(task);
     const stars = String(balance(state.progress));
+    if (index && task.slot === 0) {
+      // A room that has just opened is seen as a whole first.
+      await mode(page, "arrived");
+      await expect(page.locator("#housePanel h3")).toHaveText(HOUSE_WORDS.opened(HOUSE_WORDS.names[scene]));
+      await act(page, "home");
+    }
     await mode(page, "home");
     await expect(page.locator("#houseTitle")).toHaveText(HOUSE_WORDS.names[scene]);
     await expect(page.locator("#housePanel h3")).toHaveText(phrases(task.label));
@@ -671,7 +677,7 @@ for (const size of EVERY_SIZE) {
       const [first] = document.querySelector("#clearButtons").children;
       while (document.querySelector("#clearButtons").children.length < 3) first.after(first.cloneNode(true));
     }, [
-      TASKS.map(({ label }) => STAGE_WORDS.clear.ready(label)).reduce((a, b) => (b.length > a.length ? b : a)),
+      TASKS.flatMap(({ label }) => [STAGE_WORDS.clear.ready(able(label)), STAGE_WORDS.clear.until(5, able(label))]).reduce((a, b) => (b.length > a.length ? b : a)),
       Object.entries(STAGE).map(([number, { stage }]) => `${STAGE_WORDS.name(number)}　${stage.chapter.title}`).reduce((a, b) => (b.length > a.length ? b : a)),
     ]);
     await fits(page, "the longest words for a cleared stage");
@@ -682,6 +688,7 @@ for (const size of EVERY_SIZE) {
     await visit(page, null);
     await resize(page, size);
     await fits(page, "the first visit");
+    const seen = [];
     for (const [cleared, repairs, what] of [[3, 0, "a repair to do"], [13, 4, "stars enough, stages missing"], [9, 3, "a room to discover"], [44, 12, "every room open"]]) {
       await page.evaluate(([key, state]) => localStorage.setItem(key, state), [HOME_KEY, JSON.stringify(played(cleared, { repairs }))]);
       await page.locator("#houseBack").click();
@@ -689,6 +696,23 @@ for (const size of EVERY_SIZE) {
       await page.locator("#storyButton").click();
       await houseShown(page);
       await fits(page, what);
+      // A room that is new here is seen as a whole first.
+      if (await page.locator('#house[data-mode="arrived"]').count()) {
+        seen.push(await page.locator("#houseTitle").textContent());
+        await act(page, "home");
+        await mode(page, "home");
+        await fits(page, `${what}, after a look at the new room`);
+      }
+    }
+    expect(seen).toEqual(["living", "garden"].map((name) => HOUSE_WORDS.names[name]));
+    // The two others, with their own words.
+    for (const [cleared, repairs] of [[23, 7], [33, 10]]) {
+      await page.evaluate(([key, state]) => localStorage.setItem(key, state), [HOME_KEY, JSON.stringify(played(cleared, { repairs }))]);
+      await page.locator("#houseBack").click();
+      await page.locator("#storyButton").click();
+      await mode(page, "arrived");
+      await houseShown(page);
+      await fits(page, `a new room after ${cleared} stages`);
     }
     // Choosing, with the longest names, and changing what is done, room by room.
     await page.evaluate(([key, state]) => localStorage.setItem(key, state), [HOME_KEY, JSON.stringify(finished())]);
@@ -1309,7 +1333,7 @@ test("the house can be used with the keyboard alone", async ({ page, browserName
   await expect(page.locator(".divider")).toHaveAttribute("aria-valuenow", "60");
   await page.keyboard.press("Escape");
   // The finished room brings a friend, who is heard before it goes on.
-  await expect(page.locator("#joinGo")).toBeFocused();
+  await expect(page.locator("#joinOn")).toBeFocused();
   await page.keyboard.press("Escape");
   await mode(page, "home");
   await expect(page.locator("#joinDialog")).toBeHidden();
@@ -1562,7 +1586,7 @@ test("erasing asks first and then takes the house, the stages and the crystals",
   await titleShown(page);
   await expect(page.locator("#houseNews")).toHaveText(TEXT.title.stages(0, STAGES));
   await expect(page.locator("#storyButton")).toHaveText(TEXT.title.begin);
-  await expect(page.locator("#matchNews")).toHaveText(TEXT.title.crystals(0, 12, 4));
+  await expect(page.locator("#matchNews")).toHaveText(TEXT.title.crystals(0, 12));
   expect(await saved(page)).toEqual(newHome());
   await page.reload();
   await titleShown(page);
