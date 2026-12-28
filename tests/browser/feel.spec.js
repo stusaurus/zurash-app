@@ -185,8 +185,8 @@ test("a tool, or a hint, that is asked for during a slide comes right after it",
   await page.locator("#puzzleUndo").click();
   await onStageNow(page);
   expect(await during("#hintButton")).toBe("true");
-  // The hand shows the way on, or back where there is none.
-  await expect(page.locator("#puzzleBoard .hand:not([hidden]), #puzzleUndo.called")).toHaveCount(1);
+  // The next star is shown, or the way back where there is none.
+  await expect(page.locator("#puzzleBoard .aim:not([hidden]), #puzzleUndo.called")).toHaveCount(1);
 });
 
 // ---- 2. Swipes --------------------------------------------------------------------------------------------

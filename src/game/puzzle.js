@@ -127,3 +127,41 @@ export function advice(attempt) {
   }
   return { back: attempt.log.length, action: null };
 }
+
+/** What an action needs before the slide: the same wall, the same tool, or nothing. */
+const alike = (a, b) => a.type === b.type && a.from === b.from;
+
+/**
+ * What can be said of a turn without giving its answer away, or {lost: true} if the stage cannot be cleared from
+ * here any more. "goal" is the star that is taken next: {star, who, dir}, by whom and sliding which way. "second" is
+ * either {use, from}, what this turn needs before the slide and which wall, or {avoid}, a slide that would lose the
+ * stage, where nothing can be moved; null if only the answer would be left. Neither says whether what has been
+ * moved already is right: that would be found out by moving everything there is.
+ */
+export function clues(attempt) {
+  const { stage, open, prep, base, rules: { successors, solved, way } } = attempt;
+  const { back, action } = advice(attempt);
+  if (!action || back > (prep ? 1 : 0)) return { lost: true, goal: null, second: null };
+
+  let goal = null;
+  for (let state = base, next = action, left = movesLeft(attempt); !goal; next = way(stage, state, --left)[0]) {
+    const found = successors(stage, state).find(({ action: { prep, dir } }) => dir === next.dir && same(prep, next.prep));
+    // Only the friends' rules tell the steps: alone nobody else could take a star.
+    const steps = found.steps ?? [{ who: 0, dir: next.dir, star: found.state.stars.length < state.stars.length ? found.state.position : null }];
+    const taken = steps.find(({ star }) => star !== null);
+    if (taken) goal = { star: taken.star, who: taken.who, dir: taken.dir };
+    state = found.state;
+  }
+
+  let second = null;
+  if (open.some(({ action: { prep } }) => prep.type !== "none")) {
+    if (open.filter((one) => alike(one.action.prep, action.prep)).length > 1)
+      second = { use: action.prep.type, from: action.prep.from ?? null };
+  } else if (open.length > 2) {
+    const wrong = open.filter(({ state }) => !solved(state) && !way(stage, state, movesLeft(attempt) - 1));
+    // Best the one that looks good, because it takes a star.
+    const tempting = wrong.find(({ state }) => state.stars.length < base.stars.length) ?? wrong[0];
+    if (tempting) second = { avoid: tempting.action.dir };
+  }
+  return { lost: false, goal, second };
+}

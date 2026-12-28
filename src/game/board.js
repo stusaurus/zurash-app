@@ -54,6 +54,7 @@ export function createBoard(root, { calm, sound, on }) {
       <div class="marks"></div>
       <div class="things"></div>
       <canvas class="spray" aria-hidden="true"></canvas>
+      <div class="aim" hidden><i></i></div>
       <div class="hand" hidden><img src="${HAND}" alt="" draggable="false"></div>
     </div>`;
   let { columns, rows } = MATCH_RINK;
@@ -75,6 +76,7 @@ export function createBoard(root, { calm, sound, on }) {
   const marks = root.querySelector(".marks");
   const things = root.querySelector(".things");
   const hand = root.querySelector(".hand");
+  const aimed = root.querySelector(".aim");
   field.setAttribute("aria-label", TEXT.match.board);
   const spray = createSnow(root.querySelector(".spray"), { columns, calm });
 
@@ -1156,6 +1158,16 @@ export function createBoard(root, { calm, sound, on }) {
     hand.dataset.dir = dir ?? "";
   }
 
+  /** Marks what a hint speaks of: a star with the side from which it is reached, and a wall. Without the hand, nobody is told what to do. */
+  function aim({ star = null, dir = null, wall = null } = {}) {
+    aimed.hidden = star === null;
+    for (const one of walls) one.classList.toggle("called", Number(one.dataset.cell) === wall);
+    if (star === null) return;
+    aimed.dataset.cell = star;
+    aimed.dataset.dir = dir;
+    aimed.style.transform = place(star);
+  }
+
   /** The finger that is down now does nothing more, and what was asked for last is forgotten. */
   function drop() {
     fingers.forget();
@@ -1164,7 +1176,7 @@ export function createBoard(root, { calm, sound, on }) {
   }
 
   return {
-    mount, sync, propose, listen, steer, pick, arm, cellAt, pose, shift, slide, play, putIce, leap, restore, takeStar, cheer, shine, enter, point, drop,
+    mount, sync, propose, listen, steer, pick, arm, cellAt, pose, shift, slide, play, putIce, leap, restore, takeStar, cheer, shine, enter, point, aim, drop,
     /** For what is beside the rink: does it now, or right after the movement under way. */
     ask: (act) => (offer ? act() : remember(act, { beside: true })),
     get picked() { return picked; },

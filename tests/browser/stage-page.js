@@ -169,18 +169,44 @@ export function player(page, hasTouch) {
   async function solve(number) {
     for (const action of SOLUTIONS[number]) await play(action, STAGE[number].stage.board);
   }
+  const cleared = async () => await page.locator("#clearDialog[open], #togetherDialog[open]").count() > 0;
+  /** Slides on without thinking until no move is left, and takes that back again; or clears the stage by luck. */
+  async function tryOut() {
+    let slides = 0;
+    const stop = page.locator("#puzzleBoard .stop").first();
+    for (; await stop.count(); slides++) {
+      await tap(Number(await stop.getAttribute("data-cell")));
+      await settled(page);
+      if (await cleared()) return;
+    }
+    for (; slides > 0; slides--) {
+      await hit("#puzzleUndo");
+      await settled(page);
+    }
+  }
+  /** Asks for hint after hint until the hand shows the answer, which opens only after a try. */
+  async function ask() {
+    const words = page.locator("#puzzlePrompt");
+    for (let press = 0; press < 8 && !(await cleared()) && !(await page.locator("#puzzleBoard .hand").isVisible()); press++) {
+      const before = await words.textContent();
+      await hit("#hintButton");
+      await expect(words).not.toHaveText(before);
+      if (await words.textContent() === TEXT.stage.clue.closed) await tryOut();
+    }
+  }
   /** Goes where the hand points until the stage is cleared, and asks for it when it is gone. */
   async function follow() {
     for (let step = 0; step < 40; step++) {
       await settled(page);
       // The panel of the stage before may still be dissolving.
-      if (await page.locator("#clearDialog[open], #togetherDialog[open]").count()) return;
+      if (await cleared()) return;
       const pointing = page.locator("#puzzleBoard .hand");
-      if (!(await pointing.isVisible())) await hit("#hintButton");
+      if (!(await pointing.isVisible())) await ask();
+      if (await cleared()) return;
       await expect(pointing).toBeVisible();
       await tap(Number(await pointing.getAttribute("data-cell")));
     }
     throw Error("the hand never led to the last star");
   }
-  return { press, rink, middle, tap, hit, tool, play, solve, follow };
+  return { press, rink, middle, tap, hit, tool, play, solve, tryOut, ask, follow };
 }

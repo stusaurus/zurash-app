@@ -368,12 +368,16 @@ test("only the fewest slides clear a stage, and its star is given once", async (
 
 // ---- 5. Hints -----------------------------------------------------------------------------------------------
 
-/** Solves stages by pressing nothing but the hint, what the hand points at, and "undo" as often as told. */
-async function followHints({ list, wander, wrongMoves }) {
+/**
+ * Solves stages by pressing nothing but the hint, what the hand points at, and "undo" as often as told; and, as the
+ * answer opens only after a try, by sliding on without thinking until no move is left.
+ */
+async function followHints({ list, wander, wrongMoves, closed }) {
   const { $, all, settled, cleared, enter } = window.probe;
   let seed = 20261224;
   const dice = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };
   const counts = [];
+  let tries = 0;
   for (const number of list) {
     await enter(number);
     if (wander)
@@ -395,7 +399,8 @@ async function followHints({ list, wander, wrongMoves }) {
     for (let step = 0; !cleared(); step++) {
       if (step > 60) throw Error(`stage ${number}: the hints lead nowhere`);
       const hand = $("#puzzleBoard .hand");
-      if (hand.hidden) {
+      for (let press = 0; hand.hidden && !cleared(); press++) {
+        if (press > 9) throw Error(`stage ${number}: no hand after ten hints, but "${$("#puzzlePrompt").textContent}"`);
         $("#hintButton").click();
         const told = $("#puzzlePrompt").textContent;
         const times = [...Array(12).keys()].find((n) => told === wrongMoves[n]);
@@ -403,11 +408,19 @@ async function followHints({ list, wander, wrongMoves }) {
           if (!$("#puzzleUndo").classList.contains("called")) throw Error(`stage ${number}: "undo" does not stand out`);
           back += times;
           for (let i = 0; i < times; i++) $("#puzzleUndo").click();
-          if (hand.hidden) $("#hintButton").click();
-          if (all("#puzzlePrompt").some((line) => wrongMoves.includes(line.textContent))) throw Error(`stage ${number}: ${times} times back were not enough`);
+          if (wrongMoves.includes($("#puzzlePrompt").textContent)) throw Error(`stage ${number}: ${times} times back were not enough`);
+        } else if (told === closed) {
+          tries++;
+          let slides = 0;
+          for (let stops; (stops = all("#puzzleBoard .stop")).length && !cleared(); slides++) {
+            stops[dice(stops.length)].click();
+            await settled();
+          }
+          if (!cleared() && $("#goal .stars i:not(.won)")) while (slides--) $("#puzzleUndo").click();
+          else await window.probe.until("the panel", cleared);
         }
-        if (hand.hidden) throw Error(`stage ${number}: no hand after a hint, but "${told}"`);
       }
+      if (cleared()) break;
       // What the hand points at has to be something that can be pressed.
       const cell = hand.dataset.cell;
       const target = $(`#puzzleBoard :is(.shift, .place, .leap)[data-cell="${cell}"]`) ?? $(`#puzzleBoard .stop[data-cell="${cell}"]`) ?? $(`#puzzleBoard .wall.movable[data-cell="${cell}"]`);
@@ -419,18 +432,19 @@ async function followHints({ list, wander, wrongMoves }) {
     }
     counts.push(back);
   }
-  return counts;
+  return { counts, tries };
 }
 for (const wander of [false, true])
   for (const half of [[1, 25], [26, 50]])
-    test(`hints alone solve stages ${half.join(" to ")}${wander ? ", also after wrong moves" : ""}`, async ({ page }) => {
+    test(`hints and trying alone solve stages ${half.join(" to ")}${wander ? ", also after wrong moves" : ""}`, async ({ page }) => {
       await page.addInitScript(insidePage);
       const state = played(STAGES);
       state.home.completionSeen = true;
       await visit(page, state);
       const wrongMoves = Array.from({ length: 12 }, (_, n) => (n ? STAGE_WORDS.show.back(n) : ""));
-      const back = await page.evaluate(followHints, { list: numbers(half), wander, wrongMoves });
+      const { counts: back, tries } = await page.evaluate(followHints, { list: numbers(half), wander, wrongMoves, closed: STAGE_WORDS.clue.closed });
       expect(back).toHaveLength(25);
+      expect(tries, "hardly a stage gives its answers away").toBeGreaterThan(40);
       // From the start a hint never sends anybody back; after wrong moves it often has to.
       const sent = back.filter(Boolean).length;
       if (wander) expect(sent).toBeGreaterThan(8);
@@ -586,9 +600,10 @@ test("a repair waits for stages as well as stars, and a new room stays a surpris
 /** Every line that can stand under the rink of a stage, for a finger and for a mouse. */
 const ADVICE = (() => {
   const lines = (part) => (typeof part === "string" ? [part] : typeof part === "function" ? [] : Object.values(part).flatMap(lines));
-  const { armed, done, first, show, used, onlyOne, noIce, noGlove, noWarp, portalFull, trap, pass, pickedFar } = STAGE_WORDS;
+  const { armed, done, first, show, used, onlyOne, noIce, noGlove, noWarp, portalFull, trap, pass, pickedFar, clue, solvable } = STAGE_WORDS;
   const all = [
-    ...lines({ armed, done, first, show, used, onlyOne, noIce, noGlove, noWarp, portalFull, trap, pass, pickedFar }),
+    ...lines({ armed, done, first, show, used, onlyOne, noIce, noGlove, noWarp, portalFull, trap, pass, pickedFar, clue, solvable }),
+    ...[0, 1, 2, 3].flatMap((dir) => [clue.avoid(dir), clue.star(null, dir, 1), clue.star(null, dir, 3)]),
     ...[1, 2, 6].map(show.back), ...[1, 3].map(STAGE_WORDS.spent),
     ...["picked", "noSlide", "wallStuck", "wallBlocked", "forgetful"].map((name) => MATCH_WORDS[name]),
     ...Object.values(STAGE).flatMap(({ stage, moves }) => {
@@ -871,7 +886,7 @@ test("stages and house answer within 100 ms on a processor four times slower", {
     await yourTurn(page);
     await measure("take back", "#puzzleUndo", "#puzzleBoard:not(:has(.block))");
     await yourTurn(page);
-    await measure("ask for a hint", "#hintButton", "#puzzleBoard .hand:not([hidden])");
+    await measure("ask for a hint", "#hintButton", "#puzzleBoard .aim:not([hidden])");
     await measure("start over with nothing done", "#puzzleMenu", "#pauseDialog[open]");
     await page.locator("#pauseDialog [data-close]").click();
     await measure("slide", "#puzzleBoard .stop", '#puzzleBoard .piece[data-pose="slide"]');
@@ -884,7 +899,8 @@ test("stages and house answer within 100 ms on a processor four times slower", {
     await enter(page, number);
     await page.locator("#puzzleBoard .stop").first().click();
     await yourTurn(page);
-    await measure("ask for a hard hint", "#hintButton", "#puzzleBoard .hand:not([hidden]), #puzzleUndo.called");
+    await measure("ask for a hard hint", "#hintButton", "#puzzleBoard .aim:not([hidden]), #puzzleUndo.called");
+    await measure("ask for another", "#hintButton", '#hintButton:is([aria-label*="2つ見た"], [data-lamps="0"])');
   }
   // The computer does other things as well, so the middle one of five counts.
   for (const [name, times] of Object.entries(answers))
@@ -1267,7 +1283,7 @@ test("drags, swipes and keys do on a stage what taps do", async ({ page }) => {
   await expect(page.locator('.tool[data-tool="glove"]')).toHaveAttribute("aria-pressed", "false");
   await expect(page.locator("#pauseDialog")).toBeHidden();
   await page.keyboard.press("h");
-  await expect(page.locator("#puzzleBoard .hand")).toBeVisible();
+  await expect(page.locator("#puzzleBoard .aim")).toBeVisible();
   await page.keyboard.press("Escape");
   if (await page.locator("#pauseDialog").isHidden()) await page.keyboard.press("Escape");
   await expect(page.locator("#pauseDialog")).toBeVisible();
@@ -1560,6 +1576,9 @@ test("calm motion shows stages and house without anything moving on its own", as
   await expect.poll(moving).toBe(0);
   await act(page, "cancel");
   await enter(page, 2);
+  await page.locator("#hintButton").click();
+  await expect(page.locator("#puzzleBoard .aim")).toBeVisible();
+  await expect.poll(moving).toBe(0);
   await page.locator("#hintButton").click();
   await expect.poll(moving).toBe(0);
   // What the advice calls glowing does so without moving.

@@ -70,6 +70,16 @@
 .tool:not(.usable) { filter: saturate(.5) brightness(.93); }
 .tool:not(.usable) img { opacity: .62; }
 .tool.spent b { background: #7f93af; }
+/* What a hint says is needed now. */
+.tool.called { box-shadow: 0 0 0 3px #ffc21f, 0 0 16px 5px #ffb300; }
+/* The star of a hint, and the side from which it is reached. */
+.aim { position: absolute; left: 0; top: 0; width: var(--cell); height: var(--cell); pointer-events: none; z-index: 250; }
+.aim::before { content: ""; position: absolute; inset: 3%; border: 3px solid #ffc21f; border-radius: 24%; box-shadow: 0 0 0 2px #fff, 0 0 12px 4px #ff9d00, inset 0 0 0 1px #fff; }
+.aim i { position: absolute; left: 25%; top: 25%; width: 50%; height: 50%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2.500 8.500h9V3.200L21.500 12l-10 8.800v-5.300h-9z' fill='%23ffc21f' stroke='%23123a75' stroke-width='4' stroke-linejoin='round'/%3E%3Cpath d='M2.500 8.500h9V3.200L21.500 12l-10 8.800v-5.300h-9z' fill='%23ffc21f' stroke='%23fff' stroke-width='1.600' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.aim[data-dir="0"] i { top: 96%; transform: rotate(-90deg); }
+.aim[data-dir="1"] i { left: -46%; }
+.aim[data-dir="2"] i { top: -46%; transform: rotate(90deg); }
+.aim[data-dir="3"] i { left: 96%; transform: rotate(180deg); }
 .tool[data-tool="warp"].usable { animation: call .9s ease-in-out infinite; }
 [data-tools="side"] .tools { grid-auto-flow: row; grid-auto-columns: auto; align-content: center; }
 [data-tools="side"] .tool { flex-direction: column; gap: 0; width: 62px; padding: 4px 0 5px; font-size: 11px; line-height: 1.1; letter-spacing: -.02em; }
@@ -80,6 +90,13 @@
 .controls .btn .icon { width: 19px; height: 19px; flex: none; }
 .controls .called { animation: call .9s ease-in-out infinite; }
 .controls .btn.called:not(:disabled) { background: linear-gradient(#fff3c4, #ffd45a); }
+/* How many hints there are for this turn: seen, not seen yet, and the answer as long as it is shut. */
+#hintButton { position: relative; }
+.lamps { position: absolute; left: 0; right: 0; top: -.46em; display: flex; justify-content: center; align-items: center; gap: .3em; pointer-events: none; }
+.lamps i { width: .84em; height: .84em; box-sizing: border-box; border: max(2px, .16em) solid var(--line); border-radius: 50%; background: #fff; }
+.lamps i.lit { background: #ffc21f; }
+.lamps i.shut { width: .6em; height: .6em; background: #8ba3c2; }
+.lamps i[hidden] { display: none; }
 .icon.hint { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.900' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17.500c0-2.500-3.500-4-3.500-8a6.500 6.500 0 0 1 13 0c0 4-3.500 5.500-3.500 8zM9.700 21.500h4.600'/%3E%3C/svg%3E"); }
 
 /* ---- The house -------------------------------------------------------------------------- */
@@ -415,6 +432,8 @@
   .panel.stages-panel { width: min(var(--wide) - 24px, 760px); }
   .stage-list { grid-template-columns: repeat(10, minmax(0, 1fr)); }
 }
+/* In the lowest windows the four lines are worth more than a large face. */
+@media (orientation: landscape) and (max-height: 340px) { .puzzle .prompt { flex-shrink: 0; } }
 @media (orientation: landscape) and (max-height: 480px), (orientation: landscape) and (max-width: 900px) {
   .puzzle, .puzzle[data-tools] { --wings: 336px; column-gap: 10px; }
   .wing { gap: 6px; }

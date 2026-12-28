@@ -255,7 +255,21 @@ function insidePage(look) {
       drawnDir: (dir) => (flipped ? [3, 2, 1, 0][dir] : dir),
     };
   }
-  window.probe = { $, all, until, cleared, settled, enter, rink };
+  /** Lets the hand show the answer, which opens only after a try; "again" opens the stage anew where that has cleared it by luck. */
+  async function answer(again) {
+    for (let way = 0; $("#puzzleBoard .hand").hidden; way++) {
+      if (way > 12) throw Error(`${$("#puzzleTitle").textContent}: no answer after ${way} tries`);
+      let slides = 0;
+      for (let stops; !cleared() && (stops = all("#puzzleBoard .stop")).length; slides++) {
+        stops[way % stops.length].click();
+        await settled();
+      }
+      if (cleared()) await again();
+      else while (slides--) $("#puzzleUndo").click();
+      for (let press = 0; press < 3 && $("#puzzleBoard .hand").hidden; press++) $("#hintButton").click();
+    }
+  }
+  window.probe = { $, all, until, cleared, settled, enter, rink, answer };
 }
 
 /** Compares every position of the answers, and everything that can be done in each of them, with the rules. */
@@ -400,7 +414,8 @@ for (const [index, set] of SETS.entries())
     await main(page).click();
     for (const number of NUMBERS) {
       await onStage(page, set, number);
-      await hand.follow();
+      const id = idOf(set, number);
+      for (const action of answer(id)) await hand.play(action, library.get(id).board);
       await expect(page.locator("#togetherTitle")).toHaveText(number === NUMBERS.length ? WORDS.whole : TEXT.stage.clear.title);
       await expect(page.locator("#togetherPhoto .shard:not(.done)")).toHaveCount(NUMBERS.length - number);
       expect((await savedFriends(page)).cleared).toHaveLength(index * NUMBERS.length + number);
@@ -629,7 +644,7 @@ for (const [width, height] of [[390, 664], [844, 390]])
       let above = 0, looks = 0;
       for (const { set, number, name, id } of stages) {
         await enter(set, number, name);
-        if ($("#puzzleBoard .hand").hidden) $("#hintButton").click();
+        await window.probe.answer(() => enter(set, number, name));
         const cell = $("#puzzleBoard .hand").getBoundingClientRect(), hand = $("#puzzleBoard .hand img").getBoundingClientRect();
         // The fingertip is in this cell, and the hand itself reaches into the one below or above.
         const from = hand.top + hand.height / 2 < cell.top + cell.height / 2 ? -1 : 1;
@@ -731,7 +746,8 @@ test("friends answer within 100 ms on a processor four times slower", { tag: "@a
     await measure("show where everybody will stop", "pointerdown", () => page.mouse.down(), "#puzzleBoard .mate.aimed");
     await measure("set them all off", "pointerup", () => page.mouse.up(), '#puzzleBoard .piece[data-pose="slide"]');
     await settled(page);
-    await measure("ask for a hint", "pointerup", click("#hintButton"), "#puzzleBoard .hand:not([hidden]), #puzzleUndo.called");
+    await measure("ask for a hint", "pointerup", click("#hintButton"), "#puzzleBoard .aim:not([hidden]), #puzzleUndo.called");
+    await measure("ask for another", "pointerup", click("#hintButton"), '#hintButton:is([aria-label*="2つ見た"], [data-lamps="0"])');
     await page.locator("#puzzleUndo").click({ force: true }); // It beckons, so it never stands still.
     await settled(page);
   }
@@ -888,6 +904,8 @@ const CELL = 44;
 const ADVICE = [
   ...Object.values(WORDS.rules), ...["orange", "blue", "purple", "black"].map((color) => WORDS.star(nameOf(color))),
   WORDS.together(3), WORDS.together(5), TEXT.stage.spent(5, 6), TEXT.stage.spent(5, 5), TEXT.stage.pass, TEXT.stage.show.push, TEXT.stage.show.back(8),
+  ...[0, 1, 2, 3].flatMap((dir) => [TEXT.stage.clue.avoid(dir), ...[null, "orange", "blue", "purple", "black"].flatMap((color) =>
+    [1, 5].map((left) => TEXT.stage.clue.star(color && nameOf(color), dir, left)))]),
   ...library.stages.flatMap(({ stars, moves, chapter }) =>
     [phrases(chapter.focus), `${TEXT.stage.goal(moves, stars.length)}\n${phrases(chapter.focus)}`]),
 ];

@@ -168,6 +168,7 @@ export const TEXT = breakable({
     /** Said first, together with the stage's own line. */
     goal: (moves, stars) => `${moves}手で、|星を${stars > 1 ? `${stars}つ` : ""}取ろう。`,
     hint: "ヒント",
+    hintSeen: (seen, all, open) => `ヒント（${all}つのうち、${seen}つ見た${open ? "" : "。答えは、まだひらいていない"}）`,
     again: "最初から",
     tools: { ice: "氷", glove: "グローブ", warp: "ワープ" },
     toolLeft: (name, n) => `${name}（あと${n}回）`,
@@ -194,7 +195,33 @@ export const TEXT = breakable({
     slid: (moves, left) => `${moves.map(({ name, dir, star, gate }) =>
       `${name ? `${name}が` : ""}${SIDES[dir]}へ滑った。${star ? "星を取った！" : ""}${gate === null ? "" : gate ? "門がひらいた。" : "門がしまった。"}`).join("")}あと${left}手。`,
 
-    /** The hand on the rink, on demand. */
+    /** The hints before the answer. They say what is so, and never what to do. */
+    clue: {
+      /** name: whose star it is, if not yours; left: how many there are still. */
+      star: (name, dir, left) => `${left > 1 ? "先に、|この星！ |" : "この星は、|"}${name ? `${name}が|` : ""}${SIDES[(dir + 2) % 4]}から|滑ると、|取れるよ`,
+      use: {
+        first: {
+          none: "この手は、|何も|動かさずに|滑ろう",
+          wall: "使うのは、|この壁！ |どこへ|ずらす？",
+          glove: "使うのは、|グローブ！ |どこへ|動かす？",
+          ice: "使うのは、|氷！ |どこへ|置く？",
+          warp: "使うのは、|ワープ！ |そのあとは、|どっち？",
+        },
+        /** Something of the kind has been done already. Whether it was right is not said. */
+        again: {
+          wall: "この手で|使うのは、|この壁だよ",
+          glove: "この手で|使うのは、|グローブ|だよ",
+          ice: "この手で|使うのは、|氷だよ",
+          warp: "この手で|使うのは、|ワープだよ",
+        },
+      },
+      avoid: (dir) => `${SIDES[dir]}へ滑ると、|もう|解けなく|なるよ`,
+      lost: "この形からは、|もう|解けないよ。|どこまで|もどす？",
+      closed: "最後まで|滑ってみると、|答えの1手が|ひらくよ",
+    },
+    solvable: "ここからなら、|解けるよ！",
+
+    /** The hand on the rink, for the answer and where something is new. */
     show: {
       wall: "この壁を|ずらそう",
       glove: "この壁を、|グローブで|動かそう",
