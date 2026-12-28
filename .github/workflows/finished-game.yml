@@ -42,7 +42,9 @@ jobs:
       matrix:
         include:
           - project: webkit
-            part: 1/1
+            part: 1/2
+          - project: webkit
+            part: 2/2
           - project: iphone-webkit
             part: 1/2
           - project: iphone-webkit
