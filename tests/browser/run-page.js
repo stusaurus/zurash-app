@@ -3,8 +3,8 @@
 import { expect, open } from "./game-page.js";
 
 export const RUN = "zurash-game-run-v1";
-/** The record of somebody who knows how to slide, with whatever else is said here. */
-export const skated = (more = {}) => ({ [RUN]: JSON.stringify({ best: [0, 0, 0], gifts: [], known: [], room: {}, flag: 0, road: 0, learnt: true, ball: true, ...more }) });
+/** The record of somebody who knows how to slide, but has not come home yet, with whatever else is said here. */
+export const skated = (more = {}) => ({ [RUN]: JSON.stringify({ best: [0, 0, 0], gifts: [], known: [], room: {}, flag: 0, road: 0, home: false, learnt: true, ball: true, ...more }) });
 export const savedRun = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), RUN);
 
 function eyes() {

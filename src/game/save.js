@@ -27,8 +27,8 @@ const KNOWN_WINS = new Set(
 
 /** The ways to play, of which the title offers first the one that was played last. */
 const MODES = ["house", "match", "friends", "road"];
-/** What is shown or offered a single time: each room that has opened, the way home, and that nothing is missing any more. */
-const ONCE = [...HOUSE_EXPANSIONS.map(({ area }) => `room-${area}`), "to-road", "everything"];
+/** What is shown or offered a single time: each room that has opened, the way home, and that every crystal or all there is has been won. */
+const ONCE = [...HOUSE_EXPANSIONS.map(({ area }) => `room-${area}`), "to-road", "crystals", "everything"];
 
 export function browserStorage() {
   try {
@@ -294,7 +294,7 @@ export function openSave(storage = browserStorage()) {
      * somebody has got already counts as told. already: () => a list of it.
      */
     begin(already) {
-      if (Array.isArray(read(PROGRESS)?.told)) return;
+      if (unreadable || Array.isArray(read(PROGRESS)?.told)) return; // The house may come back: then it is asked again.
       changeProgress(({ told }) => { for (const one of already()) told.add(one); });
     },
     /** Returns true when nobody has been told this before. */

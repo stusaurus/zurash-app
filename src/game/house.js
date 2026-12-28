@@ -45,7 +45,7 @@ const HOST = gamePictures(`triken-${YOU.color}-push`, `triken-${YOU.color}-win`)
 /** All pictures that a place needs, with what lives in it. */
 const allOf = (state, scene) => [...filesOf(state, scene), ...(scene === "living" ? [FIRE] : [])];
 
-export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring, onStage, onList, onBack, onFinale, onRoom, unseen }) {
+export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring, onStage, onList, onBack, onFinale, onRoom, unseen, road }) {
   const words = TEXT.house;
   const view = $("housePicture");
   const panel = $("housePanel");
@@ -76,6 +76,8 @@ export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring,
   let focus = null;
   /** The repair that is being rubbed: {task, patch, brush, by, last, path}. */
   let work = null;
+  /** Whether somebody who has never skated is being asked to: once, after the first repair. */
+  let inviting = false;
   /** The rooms whose lamp has been switched off, until one leaves the house. */
   const dark = new Set();
   let epoch = 0;
@@ -109,23 +111,27 @@ export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring,
     for (const old of older) old.remove();
     const hidden = entering && !calm() ? unseen() : 0;
     entering = false;
-    if (!arriving) return;
     // Behind the snow of the way here nobody would see the light go on.
-    if (hidden) await wait(hidden + 150);
-    if (id === painted) reveal(place, there);
+    if (arriving && hidden) await wait(hidden + 80);
+    if (id !== painted) return;
+    if (arriving) reveal(place, there);
+    else if (there && isNews(place)) save.tell(`room-${place}`); // Somebody went on before the light was on, and sees it all the same.
   }
 
   /** The rooms that open one after the other. The hall belongs to the outside, and has been celebrated together with it. */
   const isNews = (name) => name !== "exterior" && name !== "entry" && !save.told(`room-${name}`)
     && !tasksIn(name).some(({ id }) => save.home.home.done[id] || save.home.home.pending === id);
-  /** The light goes on in a room that nobody has seen yet. Only when its painting is there has it been seen. */
+  /** The light goes on in a room that nobody has seen yet. Not before that has it been seen, and never without its painting. */
   function reveal(place, there) {
-    if (there) save.tell(`room-${place}`);
-    if (!view.classList.contains("unlit")) return;
+    const id = epoch, seen = () => { if (there) save.tell(`room-${place}`); };
+    if (!view.classList.contains("unlit")) return seen();
     view.classList.replace("unlit", "lighting");
     sound.play("crystal");
-    const id = epoch;
-    wait(420).then(() => id === epoch && sky.sparkle(onScreen([SIZE.width / 2, SIZE.height * 0.45])));
+    wait(420).then(() => {
+      if (id !== epoch) return;
+      seen();
+      sky.sparkle(onScreen([SIZE.width / 2, SIZE.height * 0.45]));
+    });
   }
 
   let living = "";
@@ -287,6 +293,8 @@ export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring,
   function draw() {
     const { state, rooms, mission, stars, ready, hidden } = plan();
     $("house").dataset.mode = mode;
+    $("house").classList.toggle("inviting", mode === "built" && inviting);
+    if (mode !== "arrived") view.classList.remove("unlit", "lighting"); // Whichever way one goes on, it is bright there.
     $("houseTitle").textContent = words.names[scene];
     $("purse").hidden = !mission.task; // Nothing is left to be paid for.
     $("purse").querySelector("b").textContent = stars;
@@ -314,7 +322,7 @@ export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring,
     panel.innerHTML = PANELS[mode]();
     const hint = mode !== "choose" && panel.querySelector(".hint");
     if (hint && forgetful()) hint.textContent = TEXT.match.forgetful;
-    if (held) (panel.querySelector(".btn:not(.ice)") ?? panel.querySelector(".btn"))?.focus({ preventScroll: true });
+    if (held || entering) (panel.querySelector(".btn:not(.ice)") ?? panel.querySelector(".btn"))?.focus({ preventScroll: true });
 
     const comparing = mode === "compare";
     divider.hidden = !comparing;
@@ -367,7 +375,7 @@ export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring,
       const whole = isWhole(save.home, scene);
       return `${guide("win", `<h3>${words.built}</h3><p class="hint">${
         whole ? words.builtWhole(chapterOf(scene).name) : words.builtNext(plan().mission.task.label)}</p>`)}
-      <div class="buttons">${whole ? button("onward", words.compare, "") : button("onward", words.look) + further(plan())}</div>`;
+      <div class="buttons">${whole ? button("onward", words.compare, "") : button("onward", words.look) + further(plan()) + (inviting ? button("road", words.road) : "")}</div>`;
     },
     compare() {
       const { name, finish } = chapterOf(scene);
@@ -426,8 +434,8 @@ export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring,
   function turnTo(next) {
     epoch++;
     mode = next;
-    view.classList.remove("unlit", "lighting");
-    if (next === "arrived" && !calm()) view.classList.add("unlit");
+    view.classList.remove("lighting");
+    view.classList.toggle("unlit", next === "arrived" && !calm());
     choice = fresh = focus = null;
     draw();
     paint();
@@ -601,6 +609,8 @@ export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring,
     fresh = task;
     focus = null;
     mode = "built";
+    // With the door it becomes somebody's home: whoever has never skated is asked once whether they would like to.
+    inviting = task.id === TASKS[0].id && !road.known() && save.tell("to-road");
     sound.play("built");
     const shining = boxOf(task);
     draw();
@@ -728,6 +738,7 @@ export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring,
       redo, cancel, onward, compare, home: goHome, auto: byItself,
       // Whatever the rules no longer allow, because another tab went on: then show what is.
       build: () => build().catch(open),
+      road: () => road.open(),
     })[act]?.();
   };
 
@@ -786,10 +797,11 @@ export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring,
     open,
     repair,
     back,
-    /** What the next repair is, whether it can be made, or lies in a room that is still closed, and how many stages are missing to it. */
+    /** What the next repair is, whether it can be made, or lies in a room that is still closed, which stage leads to it, and how many are missing. */
     outlook() {
       const { mission, ready, hidden, until, state } = plan();
-      return { mission, hidden, ready: ready || mission.state === "building", away: (hidden ? nextHouseExpansion(state).stage : until) - clears(state) };
+      const stage = hidden ? nextHouseExpansion(state).stage : until;
+      return { mission, hidden, ready: ready || mission.state === "building", stage, away: stage - clears(state) };
     },
     /** What counts as seen by somebody who was there before this was written down. */
     seen: () => plan().rooms.filter((name) => name !== "exterior").map((name) => `room-${name}`),
@@ -800,6 +812,7 @@ export function createHouse({ $, save, sound, sky, calm, forgetful, show, bring,
     },
     stop() {
       epoch++;
+      painted++;
       sweeping++;
       drop();
       groundFlights();

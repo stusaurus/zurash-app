@@ -1219,19 +1219,34 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
 
   // ---- The house at the end -----------------------------------------------------------------------------------------
 
+  /** One's own house, cut out like the one that everybody knows, and how much light comes out of it; none for null. */
+  let home = null;
+  function build(pieces, warmth) {
+    const { width, height } = pictures.house;
+    home = pieces && { warmth, picture: paper(width, height, (b) => {
+      // The large painting of the house screen, on which it stands a little farther to the right and lower down.
+      b.imageSmoothingQuality = "high";
+      for (const { picture, box: [x, y, w, h] } of pieces) b.drawImage(picture, x * 0.75 - 29, y * 0.75 - 26, w * 0.75, h * 0.75);
+      b.globalCompositeOperation = "destination-in";
+      b.drawImage(pictures.house, 0, 0);
+    }) };
+  }
   /** It comes out of the dark when the last piece of the way begins, and stands as firmly as everything else on it. */
   const HOME = 7.5; // So many rows behind the end of the way.
+  let chosen = null; // Whichever is there when it comes into sight stays until one has gone away from it.
   function drawHouse(run, time) {
     const z = run.course.length + HOME, s = scaleAt(z), shown = clamp((FAR - 2 - (z - run.z)) / 7);
-    if (!shown) return;
+    if (!shown) { chosen = null; return; }
+    chosen ??= home ?? { picture: pictures.house, warmth: 1 };
+    const { picture, warmth } = chosen;
     const X = px(0, z, s), ground = py(0, z, s);
-    const wide = s * 9.6, high = (wide * pictures.house.height) / pictures.house.width;
-    light("lamp", X, ground - high * 0.4, wide * 2.6, (0.42 + 0.05 * Math.sin(time * 2)) * shown);
+    const wide = s * 9.6, high = (wide * picture.height) / picture.width;
+    light("lamp", X, ground - high * 0.4, wide * 2.6, (0.42 + 0.05 * Math.sin(time * 2)) * shown * warmth);
     c.globalAlpha = shown;
-    c.drawImage(pictures.house, X - wide / 2, ground - high * 0.96, wide, high);
+    c.drawImage(picture, X - wide / 2, ground - high * 0.96, wide, high);
     c.globalAlpha = 1;
-    light("lamp", X - wide * 0.06, ground - high * 0.3, wide * 0.9, (0.3 + 0.04 * Math.sin(time * 5)) * shown);
-    lit = { X, ground, wide, shown };
+    light("lamp", X - wide * 0.06, ground - high * 0.3, wide * 0.9, (0.3 + 0.04 * Math.sin(time * 5)) * shown * warmth);
+    lit = { X, ground, wide, shown: shown * warmth };
   }
 
   // ---- One picture ---------------------------------------------------------------------------------------------------------
@@ -1409,7 +1424,9 @@ export function createScene(canvas, { isCalm = () => false } = {}) {
   }
 
   return {
-    resize, draw, view, pose,
+    resize, draw, view, pose, build,
+    /** The picture of one's own house, if it is there. */
+    get home() { return home?.picture ?? null; },
     set fine(points) {
       fine = points;
       this.settle(); // They are on their way over the picture as it was.

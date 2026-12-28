@@ -1,7 +1,7 @@
 // The house mode: which stage comes next, what a cleared stage brings, and the
 // way between the house, the stages and the title.
 import { clearChapterStage } from "../puzzle/campaign.js";
-import { accessibleHouseAreas, clears, homeComplete } from "../puzzle/house.js";
+import { TASKS, accessibleHouseAreas, clears, homeComplete } from "../puzzle/house.js";
 import { partsOf } from "./board.js";
 import { createHouse } from "./house.js";
 import { LONG, art, pictures } from "./pictures.js";
@@ -17,11 +17,11 @@ const picturesOf = ({ board, inventory, iceSockets, portals }) => [...partsOf(YO
   ...(iceSockets.length ? ["socket", "socket-gold"] : []), ...(portals.length ? ["portal", "portal-gold"] : []),
 )];
 
-/** "puzzle" is the rink of the stages. unseen: how long what has just been opened still lies behind the snow. */
-export function createStory({ $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, onRoom, openTrophies, unseen }) {
+/** "puzzle" is the rink of the stages. unseen: how long what has just been opened still lies behind the snow. road: the way home on skates (way.js). */
+export function createStory({ $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, onRoom, openTrophies, unseen, road }) {
   const words = TEXT.stage;
   const house = createHouse({
-    $, save, sound, sky, calm, forgetful, show, bring, onStage: openStage, onList: openList, onBack: openTitle, onFinale: openFinale, onRoom, unseen,
+    $, save, sound, sky, calm, forgetful, show, bring, onStage: openStage, onList: openList, onBack: openTitle, onFinale: openFinale, onRoom, unseen, road,
   });
 
   // ---- The stages ------------------------------------------------------------------
@@ -79,19 +79,20 @@ export function createStory({ $, save, sound, sky, calm, forgetful, show, bring,
 
   /** Writes the cleared stage down, certified by the rules; its star counts once. */
   function record({ stage, moves }, log) {
-    let fresh = false;
-    const before = accessibleHouseAreas(save.home);
+    let fresh = false, opened;
     try {
       save.changeHome((state) => {
         fresh = !Object.hasOwn(state.progress.completed, stage.id);
         const { progress } = clearChapterStage(library.campaign, library.chapter, stage, state.progress, log,
           { preview: true, houseMode: true, minimumTurns: moves });
-        return { ...state, progress };
+        const next = { ...state, progress }, before = accessibleHouseAreas(state); // As it was in this very moment, whatever another tab has done.
+        opened = accessibleHouseAreas(next).find((area) => !before.includes(area));
+        return next;
       });
     } catch {
       setTimeout(openTitle); // The record has gone back behind this stage. The title shows how far it goes now.
     }
-    return { fresh, opened: accessibleHouseAreas(save.home).find((area) => !before.includes(area)) };
+    return { fresh, opened };
   }
 
   function button(label, action, primary = false) {
@@ -108,13 +109,15 @@ export function createStory({ $, save, sound, sky, calm, forgetful, show, bring,
     const dialog = $("clearDialog");
     if (dialog.open) return;
     const { clear } = words;
-    const { mission, ready, hidden, away } = house.outlook();
+    const { mission, ready, hidden, stage, away } = house.outlook();
     $("clearTitle").textContent = number === STAGES ? clear.last(STAGES) : clear.title;
     $("clearStage").textContent = `${words.name(number)}　${title}`;
     $("clearPrize").classList.toggle("had", !fresh);
     $("clearPrize").querySelector("b").textContent = fresh ? clear.star : clear.had;
     $("clearNews").textContent = !mission.task ? "" : opened ? clear.room(opened) : ready ? clear.ready(able(mission.task.label))
-      : hidden ? clear.roomUntil(away, mission.task.area) : clear.until(away, able(mission.task.label));
+      // After an old stage the next one there is not the one that counts.
+      : hidden ? (fresh ? clear.roomUntil(away, mission.task.area) : TEXT.house.hiddenUntil(stage, mission.task.area))
+      : fresh ? clear.until(away, able(mission.task.label)) : clear.at(stage, able(mission.task.label));
     const toHouse = (label, primary) => button(label, () => (ready ? house.repair() : house.open()), primary);
     const next = (primary) => button(clear.next, () => openStage(number + 1), primary);
     const last = number === STAGES;
@@ -143,6 +146,7 @@ export function createStory({ $, save, sound, sky, calm, forgetful, show, bring,
     save.changeHome((state) => ({ ...state, home: { ...state.home, completionSeen: true } }));
     show("finale");
     $("finalePicture").innerHTML = portrait;
+    $("finaleClose").focus({ preventScroll: true });
     sound.play("win");
     sky.cheer();
     setTimeout(() => { if (document.body.dataset.screen === "finale") sky.cheer(); }, 1300);
@@ -185,10 +189,16 @@ export function createStory({ $, save, sound, sky, calm, forgetful, show, bring,
     progress() {
       const state = save.refreshHome();
       const cleared = clears(state);
-      return { cleared, whole: homeComplete(state) && cleared === STAGES, begun: cleared > 0 || state.home.reached > 1 };
+      return {
+        cleared, whole: homeComplete(state) && cleared === STAGES, begun: cleared > 0 || state.home.reached > 1,
+        handsome: TASKS.slice(0, 2).every(({ id }) => state.home.done[id]), // The door, the roof and the walls.
+      };
     },
     /** Whether somebody has cleared this stage, and so has learnt what it teaches. */
-    knows: isDone,
+    knows(number) {
+      save.refreshHome();
+      return isDone(number);
+    },
     seen: () => house.seen(),
     back() { house.back(); },
     /** Finds out what the next stage looks like. Those files are small, but they are asked for one after the other. */

@@ -1,12 +1,14 @@
 // The way home on skates: three roads that end at the house, and one without end. What is won there goes into Triken's
 // room (room-view.js), which is a part of the same screen. The rest of the game speaks with it through src/game/way.js.
-import { pictures } from "../game/pictures.js";
+import { isDone, piecesOf } from "../game/home-picture.js";
+import { imageOf, pictures } from "../game/pictures.js";
 import { rivalOf } from "../game/rivals.js";
 import { TEXT } from "../game/text.js";
+import { TASKS } from "../puzzle/house.js";
 import { ROADS, STEP, build, endless, grow } from "./course.js";
 import { GIFTS, goalOf, needs, pictureOf, reached } from "./gifts.js";
 import { PICTURES as OF_PAGE, layOut, lines } from "./page.js";
-import { aheadOf, owned as had, pictureFor, thingOf, unseen, waiting } from "./room.js";
+import { THINGS, aheadOf, owned as had, pictureFor, thingOf, unseen, waiting } from "./room.js";
 import { PICTURES as OF_ROOM, createRoom } from "./room-view.js";
 import { LEVELS, levelOf, powers, progress } from "./rush.js";
 import { hourOf, throughBy } from "./scenery.js";
@@ -549,6 +551,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     begun();
     set(which);
     if (!far && road !== save.run.road) change(() => ({ road }));
+    $("goal").querySelector("small").textContent = save.run.home ? words.until : words.untilGift; // Until one has seen what waits there.
     putAway();
     fingers.clear();
     go("run");
@@ -562,7 +565,7 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
     const all = run.course.stars.length, got = starsOf(run), mine = have(road), best = save.run.best[road];
     const fresh = GIFTS[road].filter((_, i) => i < reached(got, all) && !mine[i]);
     change((record) => ({
-      best: record.best.map((stars, nth) => (nth === road ? Math.max(stars, got) : stars)), gifts: new Set([...record.gifts, ...fresh.map(({ id }) => id)]),
+      home: true, best: record.best.map((stars, nth) => (nth === road ? Math.max(stars, got) : stars)), gifts: new Set([...record.gifts, ...fresh.map(({ id }) => id)]),
     }));
     later(1.5, () => {
       go("end");
@@ -573,15 +576,16 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   function present([thing, ...more], done) {
     const gift = $("gift");
     if (!thing) { gift.hidden = true; return done(); }
-    const { id, trophy, far: metres, from } = thing;
+    const { id, trophy, far: metres, from, every } = thing;
     gift.hidden = false;
     gift.classList.toggle("trophy", !!trophy);
-    gift.querySelector("small").textContent = !trophy ? words.unwrapped : metres ? there.done.far(metres) : there.done[from];
-    gift.querySelector(".thing").src = pictureFor(thing);
-    gift.querySelector("b").textContent = thing.name;
+    gift.querySelector("small").textContent = every ? there.counted(every, every) : !trophy ? words.unwrapped : metres ? there.done.far(metres) : there.done[from];
+    gift.querySelector(".thing").src = every ? "./assets/run/win.webp" : pictureFor(thing);
+    gift.querySelector("b").innerHTML = lines(thing.name);
     again(gift, "open");
     sound.play(trophy ? "trophy" : "gift");
-    if (trophy) change((record) => ({ known: new Set([...record.known, id]) }));
+    if (every) save.tell("everything");
+    else if (trophy) change((record) => ({ known: new Set([...record.known, id]) }));
     const since = performance.now();
     $("thanks").onclick = () => {
       if (performance.now() - since < (calm() ? 250 : 900)) return; // A tap that was still meant for the way.
@@ -621,13 +625,15 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   } });
   /** Where one gets to from the room. */
   let from = leave;
+  /** Said once, when nothing is missing any more, after whatever came last has been seen. */
+  const whole = () => (had(facts()).size === THINGS.length && !save.told("everything") ? [{ trophy: true, every: THINGS.length, name: there.whole }] : []);
   /** on, thing: as in room-view.js. Trophies that nobody has seen yet are shown first. */
   function enter({ on = null, thing = null, back = leave }) {
     from = back;
     putAway();
     const trophies = unseen(save.run, had(facts())).map(thingOf);
     room.open({ on: on ?? (trophies.length ? 1 : null), thing });
-    present(trophies, () => {});
+    present([...trophies, ...whole()], () => {});
   }
   /** The room can be seen until something else has taken its place. */
   function comeOut() {
@@ -644,14 +650,39 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
       $(card).hidden = false;
     } });
   };
+  /** On which road the next gifts are: on the one of the last time as long as there are some, then on those behind it; -1 for none. */
+  const ahead = () => GIFTS.map((_, i) => (save.run.road + i) % GIFTS.length).find((nth) => have(nth).includes(false)) ?? -1;
+  const roadButton = (nth) => {
+    const mine = have(nth);
+    return `<button class="btn" data-road="${nth}" type="button" aria-label="${words.road(nth + 1, mine.filter(Boolean).length, mine.length)}"><b>${there.road(nth + 1)}</b><span>${
+      GIFTS[nth].map((gift, i) => `<img${mine[i] ? "" : ' class="not"'} src="${pictureOf(gift)}" alt="">`).join("")}</span></button>`;
+  };
+  /** Whoever has been home once chooses among the three roads. Before that there is only one beginning. */
+  function offerRoads() {
+    const { home, flag } = save.run, first = home ? ahead() : null, fresh = home && !flag;
+    $("start").classList.toggle("known", home);
+    $("go").hidden = home;
+    $("roads").hidden = !home;
+    $("roads").innerHTML = home ? GIFTS.map((_, nth) => roadButton(nth)).join("") : "";
+    for (const button of $("roads").children) button.classList.toggle("ice", Number(button.dataset.road) !== first);
+    $("endless").classList.toggle("ice", first !== -1);
+    $("endless").classList.toggle("news", fresh);
+    if (fresh) $("endless").setAttribute("aria-label", `${words.far}（${TEXT.title.news}）`);
+    else $("endless").removeAttribute("aria-label");
+  }
+  $("roads").onclick = ({ target }) => {
+    const button = target.closest("button");
+    if (button) start(Number(button.dataset.road));
+  };
   function toStart() {
     putAway();
     set(road);
+    offerRoads();
     $("endless").lastElementChild.textContent = words.farNews(save.run.flag, levelOf(save.run.stars));
     $("endless").lastElementChild.classList.toggle("flag", save.run.flag > 0);
     go("start");
     $("start").hidden = false;
-    $("go").focus({ preventScroll: true });
+    root.querySelector("#start .btn:not(.ice):not([hidden])").focus({ preventScroll: true });
   }
   for (const button of root.querySelectorAll('[data-open="start"]')) button.onclick = () => { sound.play("button"); toStart(); };
   $("go").onclick = () => start();
@@ -789,12 +820,26 @@ export async function createRun({ host, save, facts, calm, covered, pause, leave
   }
   addEventListener("resize", resize);
 
+  /** At the end of the way stands one's own house, as it is by now. Until its paintings are there, it is the one that everybody knows. */
+  let mine = null;
+  async function raise() {
+    const state = save.refreshHome(), pieces = piecesOf(state, "exterior"), files = pieces.map(({ file }) => file), now = files.join();
+    if (now === mine) return;
+    mine = now;
+    const came = await pictures(files, 15000);
+    if (now !== mine) return;
+    // With holes in the roof and in the walls it is colder in there.
+    scene.build(came ? pieces.map(({ file, box }) => ({ picture: imageOf(file), box })) : null, isDone(state, TASKS[1]) ? 1 : 0.4);
+    if (!came) mine = null; // They are asked for again the next time.
+  }
+
   /** From the title, or from anywhere else, onto this screen: it is shown already. */
   function wake() {
     if (awake) return;
     awake = true;
     save.refreshRun();
     road = save.run.road;
+    raise();
     waited = false;
     before = performance.now();
     heed();

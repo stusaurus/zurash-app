@@ -1,6 +1,7 @@
 // The screen of the way home and of Triken's room: what stands on it. It has a tree of its own, so that neither its
 // names nor its styles (run.css) can get mixed up with those of the rest of the game.
 import { TEXT } from "../game/text.js";
+import { GIFTS, pictureOf } from "./gifts.js";
 
 const words = TEXT.run, there = TEXT.room;
 const back = (id, label) => `<button id="${id}" class="round" type="button" aria-label="${label}"><i class="icon back"></i></button>`;
@@ -27,6 +28,7 @@ const PAGE = `
   <h2>${words.title}</h2>
   <p class="lead">${words.lead}</p>
   <button id="go" class="btn" type="button">${words.begin}</button>
+  <div id="roads" hidden></div>
   <div class="more">
     <button id="endless" class="btn ice" type="button">${words.far}<small></small></button>
     <button class="btn ice" data-open="room" type="button">${there.title}</button>
@@ -99,7 +101,7 @@ const PAGE = `
 /** What it and its styles show from the first moment on, or without any warning. */
 export const PICTURES = [
   ...["win", "lose", "star", "box", "house", "box-closed", "box-body", "box-lid"].map((name) => `./assets/run/${name}.webp`),
-  "./assets/run/heart.svg", "./assets/run/hand.svg", "./assets/game/button.webp", "./assets/game/button-menu.webp", "./assets/game/logo.webp",
+  ...GIFTS.flat().map(pictureOf), "./assets/run/heart.svg", "./assets/run/hand.svg", "./assets/game/button.webp", "./assets/game/button-menu.webp", "./assets/game/logo.webp",
 ];
 
 /** For a sentence whose lines end only where src/game/text.js allows it. */

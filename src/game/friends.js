@@ -316,6 +316,11 @@ export function createFriends({ $, save, sound, sky, calm, forgetful, show, brin
   }
 
   return {
+    /** Everything has been erased: nobody is a friend any more, and what a card would have led to is no more, either. */
+    forget() {
+      known.clear();
+      $("joinDialog").onclose = null;
+    },
     /** which: whose photo it is about, if somebody knows. */
     open: (which) => open(which),
     back,

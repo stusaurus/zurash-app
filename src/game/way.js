@@ -3,6 +3,7 @@
 // to play bring into the room, is known here from the beginning.
 import { GIFTS } from "../run/gifts.js";
 import { THINGS, owned, photosWith, unseen, waiting } from "../run/room.js";
+import { skated } from "../run/record.js";
 import { TASKS, homeComplete } from "../puzzle/house.js";
 import { clearedIn } from "./circle.js";
 import { PER_SET, SETS } from "./company.js";
@@ -115,9 +116,12 @@ export function createWay({ $, save, calm, show, bring, openTitle, openSettings,
       const record = save.refreshRun(), has = owned(facts());
       return {
         gifts: record.gifts.size, all: GIFTS.flat().length, done: FROM_ROAD.every(({ id }) => has.has(id)),
-        any: has.size > 0, everything: has.size === THINGS.length, news: waiting(record, has).length + unseen(record, has).length > 0,
+        any: has.size > 0, everything: has.size === THINGS.length,
+        news: waiting(record, has).length + unseen(record, has).length > 0 || (has.size === THINGS.length && !save.told("everything")),
       };
     },
+    /** Whether somebody has ever been on the ice there. */
+    known: () => skated(save.refreshRun()),
     /** Whether this photo hangs in the room already. */
     hangs: (set) => Object.values(save.run.room).includes(`photo-${set}`),
   };

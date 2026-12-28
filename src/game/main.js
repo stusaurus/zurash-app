@@ -105,7 +105,7 @@ const way = createWay({
   $, save, calm, show, bring, openTitle, openSettings, goTo: { rivals: openRivals, friends: (which) => friends.open(which), house: () => story.open() },
 });
 const story = createStory({
-  $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, unseen: () => passage.rest, onRoom: (goOn, onward) => friends.welcome(goOn, onward), openTrophies,
+  $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, road: way, unseen: () => passage.rest, onRoom: (goOn, onward) => friends.welcome(goOn, onward), openTrophies,
 });
 const friends = createFriends({
   $, save, sound, sky, calm, forgetful, show, bring, puzzle, openTitle, openRivals, openHouse: () => story.open(), way,
@@ -158,10 +158,13 @@ function show(name) {
 
 function openTitle() {
   show("title");
+  drawTitle();
+}
+function drawTitle() {
   const kept = save.loadMatch("cpu");
   $("playButton").textContent = kept ? TEXT.title.resume : TEXT.title.play;
-  $("matchNews").textContent = TEXT.title.crystals(save.wins.size, CRYSTALS);
-  const { cleared, whole, begun } = story.progress();
+  const { cleared, whole, begun, handsome } = story.progress();
+  $("matchNews").textContent = handsome && !save.practiced && !save.wins.size ? TEXT.title.duel(TEXT.names[RIVALS[0].id]) : TEXT.title.crystals(save.wins.size, CRYSTALS);
   $("storyButton").textContent = whole ? TEXT.title.seeHouse : begun ? TEXT.title.resume : TEXT.title.begin;
   $("houseNews").textContent = whole ? TEXT.title.whole : TEXT.title.stages(cleared, STAGES);
   $("rivalsButton").hidden = !kept;
@@ -249,8 +252,10 @@ function rinkMap(layout) {
     walls.map((cell) => spot(cell, "block", 0.86)).join("")}${stars.map((cell) => spot(cell, "gold", 0.6)).join("")}</svg>`;
 }
 
+/** Whether there is something to celebrate that nobody has seen yet: a win against all four, or every crystal. */
+const due = () => (allBeaten(save.wins) && !save.crowned) || (save.wins.size === CRYSTALS && !save.told("crystals"));
 function openRivals() {
-  if (allBeaten(save.wins) && !save.crowned) openEnding(TEXT.ending.rivals, openRivals);
+  if (due()) openEnding(TEXT.ending.rivals, openRivals);
   else bring(() => inTime(portraits), drawRivals);
 }
 function drawRivals() {
@@ -386,7 +391,7 @@ function showResult({ match, winner, fresh, draw }) {
   $("resultNews").hidden = !arrived;
   if (arrived) $("resultNews").textContent = TEXT.result.arrived(TEXT.names[following.id]);
 
-  const crowning = fresh && (allBeaten(save.wins) && !save.crowned || save.wins.size === CRYSTALS);
+  const crowning = won && due();
   // Whoever comes next arrives while this is being read.
   if (!pair) pictures(crowning ? champions : players(rivalById(next.rival)));
   const buttons = pair ? [
@@ -419,7 +424,7 @@ $("resultDialog").addEventListener("close", () => {
   if (document.body.dataset.screen !== "match" || !table.finished || $("resultDialog").open) return;
   const { mode } = table.match;
   openTitle(); // This is where you are if you do not want to wait for the rivals.
-  if (mode === "cpu") openRivals();
+  if (mode === "cpu") friends.welcome(openRivals, TEXT.result.choose);
 });
 
 // ---- Ending --------------------------------------------------------------------------
@@ -433,6 +438,7 @@ function drawEnding(label, onward) {
     `<img class="p-${color}" src="./assets/game/triken-${color}-win.webp" alt="" draggable="false">`).join("");
   const { size } = save.wins;
   const every = size === CRYSTALS;
+  if (every) save.tell("crystals");
   $("endingTitle").textContent = every ? TEXT.ending.whole : TEXT.ending.title;
   $("endingLead").textContent = every ? TEXT.ending.leadWhole : TEXT.ending.lead;
   $("endingCrystals").querySelector("b").textContent = TEXT.rivals.crystals(size, CRYSTALS);
@@ -442,13 +448,14 @@ function drawEnding(label, onward) {
   setTimeout(() => { if (document.body.dataset.screen === "ending") sky.cheer(); }, 1300);
   $("endingClose").textContent = label;
   $("endingClose").onclick = () => friends.welcome(onward, label);
+  $("endingClose").focus({ preventScroll: true });
 }
 // The celebration is not interrupted: the last of the friends waits for its end.
 $("endingRoom").onclick = () => friends.welcome(openTrophies, TEXT.room.see);
 
 // ---- Dialogs ----------------------------------------------------------------------------
 
-const sketch = (name, kind = "") => `<img${kind && ` class="${kind}"`} src="./assets/game/${name}.webp" alt="">`;
+const sketch = (name, kind = "", from = "game") => `<img${kind && ` class="${kind}"`} src="./assets/${from}/${name}.webp" alt="">`;
 const ALONE = [
   sketch("star") + sketch("star") + sketch("star"),
   `${sketch(`piece-${YOU.color}-slide`, "t")}<i class="dots"></i>${sketch("wall")}`,
@@ -466,6 +473,13 @@ const HOWTO_PICTURES = {
     `${sketch(`piece-${YOU.color}-stop`, "t")}<i class="dots"></i>${sketch(`piece-${YOU.color}-stop`, "t faint")}`,
     `${sketch("switch-on")}<i class="arrow"></i>${sketch("gate-open")}`,
   ],
+  road: [
+    `${sketch("glide", "t", "run")}<i class="dots"></i>${sketch("block-ice", "", "run")}`,
+    `${sketch("jump", "t", "run")}${sketch("fence", "", "run")}${sketch("ball", "", "run")}`,
+    `${sketch("star")}<i class="arrow"></i>${sketch("box", "", "run")}`,
+    `${sketch("sit", "t", "run")}${sketch("star", "faint")}${sketch("star", "faint")}`,
+    `${sketch("star")}<i class="arrow"></i>${sketch("block-gold", "", "run")}`,
+  ],
 };
 function drawHowto(mode) {
   $("howtoDialog").dataset.mode = mode;
@@ -475,6 +489,8 @@ function drawHowto(mode) {
     tab.setAttribute("aria-pressed", String(tab.dataset.howto === mode));
     if (tab.dataset.howto === "friends") tab.hidden = !friends.news().any;
   }
+  const how = mode === "road" ? TEXT.howto.road : TEXT.howto;
+  for (const kind of ["touch", "keys"]) $("howtoDialog").querySelector(`.note.${kind}`).textContent = how[kind];
   $("practiceButton").hidden = mode !== "match";
 }
 for (const tab of document.querySelectorAll("[data-howto]")) tab.onclick = () => drawHowto(tab.dataset.howto);
@@ -523,16 +539,22 @@ function toggleSound() {
 }
 $("eraseButton").onclick = () => $("eraseDialog").showModal();
 // What another tab erases is gone here, too, wherever one is: the title shows what there is now.
-save.onErased = () => setTimeout(() => { if (document.body.dataset.screen) openTitle(); });
+save.onErased = () => {
+  friends.forget();
+  setTimeout(() => { if (document.body.dataset.screen) openTitle(); });
+};
 // Browsers tell every tab but the one that wrote something, though not while it sleeps.
 addEventListener("storage", save.heed);
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   save.heed();
-  if (document.body.dataset.screen === "match") table.catchUp();
+  const { screen } = document.body.dataset;
+  if (screen === "match") table.catchUp();
+  else if (screen === "title") drawTitle();
 });
 $("eraseYes").onclick = () => {
   save.reset();
+  friends.forget();
   openTitle();
 };
 
@@ -605,7 +627,9 @@ async function start() {
     Promise.allSettled([pictures(art(scenery("title"), "logo"), 6000), letters]),
     new Promise((resolve) => setTimeout(resolve, 6000)),
   ]);
-  save.begin(() => [...story.seen(), ...(way.progress().everything ? ["everything"] : [])]);
+  save.begin(() => [
+    ...story.seen(), ...(way.progress().everything ? ["everything"] : []), ...(save.crowned && save.wins.size === CRYSTALS ? ["crystals"] : []),
+  ]);
   openTitle();
   // The rest arrives while the title is on the screen, soonest needed first. Pictures of the page that had to wait for that:
   for (const image of document.querySelectorAll("[data-src]")) image.src = image.dataset.src;

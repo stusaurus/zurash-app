@@ -72,9 +72,11 @@ export const TEXT = breakable({
     whole: "家が完成！",
     seeHouse: "家を見る",
     seePhotos: "写真を見る",
-    crystals: (n, all) => (n ? `雪の結晶 ${n}／${all}` : "先に星を3つ取ろう"),
+    /** Once the house can be seen from afar. */
+    duel: (name) => `${name}と 勝負！`,
+    crystals: (n, all) => (n ? `雪の結晶 ${n}／${all}` : "先に|星を3つ取ろう"),
     skate: "すべる",
-    gifts: (n, all) => (n ? `おみやげ ${n}／${all}` : "星を集めて 家まで"),
+    gifts: (n, all) => (n ? `おみやげ ${n}／${all}` : "星を集めて 帰ろう"),
     news: "新しいものが あるよ",
     howto: "あそびかた",
     settings: "せってい",
@@ -241,6 +243,8 @@ export const TEXT = breakable({
       /** What the house can do now, or after n more: see able(). */
       ready: (what) => `${what}よ！`,
       until: (n, what) => `${n > 1 ? `あと${n}ステージで、` : "つぎを|クリアすると、"}|${what}よ`,
+      /** For somebody who plays an old stage once more: the next one there is not the one that counts. */
+      at: (n, what) => `ステージ${n}を|クリアすると、|${what}よ`,
       room: (area) => `${placeFor(area)}が|ひらいた！`,
       roomUntil: (n, area) => `${n > 1 ? `あと${n}ステージで、` : "つぎを|クリアすると、"}|${placeFor(area)}が|ひらくよ`,
       see: "見にいく",
@@ -336,6 +340,8 @@ export const TEXT = breakable({
     title: "かえりみち",
     lead: "家まで、|すべって|かえろう",
     begin: "はじめる",
+    /** One of the three, with what has been brought home from it. */
+    road: (n, has, all) => `${n}本目の道、おみやげ ${has}／${all}`,
     far: "どこまでも",
     farNews: (metres, level) => (metres ? `${metres}m・レベル${level}` : "どこまで すべれるかな？"),
     keys: ["当たるまで、すべりつづける", "とびこえる"],
@@ -411,6 +417,7 @@ export const TEXT = breakable({
     see: "トロフィーへ",
     count: (n, all) => `${n}／${all}`,
     counted: (n, all) => `あつめたもの ${n}／${all}`,
+    whole: "思い出が|ぜんぶ|そろった！",
     turn: { 0: "だんろの かべへ", 1: "写真と トロフィーの かべへ" },
     /** The boxes with what can be put up. */
     road: (n) => `${n}本目`,
@@ -507,6 +514,7 @@ export const TEXT = breakable({
     slide: "絵を|なぞると、|前と見くらべられるよ",
     slider: "前と今の境目",
     onward: "つぎへ",
+    road: "すべって帰る",
     /** Beside a new friend: what goes on otherwise. */
     goOn: "家づくりを|つづける",
     redoHow: "変えたい所を|えらんでね。|星は|いらないよ",
@@ -544,9 +552,9 @@ export const TEXT = breakable({
 
   ending: {
     title: "氷原の王者になった！",
-    whole: "雪の結晶が、|ぜんぶ|そろった！",
+    whole: "雪の結晶が|ぜんぶ|そろった！",
     lead: "4人のライバル、ぜんいんに勝ったよ。",
-    leadWhole: "3つの氷原の、|どこでも負けない|王者だよ。",
+    leadWhole: "3つの氷原で、|みんなに|勝ったね！",
     more: (left) => `雪の結晶は、あと${left}こ。|のこりの氷原にも|いってみよう！`,
     thanks: "あそんでくれて、ありがとう！",
     close: "タイトルへ",
@@ -594,9 +602,21 @@ export const TEXT = breakable({
         "丸い印を|押したままだと、|だれが|どこで止まるか、|先に見える。",
         "だれかが|スイッチに|止まると、|門がひらく。",
       ],
+      road: [
+        "左右に|すべると、|壁やはしに|当たるまで|止まらない。",
+        "低い柵と、|転がる雪玉は、|とびこえる。",
+        "星を集めて|家に着くと、|おみやげが|もらえる。",
+        "ぶつかると、|星を|落としちゃう。",
+        "「どこまでも」は、|ライフ2つ。|星がたまると、|ぜんぶこわして|進める。",
+      ],
     },
     touch: "止まる場所を|タップすると滑る。|盤をスワイプしても|滑れる。|壁は、|指でずらせる。",
     keys: "止まる場所を|クリックすると滑る。|矢印キーでも滑れる。|壁は、|ドラッグでもずらせる。|Zキーで|1手もどす。",
+    /** On the way home it is played otherwise. */
+    road: {
+      touch: "左・右・上へ|スワイプ。|画面の|どこでもいいよ。",
+      keys: "← → キーで|左右に|すべる。|↑ キーで|とびこえる。",
+    },
     practice: "れんしゅうする",
     close: "とじる",
   },

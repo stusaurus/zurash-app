@@ -5,9 +5,11 @@ import { EVERY_ID } from "../../src/game/circle.js";
 import { STAGES } from "../../src/game/stages.js";
 import { TEXT, able, phrases } from "../../src/game/text.js";
 import { GIFTS } from "../../src/run/gifts.js";
+import { THINGS } from "../../src/run/room.js";
 import { HOUSE_CHAPTERS, TASKS } from "../../src/puzzle/house.js";
-import { expect, open, test, titleShown } from "./game-page.js";
+import { EVERY_SIZE, expect, open, resize, test, titleShown } from "./game-page.js";
 import { act as slide, oneMoveBefore, won, yourTurn as yourSlide } from "./match-page.js";
+import { MORE_SIZES, lies, openRoom, openRun, savedRun, skated, still, thank } from "./run-page.js";
 import {
   HOUSE_WORDS, STAGE_WORDS, act, calmly, choose, enter, finished, houseShown, main, mode, onStage, played, player, record, repaired, saved, visit,
 } from "./stage-page.js";
@@ -114,7 +116,7 @@ test("only what is really played counts as played", async ({ page }) => {
   await titleShown(page);
   expect(await orange(page)).toEqual(["match"]);
   await page.locator(WAYS.road).click();
-  await page.locator("#go").click();
+  await page.locator('[data-road="0"]').click();
   await page.reload();
   await titleShown(page);
   expect(await orange(page)).toEqual(["road"]);
@@ -161,7 +163,7 @@ test("the tenth stage opens a room, which is seen as a whole before anything in 
   // Nor does the same stage open it a second time.
   await enter(page, 10);
   await player(page, hasTouch).solve(10);
-  await expect(page.locator("#clearNews")).toHaveText(STAGE_WORDS.clear.until(1, able(TASKS[3].label)));
+  await expect(page.locator("#clearNews")).toHaveText(STAGE_WORDS.clear.at(11, able(TASKS[3].label)));
 });
 
 for (const [area, stage] of [["kitchen", 20], ["bedroom", 30], ["garden", 40]])
@@ -235,7 +237,7 @@ test("a room that another tab has shown already is not shown again", async ({ pa
 
 test("a new room whose painting does not arrive is still new the next time", async ({ page, context }) => {
   await context.route(/home\/kitchen/, (route) => route.abort());
-  await open(page, { ...calmly, ...unseen, ...record(played(20)) });
+  await open(page, { ...calmly, ...unseen, ...record(played(20, { repairs: 6 })) });
   await page.locator(WAYS.house).click();
   await expect(page.locator("#brokenDialog")).toBeVisible({ timeout: 30000 });
   await context.unroute(/home\/kitchen/);
@@ -251,8 +253,7 @@ test("a room in which something has been repaired already is no news, whatever i
 });
 
 test("the light goes on in the new room", async ({ page }) => {
-  const lively = { "zurash-game-settings-v1": JSON.stringify({ sound: true, motion: "full" }) };
-  await visit(page, played(20), { ...lively, ...unseen });
+  await visit(page, played(20, { repairs: 6 }), { ...lively, ...unseen });
   await mode(page, "arrived");
   const gloom = () => page.evaluate(() => Number(getComputedStyle(document.querySelector("#housePicture .gloom")).opacity));
   const seen = await page.evaluate(() => new Promise((done) => {
@@ -288,6 +289,51 @@ test("the light waits until the snow of the way there no longer hides the room",
   await expect.poll(() => page.evaluate(() => window.covered)).toBeLessThan(0.3);
 });
 
+/** Movements and all: with less of them the room is bright from the beginning. */
+const lively = { "zurash-game-settings-v1": JSON.stringify({ sound: true, motion: "full" }) };
+const told = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("zurash-game-progress-v1") ?? "{}").told ?? []);
+/** Does something in the very moment when a new room is still dark. */
+const inTheDark = (page, what) => page.evaluate((what) => new Promise((done) => {
+  const picture = document.querySelector("#housePicture");
+  (function look() {
+    if (document.body.dataset.screen !== "house" || !picture.classList.contains("unlit") || !picture.querySelector(".layer")) return requestAnimationFrame(look);
+    if (what === "Escape") document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    else document.querySelector(`#housePanel [data-act="${what}"]`).click();
+    done();
+  })();
+}), what);
+
+test("whoever goes back before the light is on has not seen the new room", async ({ page }) => {
+  await open(page, { ...lively, ...unseen, ...record(played(20, { repairs: 6 })) });
+  await page.locator(WAYS.house).click();
+  await inTheDark(page, "Escape");
+  await titleShown(page);
+  await page.waitForTimeout(1500); // Nothing of it goes on behind the title.
+  expect(await told(page)).toEqual([]);
+  await page.locator(WAYS.house).click();
+  await mode(page, "arrived");
+  await expect.poll(() => told(page)).toEqual(["room-kitchen"]);
+});
+
+for (const [act, next] of [["repair", "choose"], ["home", "home"]])
+  test(`whoever goes on with 「${act}」 before the light is on finds the room bright, and has seen it`, async ({ page }) => {
+    await open(page, { ...lively, ...unseen, ...record(played(20, { repairs: 6 })) });
+    await page.locator(WAYS.house).click();
+    await inTheDark(page, act);
+    await mode(page, next);
+    await expect(page.locator("#housePicture")).not.toHaveClass(/unlit/);
+    await expect.poll(() => page.evaluate(() => Number(getComputedStyle(document.querySelector("#housePicture .gloom")).opacity))).toBeLessThan(0.7);
+    await expect.poll(() => told(page)).toEqual(["room-kitchen"]);
+  });
+
+test("what another tab has opened is not announced here after an old stage", async ({ page, hasTouch }) => {
+  await visit(page, played(9));
+  await enter(page, 9);
+  await page.evaluate((all) => { for (const [name, text] of Object.entries(all)) localStorage.setItem(name, text); }, record(played(10)));
+  await player(page, hasTouch).solve(9);
+  await expect(page.locator("#clearNews")).toHaveText(STAGE_WORDS.clear.at(11, able(TASKS[3].label)));
+});
+
 // ---- The panels lead where they say ----------------------------------------------------------------------------------
 
 async function beat(page, rival, wins) {
@@ -298,6 +344,84 @@ async function beat(page, rival, wins) {
   await slide(page, action);
   await expect(page.locator("#resultDialog")).toBeVisible({ timeout: 15000 });
 }
+/** Whatever closes it: a browser may do so by itself. */
+const force = (page, id) => page.evaluate((id) => document.getElementById(id).close(), id);
+
+test("the friend is introduced also when the browser itself closes the result", async ({ page }) => {
+  await beat(page, "melon", []);
+  await force(page, "resultDialog");
+  await expect(page.locator("#joinDialog")).toBeVisible();
+  await expect(bright(page)).toHaveText(TEXT.result.choose);
+  await bright(page).click();
+  await expect(page.locator("#rivals")).toBeVisible();
+});
+
+test("whoever leaves before the celebration of all crystals gets it the next time, once", async ({ page }) => {
+  await beat(page, "melon", everyWin.filter((id) => id !== "melon-0"));
+  await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem("zurash-game-progress-v1"));
+    localStorage.setItem("zurash-game-progress-v1", JSON.stringify({ ...data, crowned: true }));
+  });
+  await page.reload();
+  await titleShown(page);
+  await page.locator(WAYS.match).click();
+  await expect(page.locator("#ending h2")).toHaveText(TEXT.ending.whole);
+  await page.locator("#endingClose").click();
+  await expect(page.locator("#rivals")).toBeVisible();
+  await page.reload();
+  await titleShown(page);
+  await page.locator(WAYS.match).click();
+  await expect(page.locator("#rivals")).toBeVisible();
+});
+
+test("whoever had all crystals before this was written down is not celebrated again", async ({ page }) => {
+  await open(page, { ...calmly, ...won(everyWin, { crowned: true }) });
+  await page.locator(WAYS.match).click();
+  await expect(page.locator("#rivals")).toBeVisible();
+});
+
+test("when another tab erases everything, a friend's card leads nowhere any more, and the friend is new once again", async ({ page, context }) => {
+  await beat(page, "melon", []);
+  await page.locator("#resultButtons .btn").first().click();
+  await expect(page.locator("#joinDialog")).toBeVisible();
+  const other = await context.newPage();
+  await other.goto("/");
+  await titleShown(other);
+  await other.locator("#settingsButton").click();
+  await other.locator("#eraseButton").click();
+  await other.locator("#eraseYes").click();
+  await titleShown(page);
+  await page.waitForTimeout(1200);
+  expect(await page.evaluate(() => document.body.dataset.screen)).toBe("title");
+  const { action, storage } = oneMoveBefore(0, { mode: "cpu", rival: "melon", layout: 0 });
+  await page.evaluate((all) => { for (const [name, text] of Object.entries(all)) localStorage.setItem(name, text); }, storage);
+  await page.locator(WAYS.match).click();
+  await yourSlide(page);
+  await slide(page, action);
+  await page.locator("#resultButtons .btn").first().click();
+  await expect(page.locator("#joinTitle")).toHaveText(TEXT.friends.joined(TEXT.names.melon));
+});
+
+test("with the keyboard one goes on from what has just come: a new room, a celebration, the finished house", async ({ page, hasTouch }) => {
+  await visit(page, played(9));
+  await enter(page, 10);
+  await player(page, hasTouch).solve(10);
+  await expect(page.locator("#clearButtons .btn").first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await mode(page, "arrived");
+  await expect(main(page)).toBeFocused();
+  await page.evaluate((all) => { for (const [name, text] of Object.entries(all)) localStorage.setItem(name, text); }, won(RIVALS.map(({ id }) => `${id}-0`), { told: ["room-entry", "room-living"] }));
+  await page.reload();
+  await titleShown(page);
+  await page.locator(WAYS.match).press("Enter");
+  await expect(page.locator("#endingClose")).toBeFocused();
+  await page.evaluate((all) => { for (const [name, text] of Object.entries(all)) localStorage.setItem(name, text); }, record(played(STAGES)));
+  await page.reload();
+  await titleShown(page);
+  await page.locator(WAYS.house).press("Enter");
+  await expect(page.locator("#finaleClose")).toBeFocused();
+});
+
 const bright = (page) => page.locator("#joinDialog .btn:not(.ice)");
 
 for (const [nth, label, there] of [[0, TEXT.result.next, "#match"], [1, TEXT.result.again, "#match"], [2, TEXT.result.choose, "#rivals"]])
@@ -363,6 +487,23 @@ for (const [done, all] of [[0, 3], [1, 2], [2, 1], [12, 1]])
     await expect(page.locator("#rinkName")).toHaveText(TEXT.practice.count(1, all));
   });
 
+test("what has been learnt in another tab need not be learnt here", async ({ page }) => {
+  await open(page, calmly);
+  await page.evaluate((all) => { for (const [name, text] of Object.entries(all)) localStorage.setItem(name, text); }, record(played(2)));
+  await page.locator(WAYS.match).click();
+  await expect(page.locator("#rinkName")).toHaveText(TEXT.practice.count(1, 1));
+});
+
+test("the title shows what another tab has done as soon as one is back", async ({ page }) => {
+  await open(page, calmly);
+  await page.evaluate((all) => {
+    for (const [name, text] of Object.entries(all)) localStorage.setItem(name, text);
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, { ...record(played(2)), ...skated({ home: true, gifts: ["globe"] }) });
+  await expect(page.locator("#houseNews")).toHaveText(T.stages(2, STAGES));
+  await expect(page.locator("#roadNews")).toHaveText(T.gifts(1, 9));
+});
+
 test("whoever asks for the practice gets all of it", async ({ page }) => {
   await open(page, { ...calmly, ...record(played(12)) });
   await page.locator("#howtoButton").click();
@@ -392,6 +533,17 @@ for (const [number, news] of [
     }
     await player(page, hasTouch).solve(number);
     await expect(page.locator("#clearNews")).toHaveText(news);
+  });
+
+for (const [cleared, number, news] of [
+  [9, 2, () => HOUSE_WORDS.hiddenUntil(10, "living")],
+  [6, 1, () => STAGE_WORDS.clear.at(8, able(TASKS[2].label))],
+])
+  test(`stage ${number} once more, after ${cleared} of them: it is said which stage brings something new`, async ({ page, hasTouch }) => {
+    await visit(page, played(cleared));
+    await enter(page, number);
+    await player(page, hasTouch).solve(number);
+    await expect(page.locator("#clearNews")).toHaveText(news());
   });
 
 test("every repair says what the next one is, and the last of a room that all of it is done", async ({ page }) => {
@@ -430,3 +582,337 @@ for (const [who, wins, title] of [["four rivals", RIVALS.map(({ id }) => `${id}-
     await page.locator(WAYS.match).click();
     await expect(page.locator("#ending h2")).toHaveText(title);
   });
+
+// ---- The way home ---------------------------------------------------------------------------------------------------------------
+
+const SIZES = [...EVERY_SIZE, ...MORE_SIZES, [568, 320]];
+/** To the end of this road, without a star. */
+const goHome = (page, road = 0) => page.evaluate((road) => {
+  const { run } = window;
+  run.start(road);
+  Object.assign(run.state, { z: run.state.course.length - 1, passed: run.state.course.stars.length, flight: "over" });
+  for (let i = 0; i < 300; i++) run.step(1 / 60, false);
+}, road);
+const roads = (page) => page.locator("#roads button");
+const chosen = (page) => page.evaluate(() => qq("#start .btn:not(.ice)").filter((one) => one.getClientRects().length).map((one) => one.dataset.road ?? one.id));
+
+test("whoever comes home for the first time, even without a star, can choose among the three roads from then on", async ({ page }) => {
+  await openRun(page);
+  await expect(page.locator("#go")).toBeVisible();
+  await expect(page.locator("#roads")).toBeHidden();
+  expect(await chosen(page)).toEqual(["go"]);
+  await still(page);
+  await goHome(page);
+  await expect(page.locator("#end")).toBeVisible();
+  expect((await savedRun(page)).home).toBe(true);
+  await page.locator('#end [data-open="start"]').click();
+  await expect(page.locator("#go")).toBeHidden();
+  await expect(roads(page)).toHaveCount(3);
+  await page.reload();
+  await titleShown(page);
+  await page.locator(WAYS.road).click();
+  await expect(page.locator("#roads")).toBeVisible();
+});
+
+test("on the way there for the first time it is said what one gathers the stars for", async ({ page }) => {
+  await openRun(page, skated());
+  await page.locator("#go").click();
+  await expect(page.locator("#run #goal small")).toHaveText(TEXT.run.untilGift);
+  for (const size of SIZES) {
+    await resize(page, size);
+    expect(await lies(page, ["#goal em", "#stars", "#menu", "#way"]), `at ${size}`).toEqual([]);
+  }
+  await still(page);
+  await goHome(page);
+  await expect(page.locator("#end")).toBeVisible();
+  await page.locator("#again").click();
+  await expect(page.locator("#run #goal small")).toHaveText(TEXT.run.until);
+});
+
+test("the roads show what has been brought home from each, and lead there", async ({ page }) => {
+  await openRun(page, skated({ home: true, gifts: ["wreath", "globe", "sock", "tree", "music"], road: 0 }));
+  const shown = () => page.evaluate(() => qq("#roads button").map((one) => [...one.querySelectorAll("img")].map((img) => [img.getAttribute("src").replace(/.*gift-|\.webp/g, ""), !img.classList.contains("not")])));
+  expect(await shown()).toEqual([
+    [["wreath", true], ["lantern", false], ["globe", true]],
+    [["sock", true], ["tree", true], ["music", true]],
+    [["bell", false], ["skate", false], ["statue", false]],
+  ]);
+  await expect(roads(page).nth(1)).toHaveAccessibleName(TEXT.run.road(2, 3, 3));
+  await still(page);
+  for (const nth of [2, 1]) {
+    await roads(page).nth(nth).click();
+    await expect(page.locator("#start")).toBeHidden();
+    expect(await page.evaluate(() => window.run.state.course.stars.length)).toBe([126, 152, 185][nth]);
+    await page.locator("#menu").click();
+    await page.locator("#runQuit").click();
+    await titleShown(page);
+    await page.locator(WAYS.road).click();
+  }
+});
+
+for (const [who, record, button] of [
+  ["has gifts left on the road of the last time", { road: 1, gifts: ["sock"] }, "1"],
+  ["has all of that road", { road: 1, gifts: ["sock", "tree", "music"] }, "2"],
+  ["has all of that road and those behind it", { road: 1, gifts: GIFTS.slice(1).flat().map(({ id }) => id) }, "0"],
+  ["has every gift", { road: 1, gifts: GIFTS.flat().map(({ id }) => id) }, "endless"],
+])
+  test(`the orange road of somebody who ${who}`, async ({ page }) => {
+    await openRun(page, skated({ home: true, ...record }));
+    expect(await chosen(page)).toEqual([button]);
+  });
+
+test("the road without end has a mark after the first time at home, until one has been on it", async ({ page }) => {
+  await openRun(page, skated({ home: true }));
+  await expect(page.locator("#endless")).toHaveClass(/\bnews\b/);
+  for (const more of [{ home: true, flag: 12 }, { home: false }]) {
+    await page.evaluate((record) => localStorage.setItem("zurash-game-run-v1", JSON.stringify(record)), { best: [0, 0, 0], learnt: true, ball: true, ...more });
+    await page.reload();
+    await titleShown(page);
+    await page.locator(WAYS.road).click();
+    await page.locator("#start").waitFor();
+    await expect(page.locator("#endless")).not.toHaveClass(/\bnews\b/);
+  }
+});
+
+test("the three roads fit into every window", async ({ page }) => {
+  await openRun(page, skated({ home: true, gifts: ["wreath"], flag: 12345, stars: 9000 }));
+  for (const size of SIZES) {
+    await resize(page, size);
+    expect(await lies(page, ["#leave", "#start h2", "#start .lead", "#roads button", "#endless", '#start [data-open="room"]']), `at ${size}`).toEqual([]);
+  }
+});
+
+/** What the house at the end of the road looks like beside the one in the house screen: the largest difference of all these places. */
+const likeMine = (page) => page.evaluate(async () => {
+  const { SIZE, piecesOf } = await import("/src/game/home-picture.js");
+  const { openSave } = await import("/src/game/save.js");
+  const { home } = window.run.scene;
+  if (!home) return null;
+  const real = Object.assign(document.createElement("canvas"), SIZE).getContext("2d", { willReadFrequently: true });
+  for (const { file, box: [x, y, w, h] } of piecesOf(openSave().home, "exterior")) {
+    const image = Object.assign(new Image(), { src: file });
+    await image.decode();
+    real.drawImage(image, x, y, w, h);
+  }
+  const copy = Object.assign(document.createElement("canvas"), { width: home.width, height: home.height }).getContext("2d", { willReadFrequently: true });
+  copy.drawImage(home, 0, 0);
+  const mean = (c, x, y, side) => {
+    const { data } = c.getImageData(Math.round(x), Math.round(y), side, side), sum = [0, 0, 0, 0];
+    data.forEach((one, i) => { sum[i % 4] += one; });
+    return sum.map((one) => one / (side * side));
+  };
+  let worst = 0;
+  // Its walls, windows, door, lamp and roof.
+  for (let x = 130; x < 800; x += 30) for (let y = 330; y < 780; y += 30) {
+    const there = mean(copy, x * 0.75 - 29, y * 0.75 - 26, 12), here = mean(real, x, y, 16);
+    if (there[3] > 254) worst = Math.max(worst, ...[0, 1, 2].map((i) => Math.abs(there[i] - here[i])));
+  }
+  return worst;
+});
+for (const [what, repairs, styles] of [["broken as it is", 0, []], ["with a new door only", 1, [1]], ["with blue walls and a wooden door", 2, [0, 1]], ["of crystal, with a blue door", 3, [1, 2, 0]], ["with another lamp", 3, [0, 0, 2]]])
+  test(`at the end of the road stands one's own house, ${what}`, async ({ page }) => {
+    const state = played(8, { repairs });
+    TASKS.slice(0, repairs).forEach(({ id }, i) => { state.home.styles[id] = styles[i]; });
+    await openRun(page, { ...skated(), ...record(state) });
+    await expect.poll(() => likeMine(page)).toBeLessThan(26);
+  });
+
+test("a house that has changed its looks is another one at the end of the road, too", async ({ page }) => {
+  await openRun(page, { ...skated(), ...record(played(8, { repairs: 3 })) });
+  const door = () => page.evaluate(() => {
+    const { home } = window.run.scene, c = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d");
+    if (!home) return null;
+    c.drawImage(home, 280, 430, 60, 90, 0, 0, 1, 1);
+    return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).join();
+  });
+  await expect.poll(door).not.toBe(null);
+  const before = await door();
+  await page.locator("#leave").click();
+  await titleShown(page);
+  await page.evaluate((all) => { for (const [name, text] of Object.entries(all)) localStorage.setItem(name, text); },
+    record((() => { const state = played(8, { repairs: 3 }); state.home.styles[TASKS[0].id] = 1; return state; })()));
+  await page.locator(WAYS.road).click();
+  await page.locator("#start").waitFor();
+  await expect.poll(door).not.toBe(before);
+});
+
+test("without the paintings of the house there stands the one that everybody knows", async ({ page, context, errors }) => {
+  await context.route(/assets\/home\/exterior/, (route) => route.abort());
+  await openRun(page, { ...skated(), ...record(played(8, { repairs: 3 })) });
+  await still(page);
+  await goHome(page);
+  await expect(page.locator("#end")).toBeVisible();
+  expect(await page.evaluate(() => { window.run.step(1 / 60); return [window.run.scene.home, window.run.scene.house !== null]; })).toEqual([null, true]);
+  errors.length = 0;
+});
+
+// ---- Everything --------------------------------------------------------------------------------------------------------------------
+
+/** Somebody who has got every one of the twenty things. */
+const all = (more = {}) => ({
+  ...won(everyWin, { crowned: true, told: ["room-living", "room-kitchen", "room-bedroom", "room-garden"] }), ...record(finished()), ...photos(EVERY_ID),
+  ...skated({ home: true, gifts: GIFTS.flat().map(({ id }) => id), flag: 2600, known: THINGS.map(({ id }) => id), ...more }),
+});
+const party = (page) => page.locator("#gift b");
+for (const [what, last] of [["a gift", "globe"], ["a trophy for a distance", "cup-star"], ["the trophy of the rivals", "cup-skates"], ["a photo, and the trophy for all of them", "photo-all,cup-friends"], ["the house", "cup-house"]])
+  test(`with ${what} as the last thing it is celebrated once that all of them are there`, async ({ page }) => {
+    const fresh = last.split(",");
+    await openRoom(page, all({ known: THINGS.map(({ id }) => id).filter((id) => !fresh.includes(id)) }));
+    for (const cup of fresh.filter((id) => id.startsWith("cup"))) {
+      await expect(party(page)).toHaveText(THINGS.find(({ id }) => id === cup).name);
+      await thank(page);
+    }
+    await expect(party(page)).toHaveText(TEXT.room.whole.replaceAll("\u200b", ""));
+    await expect(page.locator("#gift small")).toHaveText(TEXT.room.counted(20, 20));
+    await thank(page);
+    await expect(page.locator("#gift")).toBeHidden();
+    for (const again of [() => page.locator("#back").click(), () => page.reload()]) {
+      await again();
+      await titleShown(page);
+      await page.locator(WAYS.room).click();
+      await expect(page.locator("#room")).toBeVisible();
+      await expect(page.locator("#gift")).toBeHidden();
+    }
+  });
+
+test("nineteen things are no reason to celebrate, and whoever had all of them before hears nothing of it", async ({ page }) => {
+  await openRoom(page, all({ gifts: GIFTS.flat().slice(1).map(({ id }) => id) }));
+  await expect(page.locator("#gift")).toBeHidden();
+  await page.evaluate((storage) => { localStorage.clear(); for (const [name, text] of Object.entries(storage)) localStorage.setItem(name, text); }, { ...all(), ...won(everyWin, { crowned: true }) });
+  await page.reload();
+  await titleShown(page);
+  await expect(page.locator(WAYS.room)).not.toHaveClass(/\bnews\b/);
+  await page.locator(WAYS.room).click();
+  await expect(page.locator("#room")).toBeVisible();
+  await expect(page.locator("#gift")).toBeHidden();
+});
+
+test("as long as nobody has looked, the title says that there is something new in the room", async ({ page }) => {
+  await open(page, all());
+  await expect(page.locator(WAYS.room)).toHaveClass(/\bnews\b/);
+});
+
+test("the celebration of all things fits into every window", async ({ page }) => {
+  await openRoom(page, all());
+  await expect(page.locator("#gift")).toBeVisible();
+  for (const size of SIZES) {
+    await resize(page, size);
+    await expect.poll(() => lies(page, ["#gift .thing", "#gift small", "#gift b", "#thanks"]), { message: `at ${size}` }).toEqual([]);
+  }
+});
+
+// ---- Invitations --------------------------------------------------------------------------------------------------------------------
+
+test("after the first repair somebody who has never skated is asked once whether they would like to", async ({ page }) => {
+  await visit(page, played(5, { repairs: 0 }));
+  const invited = page.locator('#housePanel [data-act="road"]');
+  await choose(page);
+  await main(page).click();
+  await repaired(page);
+  await expect(invited).toHaveText(HOUSE_WORDS.road);
+  await expect(main(page), "it does not take the place of what comes next").toHaveCount(1);
+  await expect(invited).toHaveClass(/\bice\b/);
+  await main(page).click();
+  await mode(page, "choose");
+  await main(page).click();
+  await repaired(page);
+  await expect(invited).toHaveCount(0);
+});
+
+test("the invitation leads to the way home, and whoever has skated already gets none", async ({ page }) => {
+  await visit(page, played(3, { repairs: 0 }));
+  await choose(page);
+  await main(page).click();
+  await repaired(page);
+  await page.locator('#housePanel [data-act="road"]').click();
+  await expect(page.locator("#start")).toBeVisible();
+  await page.evaluate((storage) => { localStorage.clear(); for (const [name, text] of Object.entries(storage)) localStorage.setItem(name, text); }, { ...calmly, ...record(played(3, { repairs: 0 })), ...skated() });
+  await page.reload();
+  await titleShown(page);
+  await page.locator(WAYS.house).click();
+  await choose(page);
+  await main(page).click();
+  await repaired(page);
+  await expect(page.locator('#housePanel [data-act="road"]')).toHaveCount(0);
+});
+
+test("the invitation fits into every window", async ({ page }) => {
+  await visit(page, played(5, { repairs: 0 }));
+  await choose(page);
+  await main(page).click();
+  await repaired(page);
+  await expect(page.locator('#housePanel [data-act="road"]')).toBeVisible();
+  for (const size of SIZES) {
+    await resize(page, size);
+    expect(await page.evaluate(() => {
+      const told = [], sheet = document.querySelector("#housePanel"), all = [...sheet.querySelectorAll("h3, .hint, .btn, .tutor")];
+      const box = (one) => one.getBoundingClientRect(), into = box(sheet), picture = box(document.querySelector("#housePicture"));
+      if (into.bottom > innerHeight + 0.5 || into.right > innerWidth + 0.5) told.push("the panel sticks out");
+      if (innerHeight > innerWidth && picture.bottom > into.top + 40) told.push(`the panel covers ${Math.round(picture.bottom - into.top)} of the picture`);
+      for (const one of all) {
+        const { left, top, right, bottom } = box(one);
+        if (one.className !== "tutor" && (left < into.left || right > into.right || top < into.top || bottom > into.bottom)) told.push(`${one.textContent} sticks out`);
+        if (one.matches(".btn") && (bottom - top < 44 || one.scrollWidth > one.clientWidth + 1)) told.push(`${one.textContent} is too small`);
+      }
+      return told;
+    }), `at ${size}`).toEqual([]);
+  }
+});
+
+for (const [who, repairs, storage, text] of [
+  ["has a door only", 1, {}, () => T.crystals(0, 12)],
+  ["has repaired roof and walls", 2, {}, () => T.duel(TEXT.names[RIVALS[0].id])],
+  ["has repaired them and played already", 2, won([]), () => T.crystals(0, 12)],
+  ["has repaired them and won already", 2, won(["melon-0"]), () => T.crystals(1, 12)],
+])
+  test(`what the title says of the match to somebody who ${who}`, async ({ page }) => {
+    await open(page, { ...record(played(5, { repairs })), ...storage });
+    await expect(page.locator("#matchNews")).toHaveText(text());
+  });
+
+test("the instructions tell how to skate, too, on every screen as it is played there", async ({ page, hasTouch }) => {
+  await open(page);
+  await page.locator("#howtoButton").click();
+  await page.locator('[data-howto="road"]').click();
+  await expect(page.locator("#howtoRules li")).toHaveCount(TEXT.howto.rules.road.length);
+  await expect(page.locator("#practiceButton")).toBeHidden();
+  await expect(page.locator(`#howtoDialog .note.${hasTouch ? "touch" : "keys"}`)).toHaveText(TEXT.howto.road[hasTouch ? "touch" : "keys"].replaceAll("\u200b", ""));
+  await page.locator('[data-howto="house"]').click();
+  await expect(page.locator(`#howtoDialog .note.${hasTouch ? "touch" : "keys"}`)).toHaveText(TEXT.howto[hasTouch ? "touch" : "keys"].replaceAll("\u200b", ""));
+});
+
+test("on every screen a newcomer reads on the title what each way to play is about, and nothing sticks out", async ({ page }) => {
+  await open(page, calmly);
+  for (const size of SIZES) {
+    await resize(page, size);
+    expect(await page.evaluate(() => {
+      const told = [], box = (one) => one.getBoundingClientRect();
+      for (const card of document.querySelectorAll("#title .mode")) {
+        if (!card.offsetParent) continue;
+        const into = box(card), line = card.querySelector("p");
+        if (!line.offsetParent || !line.textContent) told.push(`${card.textContent}: no line`);
+        for (const one of card.querySelectorAll("h2, p, .btn")) {
+          const range = document.createRange();
+          range.selectNodeContents(one);
+          const words = box(range);
+          if (words.left < into.left + 2 || words.right > into.right - 2 || words.bottom > into.bottom) told.push(`${one.textContent} sticks out`);
+          if (one.matches(".btn") && (words.right > box(one).right - 3 || words.left < box(one).left + 3)) told.push(`${one.textContent} is too wide for its button`);
+        }
+      }
+      return told;
+    }), `at ${size}`).toEqual([]);
+  }
+});
+
+test("the names of the instructions stay on one line on every screen", async ({ page }) => {
+  await open(page, { ...calmly, ...won(["melon-0"]) }); // The first friend brings the fourth name.
+  await page.locator("#howtoButton").click();
+  for (const size of SIZES) {
+    await resize(page, size);
+    expect(await page.locator("#howtoDialog .tabs button").evaluateAll((all) => all.map((one) => {
+      const range = document.createRange();
+      range.selectNodeContents(one);
+      return [range.getClientRects().length, range.getBoundingClientRect().width <= one.clientWidth];
+    })), `at ${size}`).toEqual(Array(4).fill([1, true]));
+  }
+});

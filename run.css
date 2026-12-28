@@ -147,6 +147,16 @@ button { margin: 0; padding: 0; border: 0; background: none; font: inherit; colo
 #start .btn.ice { min-height: 54px; font-size: 19px; }
 #start .btn small { display: block; margin-top: -3px; font-size: 14px; line-height: 1.1; color: #2d5a90; }
 #start .btn small:empty { display: none; }
+/* The three roads side by side, each with what has been brought home from it. */
+#roads { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: min(100%, 430px); }
+#start #roads .btn { display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0; min-height: 84px; padding: 4px 4px 9px; font-size: 21px; line-height: 1.2; }
+#roads span { display: flex; justify-content: center; }
+#roads img { width: 33.4%; max-width: 38px; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 1px 1px #0b2f6666); }
+#roads .not { filter: brightness(0) opacity(.24); }
+#endless { position: relative; }
+#endless.news::after { content: ""; position: absolute; right: 9px; top: 7px; width: 14px; height: 14px; border-radius: 50%; background: #ff5b4d; box-shadow: 0 0 0 2px #fff; }
+#endless:not(.ice) small { color: #fff; }
+#start.known ul { display: none; }
 #start .lead { font-size: clamp(18px, 5vmin, 26px); margin-bottom: auto; -webkit-text-stroke: 6px #0f3f94; paint-order: stroke fill; }
 #start ul { list-style: none; padding: 0; margin-top: 16px; font-size: 15px; line-height: 1.5; display: grid; gap: 4px; }
 kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 8px; background: #fff; color: var(--ink); font: inherit; line-height: 1.6; }
@@ -229,7 +239,9 @@ kbd { display: inline-block; min-width: 46px; margin-right: 8px; border-radius: 
 #gift .box > i { background: radial-gradient(circle at 50% 46%, #fff6cf, #ffd766b3 22%, #ffd76600 58%); opacity: 0; }
 #gift .body, #gift .lid { opacity: 0; }
 #gift .thing { transform-origin: 50% 70%; opacity: 0; }
-#gift small { display: block; font-size: 18px; }
+#gift :is(small, b) { display: block; }
+#gift b span { display: inline-block; }
+#gift small { font-size: 18px; }
 #gift b { font-size: clamp(28px, 8vmin, 44px); line-height: 1.3; -webkit-text-stroke: 8px #0f3f94; paint-order: stroke fill; }
 #gift p, #gift .btn { position: relative; opacity: 0; }
 #gift .btn { min-width: 210px; min-height: 58px; font-size: 24px; }

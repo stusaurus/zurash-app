@@ -262,7 +262,7 @@ test("gifts, the flag and the room are there again the next time", () => {
   here.changeRun(wins("globe"));
   here.changeRun(puts({ "fire-1": "globe" }));
   here.changeRun((record) => ({ ...record, flag: 512, best: [90, 0, 0] }));
-  assert.deepEqual(one.now().run, { ...blank(), gifts: new Set(["globe"]), known: new Set(["globe"]), room: { "fire-1": "globe" }, flag: 512, best: [90, 0, 0] });
+  assert.deepEqual(one.now().run, { ...blank(), home: true, gifts: new Set(["globe"]), known: new Set(["globe"]), room: { "fire-1": "globe" }, flag: 512, best: [90, 0, 0] });
   assert.equal(here.lasting, true);
 });
 
@@ -273,7 +273,7 @@ test("two tabs win different gifts, and both are kept; the room is as it was lef
   second.changeRun(puts({ "hook-1": "bell" }));
   // A tab that only slides does not take away what has been put up in the other one meanwhile.
   first.changeRun((record) => ({ ...record, flag: 300 }));
-  assert.deepEqual(one.now().run, { ...blank(), gifts: new Set(["globe", "bell"]), known: new Set(["bell"]), room: { "hook-1": "bell" }, flag: 300 });
+  assert.deepEqual(one.now().run, { ...blank(), home: true, gifts: new Set(["globe", "bell"]), known: new Set(["bell"]), room: { "hook-1": "bell" }, flag: 300 });
   first.changeRun(puts({ "fire-1": "globe" }));
   assert.deepEqual(one.now().run.room, { "fire-1": "globe" });
   assert.deepEqual(second.refreshRun().room, { "fire-1": "globe" });

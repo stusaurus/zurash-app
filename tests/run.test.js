@@ -809,7 +809,7 @@ test("a room that was kept is looked through: only what one has, only where it c
 // ---- What is remembered ---------------------------------------------------------------------------------------
 
 test("the record comes back as it was written", () => {
-  const record = { ...blank(), best: [140, 0, 77], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow", "photo-all"]), room: { "fire-1": "globe", "frame-3": "photo-all" }, flag: 623, stars: 1284, level: 3, road: 2, learnt: true, ball: true, rushed: true };
+  const record = { ...blank(), best: [140, 0, 77], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow", "photo-all"]), room: { "fire-1": "globe", "frame-3": "photo-all" }, flag: 623, stars: 1284, level: 3, road: 2, home: true, learnt: true, ball: true, rushed: true };
   assert.deepEqual(understood(JSON.parse(written(record))), record);
   assert.deepEqual(understood(JSON.parse(written(blank()))), blank());
 });
@@ -831,15 +831,27 @@ test("whoever has gathered enough for the second level has seen 「ズラッシ�
   assert.deepEqual([150, 900].map((stars) => understood({ stars, rushed: false }).rushed), [false, false]);
 });
 
+test("whoever has been home once is known for it, also from the time when nobody wrote that down", () => {
+  const home = (data) => understood(data).home;
+  assert.equal(home(null), false);
+  assert.equal(home({ home: true }), true);
+  // Now it is written down: whoever has learnt how to skate, but went away before the house, has not been there yet.
+  assert.equal(home({ home: false, learnt: true }), false);
+  assert.equal(home({ home: false, best: [20, 0, 0] }), true);
+  for (const old of [{ learnt: true }, { best: [0, 12, 0] }, { gifts: ["globe"] }]) assert.equal(home(old), true, JSON.stringify(old));
+  // Only the road without end leads past every house.
+  assert.equal(home({ flag: 300, stars: 80 }), false);
+});
+
 test("whatever lies there instead of a record does no harm", () => {
   for (const broken of [null, undefined, 7, "x", [], {}, { best: 5, gifts: "globe", known: {}, room: [], flag: "far", road: 9, learnt: 1 }, { best: [-1, 1.5, "7"], gifts: ["moon", null], known: ["moon"], room: { "fire-1": "moon", "hook-1": "globe" }, flag: -3, stars: -9, level: 9, road: -1 }, { best: [1e9], flag: Infinity, stars: 2.5, level: 0, road: 1.5 }])
     assert.deepEqual(understood(broken), blank(), JSON.stringify(broken));
 });
 
 test("two records become one: what was won in either is there, and the room is as it was left last", () => {
-  const one = { ...blank(), best: [100, 90, 0], gifts: new Set(["globe"]), known: new Set(["globe"]), room: { "fire-1": "globe" }, flag: 300, stars: 700, level: 3, road: 1, learnt: true, rushed: true };
+  const one = { ...blank(), best: [100, 90, 0], gifts: new Set(["globe"]), known: new Set(["globe"]), room: { "fire-1": "globe" }, flag: 300, stars: 700, level: 3, road: 1, home: true, learnt: true, rushed: true };
   const other = { ...blank(), best: [120, 80, 5], gifts: new Set(["bell"]), known: new Set(["cup-snow"]), room: { "hook-1": "bell" }, flag: 250, stars: 910, level: 2, road: 2, ball: true };
-  const both = { best: [120, 90, 5], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow"]), flag: 300, stars: 910, level: 3, learnt: true, ball: true, rushed: true };
+  const both = { best: [120, 90, 5], gifts: new Set(["globe", "bell"]), known: new Set(["globe", "cup-snow"]), flag: 300, stars: 910, level: 3, home: true, learnt: true, ball: true, rushed: true };
   assert.deepEqual(joined(one, other), { ...both, room: { "hook-1": "bell" }, road: 2 });
   assert.deepEqual(joined(other, one), { ...both, gifts: new Set(["bell", "globe"]), known: new Set(["cup-snow", "globe"]), room: { "fire-1": "globe" }, road: 1 });
 });
