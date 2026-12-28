@@ -229,6 +229,7 @@ test("whoever asks for less movement right after the gate sees its sparks no lon
   await page.evaluate(() => { const { run } = window; for (let i = 0; i < 12; i++) run.step(1 / 60); });
   expect(await sparks()).toBeGreaterThan(30);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => new Promise((shown) => requestAnimationFrame(() => shown(matchMedia("(prefers-reduced-motion: reduce)").matches)))); // The page is told with its next picture.
   expect(await sparks()).toBe(0);
 });
 
